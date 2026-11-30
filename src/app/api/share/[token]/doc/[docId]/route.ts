@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getDownloadUrl } from "@/lib/s3";
+import { SHARE_ATTACHMENT_WHERE } from "@/lib/share-attachments";
 
 // F16 fix (option b): token-scoped document proxy for inline images in
 // shared update bodies. The share link's token is the authorization,
@@ -33,18 +34,22 @@ export async function GET(
       return NextResponse.json({ error: "This link has expired" }, { status: 410 });
     }
 
-    const document = await db.document.findUnique({
-      where: { id: docId },
-      select: { s3Key: true, companyId: true, isInternal: true },
+    // B-262: inline images are company documents uploaded from the editor
+    // with no updateId, so this stays company-scoped (not update-scoped like
+    // the attachment route) — but it applies the same investor-visibility
+    // rule: never internal, never archived.
+    const document = await db.document.findFirst({
+      where: {
+        id: docId,
+        companyId: { in: link.companies.map((c) => c.companyId) },
+        ...SHARE_ATTACHMENT_WHERE,
+      },
+      select: { s3Key: true },
     });
 
     // 404 (not 403) for every rejection: don't leak whether a document
     // exists outside this link's scope.
-    if (
-      !document ||
-      document.isInternal ||
-      !link.companies.some((c) => c.companyId === document.companyId)
-    ) {
+    if (!document) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 

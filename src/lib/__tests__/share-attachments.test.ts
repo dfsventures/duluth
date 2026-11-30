@@ -72,6 +72,7 @@ vi.mock("@/lib/s3", () => ({ getDownloadUrl: vi.fn(async (key: string) => `https
 
 import { GET as pageGET } from "@/app/api/share/[token]/route";
 import { GET as attachmentGET } from "@/app/api/share/[token]/attachment/[docId]/route";
+import { GET as inlineDocGET } from "@/app/api/share/[token]/doc/[docId]/route";
 import { getDownloadUrl } from "@/lib/s3";
 import { attachmentTypeLabel, shareAttachmentPath } from "@/lib/share-attachments";
 
@@ -213,6 +214,40 @@ describe("attachment download route", () => {
   it("a link with no selection and no period shows nothing and serves nothing", async () => {
     store.links = [link({ selectedUpdates: [] })];
     expect((await download("d1")).status).toBe(404);
+  });
+});
+
+describe("inline image route (/api/share/[token]/doc/[docId])", () => {
+  // B-262: inline images in an update body are company documents with no updateId,
+  // so this route is company-scoped, but it never serves internal or archived files.
+  const image = (docId: string, token = "tok") =>
+    inlineDocGET(new Request(`https://x/api/share/${token}/doc/${docId}`), {
+      params: Promise.resolve({ token, docId }),
+    });
+
+  it("serves a normal inline image (a company document attached to no update)", async () => {
+    const res = await image("d5");
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toBe("https://storage.example/documents/c1/d5.pdf?sig=short");
+  });
+
+  it("refuses internal and archived files with the same 404", async () => {
+    store.documents.push(
+      doc("img-internal", null, { isInternal: true }),
+      doc("img-archived", null, { archivedAt: new Date("2026-08-20T00:00:00Z") })
+    );
+    for (const id of ["img-internal", "img-archived", "d2", "d3"]) {
+      const res = await image(id);
+      expect(res.status, id).toBe(404);
+      expect(await res.json()).toEqual({ error: "Not found" });
+    }
+    expect(getDownloadUrl).not.toHaveBeenCalled();
+  });
+
+  it("refuses a file from a company the link doesn't cover, and an unknown id", async () => {
+    store.documents.push(doc("img-other", null, { companyId: "c9" }));
+    for (const id of ["img-other", "missing"]) expect((await image(id)).status, id).toBe(404);
+    expect(getDownloadUrl).not.toHaveBeenCalled();
   });
 });
 
