@@ -37,10 +37,11 @@ export function RemoveMetricDialog({
     {
       key: "not_tracked",
       label: "It isn't a metric we track",
-      hint: `Molly won't add it again for ${companyName ?? "this company"} from an email.`,
+      // Wording stays modest until the filing filter (WS174) is on; then it can promise more.
+      hint: `Remembered for ${companyName ?? "this company"}.`,
     },
     ...(canSameAs
-      ? [{ key: "same_as" as const, label: "It's the same as …", hint: "Figures sent under this name go to that metric from now on." }]
+      ? [{ key: "same_as" as const, label: "It's the same as …", hint: "Its figures move to the metric you pick, and the name is remembered." }]
       : []),
     { key: "just_remove", label: "Just remove it" },
   ];
