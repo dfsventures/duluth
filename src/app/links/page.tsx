@@ -76,8 +76,15 @@ export default function FounderLinksPage() {
   const [deleting, setDeleting] = useState(false);
 
   const loadData = useCallback(async () => {
-    if (companyLoading || !selectedCompany) return;
+    if (companyLoading) return;
     try {
+      // B-262: a user with no company at all gets the normal empty state, not a skeleton forever
+      // (same as /team).
+      if (!selectedCompany) {
+        setLoading(false);
+        return;
+      }
+
       const linksRes = await fetch("/api/links");
       if (!linksRes.ok) throw new Error("Failed to load links");
       const linksData = await linksRes.json();

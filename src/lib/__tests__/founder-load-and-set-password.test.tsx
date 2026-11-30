@@ -29,6 +29,15 @@ describe.each([
   it("runs the loader from an effect that depends on the loader only (no fetch loop)", () => {
     expect(src).toMatch(/useEffect\(\(\) => \{\s*loadData\(\);\s*\}, \[loadData\]\);/);
   });
+
+  // B-262: a user with no company at all must leave the skeleton for the page's empty state. The
+  // loader waits only while the company context is loading; with no company it clears loading.
+  it("with no company at all, clears loading instead of waiting forever", () => {
+    const body = loader.slice(0, loader.indexOf("fetch("));
+    expect(body).toMatch(/if \(companyLoading\) return;/);
+    expect(body).not.toMatch(/if \(companyLoading \|\| !selectedCompany\) return;/);
+    expect(body).toMatch(/if \(!selectedCompany\) \{\s*setLoading\(false\);\s*return;\s*\}/);
+  });
 });
 
 // /set-password read the server-only SUPPORT_EMAIL inside a client component, so the server HTML
