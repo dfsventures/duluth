@@ -363,6 +363,13 @@ html[data-theme] [data-v2-scope] input[type="radio"]:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
+/* Chromeless title fields (composer, report, broadcast subject; B-273): a caret alone was the only focus
+   sign. A 2px accent underline below the field, drawn as a shadow so nothing moves. Accent is 5.9:1 on
+   the light page and 7:1 on the dark one. Browsers treat text fields as :focus-visible on click too, so
+   it also shows on a mouse click; it is an underline, not a ring. */
+html[data-theme] [data-v2-scope] .title-field:focus-visible {
+  box-shadow: 0 2px 0 0 var(--color-accent);
+}
 /* The lifted segment's own box-shadow replaces the focus ring, so keyboard focus is an outline (WS167). */
 html[data-theme] [data-v2-scope] .seg button:focus-visible {
   outline: 2px solid var(--color-accent);

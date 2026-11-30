@@ -371,7 +371,7 @@ export default function AdminReportEditorPage() {
             aria-label="Title"
             disabled={!isDraft}
             data-align="title"
-            className={cn("w-full border-0 bg-transparent p-0 font-display text-3xl tracking-tight text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-0 disabled:opacity-80 sm:text-4xl", EDITOR_TITLE, "sm:v2:text-doc-title v2:disabled:opacity-100 v2:placeholder:text-muted-foreground")}
+            className={cn("title-field w-full border-0 bg-transparent p-0 font-display text-3xl tracking-tight text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-0 disabled:opacity-80 sm:text-4xl", EDITOR_TITLE, "sm:v2:text-doc-title v2:disabled:opacity-100 v2:placeholder:text-muted-foreground")}
           />
           <input
             value={periodLabel}
@@ -380,7 +380,7 @@ export default function AdminReportEditorPage() {
             aria-label="Period label"
             disabled={!isDraft}
             data-align="desc"
-            className="mt-2 w-64 border-0 bg-transparent p-0 font-mono text-sm text-muted-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-0 v2:placeholder:text-muted-foreground v2:font-sans v2:text-row v2:text-secondary"
+            className="title-field mt-2 w-64 border-0 bg-transparent p-0 font-mono text-sm text-muted-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-0 v2:placeholder:text-muted-foreground v2:font-sans v2:text-row v2:text-secondary"
           />
         </div>
 

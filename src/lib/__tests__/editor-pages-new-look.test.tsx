@@ -86,6 +86,11 @@ describe("composer title field", () => {
     // Page types v1 (D18): the document title is 28/36 under the new look.
     expect(html).toContain("v2:text-doc-title");
   });
+
+  it("marks both fields for the focus underline (B-273)", () => {
+    const html = renderToStaticMarkup(<ComposerTitleField title="Placeholder" onTitleChange={() => {}} period="2026-Q3" onPeriodChange={() => {}} />);
+    expect(html.match(/class="title-field /g)?.length).toBe(2);
+  });
 });
 
 describe("editor class strings", () => {

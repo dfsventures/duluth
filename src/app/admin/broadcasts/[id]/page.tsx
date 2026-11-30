@@ -117,7 +117,7 @@ function GrowTitle({ value, onChange }: { value: string; onChange: (v: string) =
       placeholder="Subject"
       aria-label="Subject"
       data-align="title"
-      className="block w-full resize-none overflow-hidden border-0 bg-transparent p-0 font-sans text-doc-title text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-0 v2:placeholder:text-muted-foreground"
+      className="title-field block w-full resize-none overflow-hidden border-0 bg-transparent p-0 font-sans text-doc-title text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-0 v2:placeholder:text-muted-foreground"
     />
   );
 }
