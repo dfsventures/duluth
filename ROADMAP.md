@@ -1,5 +1,7 @@
 # Molly — Product Roadmap
 
+_Last updated: 2026-11-30 — **Weekly memo funnel ("To sort" beside the memo board) PLANNED, not approved for build** ([`docs/PLAN-memo-funnel.md`](./docs/PLAN-memo-funnel.md), WS180–WS183, F190–F195, Q160–Q164; board B-173). See the 2026-11-30 funnel entry under Roadmap._
+
 _Last updated: 2026-11-30 — **Only real startup metrics from filed updates PLANNED, not approved for build** (Part 46, WS173–WS177, F178–F184, Q147–Q152). F184: the founder Metrics "record value" claim is annotated as broken. See the 2026-11-30 entry under Roadmap._
 
 _Last updated: 2026-11-23 — **The Molly redesign is the only look (WS168): the switch and the old look are gone; light and dark themes stay** ([`docs/PLAN-1.md`](./docs/PLAN-1.md), WS155–WS172). Moved into Existing Features → Design & Branding, with the "flat corners" and "Dark mode removed" lines corrected. Share links, `/investors` and emails unchanged. See the 2026-11-16 entry under Roadmap._
@@ -206,6 +208,8 @@ Molly is open source (MIT) with the explicit goal that other investment teams ca
 ## Roadmap
 
 Priorities run P0 (do first) through P3 (later).
+
+> **Planned 2026-11-30 — Weekly memo funnel (WS180–WS183, F190–F195, Q160–Q164 in [`docs/PLAN-memo-funnel.md`](./docs/PLAN-memo-funnel.md); board B-173). PLANNED, not approved for build.** For the Tuesday call: a "To sort" list beside the memo board shows the stage-less memos dropped in the last 7 days (who dropped it, date, round, ask, deck link), and one click (or key) moves each to Passed, Later or Evaluating, with Undo. No new record type: a Marge Drop deck already arrives as a private draft memo with no stage (F190). Drops are private, so the team can't see or sort each other's on the call (F191); the plan proposes an optional `shareWithTeam` on Marge's `memo_create`, to be agreed with Marge's lead. Five decisions open (Q160–Q164). No new table, no new cost line, nothing changes for founders, LPs or share links.
 
 > **Planned 2026-11-30 — Only real startup metrics from filed updates (Part 46, WS173–WS177, F178–F184, Q147–Q152 in [`docs/IMPLEMENTATION_PLAN.md`](./docs/IMPLEMENTATION_PLAN.md); board B-219). PLANNED, not approved for build.** Molly remembers why an admin removed a metric ("isn't a metric we track", "same as …"), keeps a fixed fundraising list (amount raised, round size, valuation, commitments), and stops Marge creating those metrics from emails while still filing the update. Marge's `metrics_list` also returns the names Molly won't track. Six decisions open (Q147–Q152); the Marge-side change must be agreed with Marge's lead. One new Postgres table, no new cost line, nothing changes for founders.
 
