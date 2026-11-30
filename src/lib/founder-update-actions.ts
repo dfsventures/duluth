@@ -33,9 +33,22 @@ import {
   type CompanyPlan,
   type MatchReasonCode,
   type MetricCheck,
+  type MetricSkipped,
+  type NotTrackedReason,
   type SamePeriodRow,
 } from "@/lib/marge-tools/portco-contract";
 import { isoDate, updateUrl } from "@/lib/marge-tools/types";
+import { RULE_KINDS, isFundraisingName, metricNameKey } from "@/lib/metric-names";
+import { nameMemoryFor } from "@/lib/metric-name-memory";
+
+/**
+ * Part 46 (WS174). `metricFilter: true` = MARGE_METRIC_FILTER applies to this call (the Marge tool layer
+ * decides, from the switch and the person Marge acts for). Absent or false = exactly the Part 45 behaviour,
+ * and the name rules are not even read.
+ */
+export interface MetricFilterOpts {
+  metricFilter?: boolean;
+}
 
 type Tx = Prisma.TransactionClient;
 type Client = Tx | typeof db;
@@ -296,6 +309,23 @@ export interface MetricDecision {
   write: boolean;
   replaceValueId: string | null;
   replacedOld?: { value: number; date: string; enteredById: string | null };
+  /** Part 46 (WS174): set exactly when action is "not_tracked" (and then write is false). */
+  notTracked?: { reason: NotTrackedReason };
+}
+
+/**
+ * Part 46 (WS174.3). Why Molly won't create a metric called `name` here, or null. Order: the company's own
+ * "not tracked" row, then portfolio-wide (set or learned), then the fundraising rule. Only asked where Molly
+ * would CREATE a definition, so a metric the company already has always wins (JC-MN-C).
+ */
+async function loadNotTracked(client: Client, companyId: string | null, trackedKeys: string[]): Promise<(name: string) => NotTrackedReason | null> {
+  const rules = await client.metricNameRule.findMany({
+    where: { OR: [...(companyId ? [{ companyId }] : []), { companyId: null }, { kind: RULE_KINDS.NOT_TRACKED, companyId: { not: null } }] },
+    select: { companyId: true, key: true, name: true, kind: true, definitionId: true, reason: true, createdAt: true },
+  });
+  const memory = nameMemoryFor(companyId, rules, trackedKeys);
+  const byKey = new Map(memory.notTracked.map((e) => [e.key, e.reason]));
+  return (name) => byKey.get(metricNameKey(name)) ?? (isFundraisingName(name) ? "fundraising" : null);
 }
 
 /**
@@ -307,7 +337,8 @@ async function evaluateMetrics(
   client: Client,
   companyId: string | null,
   window: { start: Date; end: Date },
-  metrics: MetricInput[]
+  metrics: MetricInput[],
+  opts: MetricFilterOpts = {}
 ): Promise<MetricDecision[]> {
   const defs: DefRow[] = companyId
     ? await client.metricDefinition.findMany({ where: { companyId }, select: { id: true, name: true, unit: true } })
@@ -316,6 +347,11 @@ async function evaluateMetrics(
   const byName = new Map(defs.map((d) => [d.name.toLowerCase(), d]));
   const values = await loadValues(client, defs.map((d) => d.id));
   const createdInCall = new Map<string, string>(); // lower-cased new name -> display name
+  // Part 46 (WS174): read only when the filter applies. A name whose key matches a metric the company
+  // already has ("MRR (USD)" next to "MRR") is never skipped, even though it would still create a metric.
+  const trackedKeys = defs.map((d) => metricNameKey(d.name));
+  const tracked = new Set(trackedKeys);
+  const notTrackedWhy = opts.metricFilter ? await loadNotTracked(client, companyId, trackedKeys) : null;
 
   const decisions: MetricDecision[] = [];
   for (let i = 0; i < metrics.length; i++) {
@@ -335,6 +371,11 @@ async function evaluateMetrics(
     const display = def?.name ?? m.name!;
 
     if (!def) {
+      const why = notTrackedWhy && !tracked.has(metricNameKey(m.name!)) ? notTrackedWhy(m.name!) : null;
+      if (why) {
+        decisions.push({ index: i, name: m.name!, definitionId: null, createDefinition: null, action: "not_tracked", notTracked: { reason: why }, write: false, replaceValueId: null });
+        continue;
+      }
       const key = m.name!.toLowerCase();
       const again = createdInCall.has(key);
       createdInCall.set(key, m.name!);
@@ -398,7 +439,7 @@ async function evaluateMetrics(
 }
 
 const toChecks = (ds: MetricDecision[]): MetricCheck[] =>
-  ds.map((d) => ({ name: d.name, action: d.action, ...(d.existing ? { existing: d.existing } : {}) }));
+  ds.map((d) => ({ name: d.name, action: d.action, ...(d.existing ? { existing: d.existing } : {}), ...(d.notTracked ? { notTracked: d.notTracked } : {}) }));
 
 // ── update_create ─────────────────────────────────────────────────────────────────────────
 export interface PlannedUpdate {
@@ -441,7 +482,7 @@ export async function loadSamePeriod(client: Client, companyId: string, period: 
 }
 
 /** READ ONLY. Everything a dry run of update_create shows. */
-export async function planFileUpdate(actor: Actor, input: FileUpdateInput): Promise<FounderUpdateResult<PlannedUpdate>> {
+export async function planFileUpdate(actor: Actor, input: FileUpdateInput, filter: MetricFilterOpts = {}): Promise<FounderUpdateResult<PlannedUpdate>> {
   try {
     const existing = await findExistingUpdate(db, actor, input); // checked first: a duplicate creates no company
     const window = periodWindow(input.period)!;
@@ -458,7 +499,7 @@ export async function planFileUpdate(actor: Actor, input: FileUpdateInput): Prom
       companyId = c.id;
       companyName = c.name;
     }
-    const decisions = await evaluateMetrics(db, companyId, window, input.metrics);
+    const decisions = await evaluateMetrics(db, companyId, window, input.metrics, filter);
     return {
       ok: true,
       value: {
@@ -488,6 +529,8 @@ export interface FiledUpdate {
   keptFounder: number;
   /** Set only when duplicate is true: the update this email was filed as earlier. */
   existingTitle?: string;
+  /** Part 46 (WS174): figures not recorded because the metric isn't tracked; always empty while the filter is off. */
+  metricsSkipped: MetricSkipped[];
 }
 
 /**
@@ -495,7 +538,7 @@ export interface FiledUpdate {
  * the real time goes in filedAt). One transaction: the company (and its ledger link) when newCompany is
  * given, the update, its definitions and its values. Nothing is emailed and publishUpdate is never called.
  */
-export async function fileEmailUpdate(actor: Actor, input: FileUpdateInput, via?: Via): Promise<FounderUpdateResult<FiledUpdate>> {
+export async function fileEmailUpdate(actor: Actor, input: FileUpdateInput, via?: Via, filter: MetricFilterOpts = {}): Promise<FounderUpdateResult<FiledUpdate>> {
   const sourceKey = sourceKeyOf(input);
   const createKey = sha256(`${actor.id}:${input.idempotencyKey}`);
   const existing = await findExistingUpdate(db, actor, input);
@@ -520,7 +563,7 @@ export async function fileEmailUpdate(actor: Actor, input: FileUpdateInput, via?
         companyId = c.id;
       }
 
-      const decisions = await evaluateMetrics(tx, companyId, window, input.metrics);
+      const decisions = await evaluateMetrics(tx, companyId, window, input.metrics, filter);
       const sourceRef = {
         kind: input.source.kind,
         channelId: input.source.channelId,
@@ -559,8 +602,13 @@ export async function fileEmailUpdate(actor: Actor, input: FileUpdateInput, via?
       const valueIds: string[] = [];
       let written = 0;
       let kept = 0;
+      const skipped: MetricSkipped[] = [];
       for (const d of decisions) {
         const m = input.metrics[d.index];
+        if (d.notTracked) {
+          skipped.push({ name: d.name, reason: d.notTracked.reason }); // not written; the figure stays in the body text
+          continue;
+        }
         if (!d.write) {
           kept++;
           continue;
@@ -594,7 +642,7 @@ export async function fileEmailUpdate(actor: Actor, input: FileUpdateInput, via?
         }
         written++;
       }
-      return { kind: "filed", update, companyId, created, createdDefIds, createdDefInfo, replaced, valueIds, written, kept } as const;
+      return { kind: "filed", update, companyId, created, createdDefIds, createdDefInfo, replaced, valueIds, written, kept, skipped } as const;
     });
 
     if (out.kind === "dup") return { ok: true, value: dupResult(out.dup) };
@@ -614,6 +662,7 @@ export async function fileEmailUpdate(actor: Actor, input: FileUpdateInput, via?
         metricCount: out.written,
         definitionsCreated: out.createdDefIds.length,
         keptFounder: out.kept,
+        ...(filter.metricFilter ? { metricsSkipped: out.skipped.length } : {}),
         ...viaMeta(via),
       },
     });
@@ -635,6 +684,7 @@ export async function fileEmailUpdate(actor: Actor, input: FileUpdateInput, via?
         companyCreated: !!out.created && !out.created.duplicate,
         linkedLedgerId: out.created && !out.created.duplicate ? out.created.linkedLedgerId : null,
         keptFounder: out.kept,
+        metricsSkipped: out.skipped,
       },
     };
   } catch (e) {
@@ -653,6 +703,7 @@ const dupResult = (e: { id: string; title: string; companyId: string }): FiledUp
   companyCreated: false,
   linkedLedgerId: null,
   keptFounder: 0,
+  metricsSkipped: [],
 });
 
 // ── metric_value_set ──────────────────────────────────────────────────────────────────────
@@ -670,11 +721,11 @@ export interface PlannedMetricValue {
 }
 
 /** READ ONLY. */
-export async function planMetricValue(input: MetricValueSetInput): Promise<FounderUpdateResult<PlannedMetricValue>> {
+export async function planMetricValue(input: MetricValueSetInput, filter: MetricFilterOpts = {}): Promise<FounderUpdateResult<PlannedMetricValue>> {
   try {
     const company = await db.company.findUnique({ where: { id: input.companyId }, select: { id: true, name: true } });
     if (!company) return { ok: false, status: 404, error: S.noCompany(input.companyId, []) };
-    const [d] = await evaluateMetrics(db, company.id, monthWindow(input.date), [input]);
+    const [d] = await evaluateMetrics(db, company.id, monthWindow(input.date), [input], filter);
     return { ok: true, value: { companyName: company.name, decision: d, before: d.existing ? { value: d.existing.value, date: d.existing.date, source: d.existing.source } : null } };
   } catch (e) {
     if (e instanceof FounderUpdateError) return toFailure(e);
@@ -692,12 +743,16 @@ export interface SetValue {
 }
 
 /** Records one figure. Same kept / replace rule as a filed update; a kept figure is reported, not written. */
-export async function setMetricValue(actor: Actor, input: MetricValueSetInput, via?: Via): Promise<FounderUpdateResult<SetValue>> {
+export async function setMetricValue(actor: Actor, input: MetricValueSetInput, via?: Via, filter: MetricFilterOpts = {}): Promise<FounderUpdateResult<SetValue>> {
   try {
     const out = await db.$transaction(async (tx) => {
       const company = await tx.company.findUnique({ where: { id: input.companyId }, select: { id: true } });
       if (!company) throw new FounderUpdateError(S.noCompany(input.companyId, []), { status: 404 });
-      const [d] = await evaluateMetrics(tx, company.id, monthWindow(input.date), [input]);
+      const [d] = await evaluateMetrics(tx, company.id, monthWindow(input.date), [input], filter);
+      if (d.notTracked) {
+        // Part 46 (WS174): refused before any write; the transaction has written nothing.
+        throw new FounderUpdateError(S.notTrackedValue(d.name, S.notTrackedWhy[d.notTracked.reason]), { status: 409 });
+      }
       if (!d.write) {
         // The figure in Molly stays; the caller sees keptFounder and the existing figure's id.
         return { companyId: company.id, valueId: d.existing!.valueId, definitionId: d.definitionId!, kept: true, created: false, replaced: undefined, old: undefined } as const;

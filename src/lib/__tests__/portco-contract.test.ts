@@ -59,12 +59,27 @@ describe("sentences, reason codes, preview actions", () => {
     expect(S.noCompany("X", ["A"])).toBe("No company called “X”. Closest: A.");
     expect(S.ambiguousCompany("X", ["A", "B"])).toBe("“X” matches 2 companies: A, B. Use the id.");
   });
+  it("metric filter wording (Part 46, WS174), as agreed with Marge", () => {
+    const S = C.PORTCO_SENTENCES;
+    expect(S.notTracked("Amount raised", S.notTrackedWhy.fundraising)).toBe("Amount raised: not recorded (it looks like fundraising, not a startup metric)");
+    expect(S.notTrackedWhy).toEqual({
+      removed_here: "an admin removed it from this company's metrics",
+      not_tracked_portfolio: "Molly doesn't track it as a metric",
+      fundraising: "it looks like fundraising, not a startup metric",
+    });
+    expect(S.notTrackedValue("Round size", S.notTrackedWhy.fundraising)).toBe(
+      "Molly doesn't record “Round size” as a metric: it looks like fundraising, not a startup metric. It can stay in the update's text, or an admin can add the metric in Molly."
+    );
+    expect(S.notRecordedCount(1)).toBe("1 not recorded (not a tracked metric)");
+  });
   it("reason codes, tiers, preview actions and flag names", () => {
     expect(C.MATCH_REASONS).toEqual(["NAME_EXACT", "ALIAS_EXACT", "WEBSITE_DOMAIN", "CONTACT_DOMAIN", "NAME_TOKENS"]);
     expect(C.MATCH_TIER_OF).toEqual({ NAME_EXACT: "STRONG", ALIAS_EXACT: "STRONG", WEBSITE_DOMAIN: "STRONG", CONTACT_DOMAIN: "MEDIUM", NAME_TOKENS: "WEAK" });
     expect(Object.values(C.PORTCO_PREVIEW_ACTIONS)).toEqual(["Add update", "Record metric", "Create company", "Create company and add update"]);
     expect([C.MARGE_PORTCO_FLAG, C.MARGE_COMPANY_CREATE_FLAG, C.MARGE_COMPANY_CREATE_PER_DAY_ENV]).toEqual(["MARGE_PORTCO_TOOLS", "MARGE_COMPANY_CREATE", "MARGE_COMPANY_CREATE_PER_DAY"]);
-    expect(C.METRIC_CHECK_ACTIONS).toEqual(["new", "new_metric", "existing", "kept_founder", "replace"]);
+    expect(C.METRIC_CHECK_ACTIONS).toEqual(["new", "new_metric", "existing", "kept_founder", "replace", "not_tracked"]); // Part 46 added not_tracked
+    expect(C.MARGE_METRIC_FILTER_FLAG).toBe("MARGE_METRIC_FILTER");
+    expect(C.NOT_TRACKED_REASONS).toEqual(["removed_here", "not_tracked_portfolio", "fundraising"]);
     expect(C.LEDGER_REASONS).toEqual(["gone", "linked"]);
   });
 });

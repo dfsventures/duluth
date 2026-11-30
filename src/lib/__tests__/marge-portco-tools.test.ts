@@ -22,6 +22,21 @@ import { MARGE_TOOLS, MARGE_MEMO_TOOLS, MARGE_PORTCO_TOOLS, MARGE_COMPANY_TOOLS 
 import { argsHash } from "@/lib/marge-hash";
 import * as tools from "@/lib/marge-tools/portco";
 import * as C from "@/lib/marge-tools/portco-contract";
+import { metricFilterApplies } from "@/lib/marge-tools/tiers";
+
+describe("metricFilterApplies (MARGE_METRIC_FILTER, pure)", () => {
+  it("unset, empty and off mean no filter; on means everyone; otherwise a list of emails", () => {
+    for (const raw of [undefined, "", "  ", "off", "Off"]) expect(metricFilterApplies(raw, "a@example.com"), String(raw)).toBe(false);
+    expect(metricFilterApplies("on", "a@example.com")).toBe(true);
+    expect(metricFilterApplies(" ON ", null)).toBe(true);
+    expect(metricFilterApplies("a@example.com", "A@Example.com")).toBe(true);
+    expect(metricFilterApplies("b@example.com, a@example.com", "a@example.com")).toBe(true);
+    expect(metricFilterApplies("b@example.com", "a@example.com")).toBe(false);
+    expect(metricFilterApplies("b@example.com", null)).toBe(false);
+    expect(metricFilterApplies("b@example.com,", "")).toBe(false);
+    expect(metricFilterApplies("yes", "a@example.com")).toBe(false);
+  });
+});
 
 const KID = "marge-test";
 const URL_ = "https://molly.dfs.vc/api/mcp/marge";
@@ -110,9 +125,10 @@ beforeEach(() => {
   process.env.MARGE_PORTCO_TOOLS = "on";
   process.env.MARGE_COMPANY_CREATE = "on";
   delete process.env.MARGE_MEMO_TOOLS;
+  delete process.env.MARGE_METRIC_FILTER;
 });
 afterEach(() => {
-  for (const k of ["MARGE_ASSERTION_JWKS", "MARGE_MCP_MODE", "MARGE_PORTCO_TOOLS", "MARGE_COMPANY_CREATE", "MARGE_MEMO_TOOLS", "MARGE_COMPANY_CREATE_PER_DAY"]) {
+  for (const k of ["MARGE_ASSERTION_JWKS", "MARGE_MCP_MODE", "MARGE_PORTCO_TOOLS", "MARGE_COMPANY_CREATE", "MARGE_MEMO_TOOLS", "MARGE_COMPANY_CREATE_PER_DAY", "MARGE_METRIC_FILTER"]) {
     if (saved[k] === undefined) delete process.env[k];
     else process.env[k] = saved[k];
   }
@@ -372,10 +388,11 @@ describe("updates_list / metrics_list", () => {
     );
     const r = await result(await post(callBody("metrics_list", { company: "co1", values: 0 })));
     const s = r.structuredContent as unknown as C.MetricsListStructured;
+    // Part 46 (WS174): a listed name that matches the fundraising rule carries reason "fundraising".
     expect(s.notTracked).toEqual([
-      { name: "Amount raised", scope: "company", reason: "removed_here", note: "Removed by an admin on 30 Nov 2026" },
+      { name: "Amount raised", scope: "company", reason: "fundraising", note: "Removed by an admin on 30 Nov 2026" },
       { name: "Headcount target", scope: "portfolio", reason: "not_tracked_portfolio", note: "Not tracked at any company (set by an admin on 30 Nov 2026)" },
-      { name: "Investor commitments", scope: "portfolio", reason: "not_tracked_portfolio", note: "Removed as not a metric at two or more companies" },
+      { name: "Investor commitments", scope: "portfolio", reason: "fundraising", note: "Removed as not a metric at two or more companies" },
     ]);
     expect(s.sameAs).toEqual([{ name: "Monthly revenue", metricId: "d1", metricName: "MRR" }]);
     expect(s.metrics.map((m) => m.id)).toEqual(["d1"]);
@@ -393,8 +410,17 @@ describe("updates_list / metrics_list", () => {
     const r = await result(await post(callBody("metrics_list", { company: "dd" })));
     expect(r.content[0].text).toBe("Diligence Target has no metrics yet.\nNot tracked here: Round size");
     expect((r.structuredContent as unknown as C.MetricsListStructured).notTracked).toEqual([
-      { name: "Round size", scope: "company", reason: "removed_here", note: "Removed by an admin on 2 Nov 2026" },
+      { name: "Round size", scope: "company", reason: "fundraising", note: "Removed by an admin on 2 Nov 2026" },
     ]);
+  });
+  it("metrics_list keeps removed_here for a removed name that isn't fundraising, and never lists a tracked fundraising-looking name", async () => {
+    state.metricDefinition.push({ id: "d9", companyId: "co1", name: "Amount raised", unit: "USD" });
+    state.metricNameRule.push(
+      { companyId: "co1", key: "pipeline", name: "Pipeline", kind: "NOT_TRACKED", definitionId: null, reason: "removed", createdAt: new Date("2026-11-02T00:00:00Z") },
+      { companyId: null, key: "amount raised", name: "Amount raised", kind: "NOT_TRACKED", definitionId: null, reason: "manual", createdAt: new Date("2026-11-02T00:00:00Z") }
+    );
+    const s = (await result(await post(callBody("metrics_list", { company: "co1", values: 0 })))).structuredContent as unknown as C.MetricsListStructured;
+    expect(s.notTracked).toEqual([{ name: "Pipeline", scope: "company", reason: "removed_here", note: "Removed by an admin on 2 Nov 2026" }]);
   });
 });
 
@@ -618,6 +644,180 @@ describe("metric_value_set through the route", () => {
     expect(state.metricValue[0].origin ?? null).toBeNull();
     expect(Object.keys(C.metricValueSetInput.shape)).not.toContain("origin");
     expect(Object.keys(C.updateCreateInput.shape.metrics.unwrap().element.shape)).toContain("origin");
+  });
+});
+
+describe("metric filter (Part 46, WS174): MARGE_METRIC_FILTER", () => {
+  const raised = { name: "Amount raised", unit: "USD", value: 500000, date: "2025-09-30", quote: "we raised 500k" };
+  const mrr = { name: "MRR", unit: "USD", value: 1200, date: "2025-09-30", quote: "MRR 1.2k" };
+  const args = () => updateArgs({ bodyText: "We raised 500k. MRR 1.2k.", metrics: [raised, mrr] });
+  const setArgs = { companyId: "co1", name: "Round size", unit: "USD", value: 2000000, date: "2025-09-30", quote: "a 2m round" };
+
+  /** One dry run and one apply of update_create, then reset state, so each switch value sees the same start. */
+  async function run(filter: string | undefined) {
+    if (filter === undefined) delete process.env.MARGE_METRIC_FILTER;
+    else process.env.MARGE_METRIC_FILTER = filter;
+    const dry = await result(await post(callBody("update_create", args())));
+    const applied = await result(await applyCall("update_create", args()));
+    const out = {
+      dry: { text: dry.content[0].text, structured: dry.structuredContent },
+      applied: { text: applied.content[0].text.replace(state.update[0]?.id ?? "-", "<id>"), structured: { ...applied.structuredContent, updateId: "<id>", url: "<url>" } },
+      definitions: state.metricDefinition.map((d) => d.name).sort(),
+      values: state.metricValue.length,
+      rulesRead: counts["metricNameRule.findMany"] ?? 0,
+    };
+    state.update.splice(0);
+    state.metricDefinition.splice(0);
+    state.metricValue.splice(0);
+    for (const k of Object.keys(counts)) delete counts[k];
+    return out;
+  }
+
+  it("off, unset, empty or a list without this user: identical output to today, and the name rules are not read", async () => {
+    state.metricNameRule.push({ companyId: "co1", key: "mrr", name: "MRR", kind: "NOT_TRACKED", definitionId: null, reason: "removed", createdAt: new Date("2026-11-02") });
+    const unset = await run(undefined);
+    expect(unset.dry.structured!.metricChecks).toEqual([
+      { name: "Amount raised", action: "new_metric" },
+      { name: "MRR", action: "new_metric" },
+    ]);
+    expect(unset.applied.structured).not.toHaveProperty("metricsSkipped");
+    expect(unset.applied.structured).toMatchObject({ metricsWritten: 2, definitionsCreated: 2 });
+    expect(unset.applied.text).toBe("Filed “Q3 update” as a 2025-Q3 update. 2 figures recorded. https://molly.dfs.vc/updates/<id>");
+    expect(unset.definitions).toEqual(["Amount raised", "MRR"]);
+    expect(unset.rulesRead).toBe(0);
+    for (const v of ["off", "OFF", "", "  ", "someone.else@example.com"]) {
+      expect(await run(v), JSON.stringify(v)).toEqual(unset);
+    }
+    const audit = h.audit.mock.calls.find((c) => c[1] === "UPDATE_CREATED")!;
+    expect(audit[2].metadata).not.toHaveProperty("metricsSkipped");
+  });
+
+  it("on: a fundraising name that would create a metric is not recorded; the update is filed with the body unchanged", async () => {
+    process.env.MARGE_METRIC_FILTER = "on";
+    const dry = await result(await post(callBody("update_create", args())));
+    const d = dry.structuredContent as unknown as C.PortcoDryRunStructured;
+    expect(d.metricChecks).toEqual([
+      { name: "Amount raised", action: "not_tracked", notTracked: { reason: "fundraising" } },
+      { name: "MRR", action: "new_metric" },
+    ]);
+    expect(d.preview.fields.find((f) => f.label === "Metrics")!.after.split("\n")).toEqual([
+      "Amount raised: not recorded (it looks like fundraising, not a startup metric)",
+      "MRR: 1,200 (new metric, USD)",
+    ]);
+    expect(writeCalls()).toEqual([]);
+
+    const r = await result(await applyCall("update_create", args()));
+    expect(r.isError).toBeFalsy();
+    const s = r.structuredContent as unknown as C.UpdateCreateApplied;
+    expect(s).toMatchObject({ metricsWritten: 1, definitionsCreated: 1, metricsSkipped: [{ name: "Amount raised", reason: "fundraising" }] });
+    expect(r.content[0].text).toBe(`Filed “Q3 update” as a 2025-Q3 update. 1 figure recorded, 1 not recorded (not a tracked metric). ${s.url}`);
+    expect(state.update).toHaveLength(1);
+    expect(state.update[0].body).toContain("We raised 500k.");
+    expect(state.metricDefinition.map((x) => x.name)).toEqual(["MRR"]);
+    expect(state.metricValue).toHaveLength(1);
+    const audit = h.audit.mock.calls.find((c) => c[1] === "UPDATE_CREATED")!;
+    expect(audit[2].metadata).toMatchObject({ metricCount: 1, definitionsCreated: 1, metricsSkipped: 1 });
+  });
+
+  it("on: metricsSkipped is present and empty when nothing was skipped", async () => {
+    process.env.MARGE_METRIC_FILTER = "on";
+    const r = await result(await applyCall("update_create", updateArgs({ metrics: [mrr] })));
+    expect((r.structuredContent as unknown as C.UpdateCreateApplied).metricsSkipped).toEqual([]);
+    expect(r.content[0].text).toMatch(/^Filed “Q3 update” as a 2025-Q3 update\. 1 figure recorded\. /);
+  });
+
+  it("an email list applies only when Marge acts for one of those users (case and spaces ignored)", async () => {
+    const mine = await run(" someone.else@example.com , ADMIN@example.com ");
+    expect(mine.dry.structured!.metricChecks[0]).toEqual({ name: "Amount raised", action: "not_tracked", notTracked: { reason: "fundraising" } });
+    expect(mine.applied.structured).toMatchObject({ metricsSkipped: [{ name: "Amount raised", reason: "fundraising" }] });
+    const notMine = await run("someone.else@example.com");
+    expect(notMine.dry.structured!.metricChecks[0]).toEqual({ name: "Amount raised", action: "new_metric" });
+    expect(notMine.applied.structured).not.toHaveProperty("metricsSkipped");
+  });
+
+  it("a metric the company already has is never skipped, even with a fundraising name or a not-tracked row", async () => {
+    process.env.MARGE_METRIC_FILTER = "on";
+    state.metricDefinition.push({ id: "dR", companyId: "co1", name: "Amount raised", unit: "USD" }, { id: "dM", companyId: "co1", name: "MRR", unit: "USD" });
+    state.metricNameRule.push(
+      { companyId: "co1", key: "mrr", name: "MRR", kind: "NOT_TRACKED", definitionId: null, reason: "removed", createdAt: new Date("2026-11-02") },
+      { companyId: null, key: "amount raised", name: "Amount raised", kind: "NOT_TRACKED", definitionId: null, reason: "manual", createdAt: new Date("2026-11-02") }
+    );
+    const m = [raised, mrr, { ...raised, name: "Amount raised (USD)", value: 1 }, { definitionId: "dR", value: 2, date: "2025-08-31", quote: "q" }];
+    const dry = await result(await post(callBody("update_create", updateArgs({ metrics: m }))));
+    expect((dry.structuredContent as any).metricChecks.map((c: Row) => c.action)).toEqual(["existing", "existing", "new_metric", "new"]);
+    const r = await result(await applyCall("update_create", updateArgs({ metrics: m })));
+    expect(r.structuredContent).toMatchObject({ metricsWritten: 4, metricsSkipped: [] });
+    const set = await result(await applyCall("metric_value_set", { companyId: "co1", name: "amount raised", unit: "USD", value: 3, date: "2025-07-31", quote: "q" }));
+    expect(set.isError).toBeFalsy();
+  });
+
+  it("order: the company's own row, then portfolio (set or learned), then fundraising; a new company gets portfolio and fundraising only", async () => {
+    process.env.MARGE_METRIC_FILTER = "on";
+    const at = new Date("2026-11-02");
+    state.metricNameRule.push(
+      { companyId: "co1", key: "amount raised", name: "Amount raised", kind: "NOT_TRACKED", definitionId: null, reason: "removed", createdAt: at },
+      { companyId: null, key: "headcount target", name: "Headcount target", kind: "NOT_TRACKED", definitionId: null, reason: "manual", createdAt: at },
+      { companyId: "coX", key: "pipeline", name: "Pipeline", kind: "NOT_TRACKED", definitionId: null, reason: "removed", createdAt: at },
+      { companyId: "coY", key: "pipeline", name: "Pipeline", kind: "NOT_TRACKED", definitionId: null, reason: "removed", createdAt: at },
+      { companyId: "coX", key: "nps", name: "NPS", kind: "NOT_TRACKED", definitionId: null, reason: "removed", createdAt: at }
+    );
+    const fig = (name: string) => ({ name, value: 1, date: "2025-09-30", quote: "q" });
+    const metrics = [fig("Amount Raised (USD)"), fig("Headcount target"), fig("Pipeline"), fig("Round size"), fig("NPS"), fig("Active users")];
+    const dry = await result(await post(callBody("update_create", updateArgs({ metrics }))));
+    expect((dry.structuredContent as any).metricChecks).toEqual([
+      { name: "Amount Raised (USD)", action: "not_tracked", notTracked: { reason: "removed_here" } },
+      { name: "Headcount target", action: "not_tracked", notTracked: { reason: "not_tracked_portfolio" } },
+      { name: "Pipeline", action: "not_tracked", notTracked: { reason: "not_tracked_portfolio" } },
+      { name: "Round size", action: "not_tracked", notTracked: { reason: "fundraising" } },
+      { name: "NPS", action: "new_metric" }, // removed at one other company only
+      { name: "Active users", action: "new_metric" },
+    ]);
+    expect((dry.structuredContent as any).preview.fields.find((f: Row) => f.label === "Metrics").after.split("\n").slice(0, 3)).toEqual([
+      "Amount Raised (USD): not recorded (an admin removed it from this company's metrics)",
+      "Headcount target: not recorded (Molly doesn't track it as a metric)",
+      "Pipeline: not recorded (Molly doesn't track it as a metric)",
+    ]);
+
+    const nc = updateArgs({ companyId: undefined, newCompany: newCompany(), metrics: [fig("Amount raised"), fig("Headcount target"), fig("Active users")] });
+    const ncDry = await result(await post(callBody("update_create", nc)));
+    expect((ncDry.structuredContent as any).metricChecks.map((c: Row) => c.notTracked?.reason ?? c.action)).toEqual(["fundraising", "not_tracked_portfolio", "new_metric"]);
+    const ncApply = await result(await applyCall("update_create", nc));
+    expect(ncApply.structuredContent).toMatchObject({ companyCreated: true, metricsWritten: 1, metricsSkipped: [{ name: "Amount raised", reason: "fundraising" }, { name: "Headcount target", reason: "not_tracked_portfolio" }] });
+  });
+
+  it("metric_value_set: the dry run shows not_tracked and a note; the apply refuses with one sentence and writes nothing", async () => {
+    process.env.MARGE_METRIC_FILTER = "on";
+    const dry = await result(await post(callBody("metric_value_set", setArgs)));
+    const d = dry.structuredContent as unknown as C.PortcoDryRunStructured;
+    expect(d.metricChecks).toEqual([{ name: "Round size", action: "not_tracked", notTracked: { reason: "fundraising" } }]);
+    const sentence = C.PORTCO_SENTENCES.notTrackedValue("Round size", C.PORTCO_SENTENCES.notTrackedWhy.fundraising);
+    expect(d.preview.warnings).toEqual([sentence]);
+    expect(d.preview.fields[0].after).toBe("2,000,000 USD (not recorded)");
+    const r = await result(await applyCall("metric_value_set", setArgs));
+    expect(r.isError).toBe(true);
+    expect(r.content[0].text).toBe(sentence);
+    expect(state.metricDefinition).toHaveLength(0);
+    expect(state.metricValue).toHaveLength(0);
+    expect(h.audit.mock.calls.map((c) => c[1])).not.toContain("METRIC_VALUE_SET");
+    expect(h.audit.mock.calls.map((c) => c[1])).not.toContain("METRIC_DEFINITION_CREATED");
+
+    delete process.env.MARGE_METRIC_FILTER; // off: recorded as today
+    const ok = await result(await applyCall("metric_value_set", setArgs));
+    expect(ok.isError).toBeFalsy();
+    expect(state.metricDefinition.map((x) => x.name)).toEqual(["Round size"]);
+  });
+
+  it("argsHash is unchanged: no input field was added, and a confirmed apply hashes the same with the filter on", async () => {
+    expect(Object.keys(C.updateCreateInput.shape).sort()).toEqual(["bodyText", "companyId", "dryRun", "idempotencyKey", "metrics", "newCompany", "period", "sentAt", "source", "title"]);
+    expect(Object.keys(C.metricValueSetInput.shape).sort()).toEqual(["companyId", "date", "definitionId", "dryRun", "name", "quote", "replaceValueId", "unit", "value"]);
+    expect(Object.keys(C.updateCreateInput.shape.metrics.unwrap().element.shape).sort()).toEqual(["date", "definitionId", "name", "origin", "quote", "replaceValueId", "unit", "value"]);
+    process.env.MARGE_METRIC_FILTER = "on";
+    const h1 = argsHash(args());
+    const r = await result(await applyCall("update_create", args()));
+    expect(r.isError).toBeFalsy();
+    expect(argsHash(args())).toBe(h1);
+    // the shared Part 45 vectors in "gate" above still pass unchanged
+    expect(argsHash({ title: "Send deck", owners: ["me", "Sam Partner"], dryRun: false, dueDate: "2026-10-23" })).toBe("012e48d7aaede96a103cf2ad1ae256355c672e9a4acdaebeb701482d206cefab");
   });
 });
 

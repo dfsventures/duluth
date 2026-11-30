@@ -1,5 +1,15 @@
 import { describe, it, expect } from "vitest";
-import { metricNameKey, isRememberChoice, defaultRemoveChoice, removeRequestBody } from "@/lib/metric-names";
+import { metricNameKey, isRememberChoice, defaultRemoveChoice, removeRequestBody, isFundraisingName, FUNDRAISING_PATTERNS } from "@/lib/metric-names";
+import { readFileSync } from "fs";
+import { join } from "path";
+
+describe("metric-names.ts stays browser-safe", () => {
+  it("imports nothing (no zod, no database): client components import it", () => {
+    const code = readFileSync(join(process.cwd(), "src/lib/metric-names.ts"), "utf8");
+    expect(code).not.toMatch(/^import /m);
+    expect(code).not.toMatch(/require\(|import\(/);
+  });
+});
 
 describe("remove dialog helpers", () => {
   it("defaults to 'not tracked' when any figure came from Marge", () => {
@@ -33,6 +43,72 @@ describe("metricNameKey", () => {
   it("a name that is only punctuation or a parenthesis gives an empty key", () => {
     expect(metricNameKey("(USD)")).toBe("");
     expect(metricNameKey("—")).toBe("");
+  });
+});
+
+describe("isFundraisingName (WS174.1)", () => {
+  it("matches the brief's examples and the common fundraising names", () => {
+    for (const name of [
+      "Amount raised",
+      "Amount Raised (USD)",
+      "Round size",
+      "Investment commitments",
+      "Investor commitment",
+      "Pre-money valuation",
+      "Post money",
+      "Valuation cap",
+      "Raised",
+      "Raise to date",
+      "Fundraising",
+      "Fund raise",
+      "Total funds raised",
+      "Capital raised",
+      "Committed capital",
+      "Soft commits",
+      "Hard circled",
+      "Term sheet",
+      "Term sheets signed",
+      "SAFE notes",
+      "Convertible note",
+      "Seed round",
+      "Series A raise",
+      "Bridge funding",
+      "Pre-seed round",
+      "Total funding",
+      "Funding raised",
+      "Funding to date",
+      "LP commitments",
+    ]) {
+      expect(isFundraisingName(name), name).toBe(true);
+    }
+  });
+  it("leaves real startup and lending metrics alone", () => {
+    for (const name of [
+      "MRR",
+      "Cash in bank",
+      "Monthly burn",
+      "Runway (months)",
+      "Loans disbursed",
+      "Funding volume",
+      "Active users",
+      "GMV",
+      "Deposits",
+      "Investments",
+      "Revenue",
+      "Cash",
+      "Churn",
+      "Gross margin",
+      "Loan book",
+      "Disbursed amount",
+      "Amount disbursed",
+    ]) {
+      expect(isFundraisingName(name), name).toBe(false);
+    }
+  });
+  it("every pattern is tested against the key, not the raw name", () => {
+    expect(FUNDRAISING_PATTERNS.length).toBeGreaterThan(0);
+    expect(isFundraisingName("ROUND-SIZE")).toBe(true);
+    expect(isFundraisingName("Round size (USD m)")).toBe(true);
   });
 });
 

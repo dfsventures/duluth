@@ -59,8 +59,8 @@ import {
   updateCreateInput,
   updatesListInput,
 } from "@/lib/marge-tools/portco-contract";
-import { margeCompanyCreateEnabled } from "@/lib/marge-tools/tiers";
-import { RULE_KINDS, metricNameKey } from "@/lib/metric-names";
+import { margeCompanyCreateEnabled, margeMetricFilterEnabled } from "@/lib/marge-tools/tiers";
+import { RULE_KINDS, isFundraisingName, metricNameKey } from "@/lib/metric-names";
 import { nameMemoryFor } from "@/lib/metric-name-memory";
 import type { Principal } from "@/lib/marge-auth";
 import { ToolError, companyUrl, isoDate, updateUrl, type ToolOutput } from "@/lib/marge-tools/types";
@@ -217,7 +217,14 @@ export async function metricsList(input: z.infer<typeof metricsListInput>, _p: P
   });
   const memory = nameMemoryFor(company.id, rules, defs.map((d) => metricNameKey(d.name)));
   const defName = new Map(defs.map((d) => [d.id, d.name]));
-  const notTracked: NonNullable<MetricsListStructured["notTracked"]> = memory.notTracked.map((e) => ({ name: e.name, scope: e.scope, reason: e.reason, note: e.note }));
+  // A listed name that matches the built-in fundraising rule is reported with reason "fundraising" (WS174);
+  // names the company tracks are never listed (nameMemoryFor drops them).
+  const notTracked: NonNullable<MetricsListStructured["notTracked"]> = memory.notTracked.map((e) => ({
+    name: e.name,
+    scope: e.scope,
+    reason: isFundraisingName(e.name) ? "fundraising" : e.reason,
+    note: e.note,
+  }));
   const sameAs: NonNullable<MetricsListStructured["sameAs"]> = memory.sameAs.flatMap((e) =>
     defName.has(e.definitionId) ? [{ name: e.name, metricId: e.definitionId, metricName: defName.get(e.definitionId)! }] : []
   );
@@ -385,8 +392,10 @@ export async function companyCreate(input: z.infer<typeof companyCreateInput>, p
 // ── update_create ─────────────────────────────────────────────────────────────────────────
 const fmtValue = (v: number, unit: string | null | undefined) => `${n(v)}${unit ? ` ${unit}` : ""}`;
 
-function metricLine(d: MetricDecision | { name: string; action: MetricCheck["action"]; existing?: MetricCheck["existing"] }, m: { value: number; unit: string | null; date: string }): string {
+function metricLine(d: MetricDecision | MetricCheck, m: { value: number; unit: string | null; date: string }): string {
   switch (d.action) {
+    case "not_tracked":
+      return S.notTracked(d.name, S.notTrackedWhy[d.notTracked?.reason ?? "not_tracked_portfolio"]);
     case "kept_founder":
       return `${d.name}: kept the figure in Molly, ${n(d.existing?.value ?? 0)} (the email says ${n(m.value)})`;
     case "replace":
@@ -401,9 +410,10 @@ function metricLine(d: MetricDecision | { name: string; action: MetricCheck["act
 export async function updateCreate(input: z.infer<typeof updateCreateInput>, p: Principal, opts: WriteOpts): Promise<ToolOutput> {
   const u = unwrap(validateFileUpdate(input));
   if (u.newCompany && !margeCompanyCreateEnabled()) throw new ToolError(S.notAccepting);
+  const metricFilter = margeMetricFilterEnabled(p.email); // Part 46 (WS174), read per call
 
   if (opts.dryRun) {
-    const planned = unwrap(await planFileUpdate(p, u));
+    const planned = unwrap(await planFileUpdate(p, u, { metricFilter }));
     const company = planned.company?.plan;
     const warnings: string[] = [];
     const fields: PortcoPreview["fields"] = [];
@@ -457,9 +467,10 @@ export async function updateCreate(input: z.infer<typeof updateCreateInput>, p: 
     );
   }
 
-  const r = await fileEmailUpdate(p, u, requireVia(opts));
+  const r = await fileEmailUpdate(p, u, requireVia(opts), { metricFilter });
   if (!r.ok) throw new ToolError(r.error);
   const url = updateUrl(r.value.updateId);
+  const skipped = r.value.metricsSkipped.length;
   const structured: UpdateCreateApplied = {
     updateId: r.value.updateId,
     url,
@@ -470,11 +481,12 @@ export async function updateCreate(input: z.infer<typeof updateCreateInput>, p: 
     companyId: r.value.companyId,
     companyCreated: r.value.companyCreated,
     linkedLedgerId: r.value.linkedLedgerId,
+    ...(metricFilter ? { metricsSkipped: r.value.metricsSkipped } : {}),
   };
   return {
     text: r.value.duplicate
       ? S.alreadyFiled(r.value.existingTitle ?? "", url)
-      : `Filed “${u.title}” as a ${u.period} update${r.value.companyCreated ? " on a new company" : ""}. ${r.value.metricsWritten} ${r.value.metricsWritten === 1 ? "figure" : "figures"} recorded${r.value.keptFounder ? `, ${r.value.keptFounder} left as in Molly` : ""}. ${url}`,
+      : `Filed “${u.title}” as a ${u.period} update${r.value.companyCreated ? " on a new company" : ""}. ${r.value.metricsWritten} ${r.value.metricsWritten === 1 ? "figure" : "figures"} recorded${r.value.keptFounder ? `, ${r.value.keptFounder} left as in Molly` : ""}${skipped ? `, ${S.notRecordedCount(skipped)}` : ""}. ${url}`,
     structured: structured as unknown as Record<string, unknown>,
     count: 1,
   };
@@ -483,28 +495,34 @@ export async function updateCreate(input: z.infer<typeof updateCreateInput>, p: 
 // ── metric_value_set ──────────────────────────────────────────────────────────────────────
 export async function metricValueSet(input: z.infer<typeof metricValueSetInput>, p: Principal, opts: WriteOpts): Promise<ToolOutput> {
   const m = unwrap(validateMetricValueSet(input));
+  const metricFilter = margeMetricFilterEnabled(p.email); // Part 46 (WS174), read per call
   if (opts.dryRun) {
-    const planned = unwrap(await planMetricValue(m));
+    const planned = unwrap(await planMetricValue(m, { metricFilter }));
     const d = planned.decision;
     const before = planned.before ? `${n(planned.before.value)} (${planned.before.date}, ${planned.before.source})` : "none";
     const warnings: string[] = [];
     if (d.action === "kept_founder") warnings.push(S.keptFigure);
     if (d.action === "replace") warnings.push(S.replacesMargeOn(d.existing?.date ?? m.date));
+    if (d.notTracked) warnings.push(S.notTrackedValue(d.name, S.notTrackedWhy[d.notTracked.reason]));
     return preview(
       {
         action: A.recordMetric,
         target: `${planned.companyName} — ${d.name}`,
         fields: [
-          { label: "Value", before, after: d.action === "kept_founder" ? `${before} (kept)` : fmtValue(m.value, m.unit) },
+          {
+            label: "Value",
+            before,
+            after: d.action === "kept_founder" ? `${before} (kept)` : d.notTracked ? `${fmtValue(m.value, m.unit)} (not recorded)` : fmtValue(m.value, m.unit),
+          },
           { label: "Date", after: m.date },
           { label: "Quote", after: m.quote ?? "none" },
         ],
         warnings,
       },
-      { samePeriod: [], metricChecks: [{ name: d.name, action: d.action, ...(d.existing ? { existing: d.existing } : {}) }] }
+      { samePeriod: [], metricChecks: [{ name: d.name, action: d.action, ...(d.existing ? { existing: d.existing } : {}), ...(d.notTracked ? { notTracked: d.notTracked } : {}) }] }
     );
   }
-  const r = await setMetricValue(p, m, requireVia(opts));
+  const r = await setMetricValue(p, m, requireVia(opts), { metricFilter });
   if (!r.ok) throw new ToolError(r.error);
   const url = companyUrl(r.value.companyId);
   const structured: MetricValueSetApplied = {

@@ -1,4 +1,4 @@
-import { PORTCO_TOOL_TIERS, COMPANY_TOOL_TIERS, MARGE_PORTCO_FLAG, MARGE_COMPANY_CREATE_FLAG } from "@/lib/marge-tools/portco-contract";
+import { PORTCO_TOOL_TIERS, COMPANY_TOOL_TIERS, MARGE_PORTCO_FLAG, MARGE_COMPANY_CREATE_FLAG, MARGE_METRIC_FILTER_FLAG } from "@/lib/marge-tools/portco-contract";
 
 // Part 39 (WS121). The sensitivity tier of every Marge tool (Q108-A, locked 2026-10-16).
 //   team  = may answer a DM or a team channel
@@ -51,7 +51,25 @@ export type MargeCompanyToolName = keyof typeof MARGE_COMPANY_TOOLS;
 export const margePortcoToolsEnabled = (): boolean => process.env[MARGE_PORTCO_FLAG] === "on";
 /** company_create needs BOTH flags: MARGE_COMPANY_CREATE alone does nothing. */
 export const margeCompanyCreateEnabled = (): boolean => margePortcoToolsEnabled() && process.env[MARGE_COMPANY_CREATE_FLAG] === "on";
-export const isPortcoToolName = (name: unknown): name is MargePortcoToolName =>
+
+/**
+ * Part 46 (WS174). Whether Molly's metric filter applies when Marge acts for `email` (pure; see
+ * MARGE_METRIC_FILTER_FLAG). Unset, empty or "off" = no; "on" = yes for everyone; anything else is read as a
+ * comma-separated list of Molly user emails (case and spaces ignored) and applies only to those users.
+ */
+export function metricFilterApplies(raw: string | undefined, email: string | null | undefined): boolean {
+  const v = (raw ?? "").trim();
+  if (!v || v.toLowerCase() === "off") return false;
+  if (v.toLowerCase() === "on") return true;
+  const who = (email ?? "").trim().toLowerCase();
+  if (!who) return false;
+  return v.split(",").some((e) => e.trim().toLowerCase() === who);
+}
+/** Read at call time, so changing the variable and redeploying is the whole switch. */
+export const margeMetricFilterEnabled = (email: string | null | undefined): boolean =>
+  metricFilterApplies(process.env[MARGE_METRIC_FILTER_FLAG], email);
+
+export const isPortcoToolName =(name: unknown): name is MargePortcoToolName =>
   typeof name === "string" && Object.prototype.hasOwnProperty.call(MARGE_PORTCO_TOOLS, name);
 export const isCompanyToolName = (name: unknown): name is MargeCompanyToolName =>
   typeof name === "string" && Object.prototype.hasOwnProperty.call(MARGE_COMPANY_TOOLS, name);

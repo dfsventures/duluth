@@ -1,5 +1,5 @@
 // Part 46 — metric name memory. Pure helpers shared by the remove-metric
-// route, the add-metric route and (later) Marge's metric filter.
+// route, the add-metric route and Marge's metric filter (WS174).
 
 /** Kinds of MetricNameRule row (prisma/schema.prisma). */
 export const RULE_KINDS = {
@@ -52,3 +52,35 @@ export function metricNameKey(name: string): string {
     .trim()
     .replace(/\s+/g, " ");
 }
+
+/**
+ * Part 46 (WS174.1). The fixed fundraising list, matched on metricNameKey(name).
+ * Conservative on purpose: DFS portfolio companies are financial-services
+ * businesses, so "funding", "investments", "loans", "deposits" or "disbursed"
+ * alone are NOT on it, and neither are cash, burn or runway. Changed only by a
+ * commit. Used by Marge's metric filter and metrics_list; keep this file free
+ * of zod and the database, because browser components import it.
+ */
+export const FUNDRAISING_PATTERNS: readonly RegExp[] = [
+  /\b(amount|capital|money|cash|equity|debt|funds?|total)\s+raised\b/,
+  /^rais(e|ed|ing)\b/, // "Raised", "Raise to date"
+  /\bfund ?rais(e|ed|ing)\b/,
+  /\b(round|raise|ticket)\s+size\b/,
+  /\b(pre|post)\s?money\b/,
+  /\bvaluation( cap)?\b/,
+  /\b(investment|investor|capital|lp)\s+commitments?\b/,
+  /\bcommitted\s+capital\b/,
+  /\b(soft|hard)\s+(commit(ment)?s?|circled?)\b/,
+  /\bterm\s?sheets?\b/,
+  /\bsafe\s+(notes?|round|raised)\b/,
+  /\bconvertible\s+notes?\b/,
+  /\b(pre seed|seed|series [a-f]|bridge)\s+(round|raise|funding)\b/,
+  /\btotal\s+funding\b/,
+  /\bfunding\s+(raised|round|secured|to date)\b/,
+];
+
+/** True when a metric name looks like fundraising rather than a startup metric. */
+export const isFundraisingName = (name: string): boolean => {
+  const key = metricNameKey(name);
+  return FUNDRAISING_PATTERNS.some((p) => p.test(key));
+};

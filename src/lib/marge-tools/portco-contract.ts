@@ -19,6 +19,15 @@ export const MARGE_COMPANY_CREATE_FLAG = "MARGE_COMPANY_CREATE";
 /** Env name that raises or lowers the 24-hour creation fuse (default 60). */
 export const MARGE_COMPANY_CREATE_PER_DAY_ENV = "MARGE_COMPANY_CREATE_PER_DAY";
 export const DEFAULT_COMPANY_CREATE_PER_DAY = 60;
+/**
+ * Part 46 (WS174). Molly's metric filter for update_create and metric_value_set, read on every call.
+ * Unset, empty or "off" = no filter (exactly the Part 45 behaviour). "on" = filter for everyone.
+ * Otherwise a comma-separated list of Molly user emails: filter only when Marge acts for one of them.
+ * When the filter applies, a figure that would CREATE a metric whose name is not tracked for the company,
+ * not tracked portfolio-wide, or looks like fundraising is not recorded (metricChecks action "not_tracked").
+ * A figure for a metric the company already has is never skipped.
+ */
+export const MARGE_METRIC_FILTER_FLAG = "MARGE_METRIC_FILTER";
 
 // ── tools and tiers ───────────────────────────────────────────────────────────────────────
 // team = DM or team channel; dm = DM only; dm_write = dry run AND apply both need a DM.
@@ -75,9 +84,11 @@ export type CompanyStateCode = (typeof COMPANY_STATES)[number];
  * definition found by name (case-insensitive) or created earlier in the same call; "new_metric" = the
  * definition will be created; "kept_founder" = a figure already in Molly for that period stays (it is in
  * `existing`, and may have been entered by a founder or an admin); "replace" = a figure added via Marge
- * earlier is replaced (`replaceValueId` was given).
+ * earlier is replaced (`replaceValueId` was given); "not_tracked" (Part 46, only while MARGE_METRIC_FILTER
+ * applies) = the figure is not recorded because it would create a metric Molly doesn't track (`notTracked`
+ * says why). The update is still filed with the figure in its text; metric_value_set refuses it.
  */
-export const METRIC_CHECK_ACTIONS = ["new", "new_metric", "existing", "kept_founder", "replace"] as const;
+export const METRIC_CHECK_ACTIONS = ["new", "new_metric", "existing", "kept_founder", "replace", "not_tracked"] as const;
 export type MetricCheckAction = (typeof METRIC_CHECK_ACTIONS)[number];
 export const VALUE_SOURCES = ["founder", "admin", "marge"] as const;
 /** Why a ledger row cannot be linked on a dry run. ("unsupported" from Marge's proposal cannot occur.) */
@@ -87,9 +98,10 @@ export const BLOCKED_BY_KINDS = ["company", "ledger"] as const;
 /**
  * Part 46 (WS175). Why metrics_list names a metric Molly doesn't track for a company: "removed_here" = an
  * admin removed it from this company as not a metric; "not_tracked_portfolio" = not tracked at any company
- * (set by an admin, or removed as not a metric at two or more companies); "fundraising" = it looks like
- * fundraising (reserved for the built-in rule; metrics_list does not list names for it today, see
- * `fundraisingRule`). metricChecks actions are NOT extended by this list.
+ * (set by an admin, or removed as not a metric at two or more companies); "fundraising" = the name matches
+ * the built-in fundraising rule (`fundraisingRule`). metrics_list gives "fundraising" to a listed name that
+ * matches the rule. The same codes appear in metricChecks[].notTracked.reason and metricsSkipped[].reason
+ * (Part 46, WS174), where the order is: removed_here, then not_tracked_portfolio, then fundraising.
  */
 export const NOT_TRACKED_REASONS = ["removed_here", "not_tracked_portfolio", "fundraising"] as const;
 export type NotTrackedReason = (typeof NOT_TRACKED_REASONS)[number];
@@ -254,6 +266,16 @@ export const PORTCO_SENTENCES = {
   },
   notTrackedLine: (names: string[]) => `Not tracked here: ${names.join(", ")}`,
   sameAsLine: (pairs: string[]) => `Also called: ${pairs.join("; ")}`,
+  // metric filter (Part 46, WS174; only while MARGE_METRIC_FILTER applies)
+  notTracked: (name: string, why: string) => `${name}: not recorded (${why})`,
+  notTrackedWhy: {
+    removed_here: "an admin removed it from this company's metrics",
+    not_tracked_portfolio: "Molly doesn't track it as a metric",
+    fundraising: "it looks like fundraising, not a startup metric",
+  } satisfies Record<NotTrackedReason, string>,
+  notTrackedValue: (name: string, why: string) =>
+    `Molly doesn't record “${name}” as a metric: ${why}. It can stay in the update's text, or an admin can add the metric in Molly.`,
+  notRecordedCount: (n: number) => `${n} not recorded (not a tracked metric)`,
 } as const;
 
 // ── structuredContent shapes (TypeScript only; erased at runtime) ─────────────────────────
@@ -287,6 +309,13 @@ export interface MetricCheck {
   name: string;
   action: MetricCheckAction;
   existing?: { valueId: string; value: number; date: string; source: (typeof VALUE_SOURCES)[number] };
+  /** Part 46 (WS174): present exactly when action is "not_tracked". */
+  notTracked?: { reason: NotTrackedReason };
+}
+/** Part 46 (WS174): a figure update_create did not record. */
+export interface MetricSkipped {
+  name: string;
+  reason: NotTrackedReason;
 }
 export interface SamePeriodRow {
   id: string;
@@ -329,6 +358,8 @@ export interface UpdateCreateApplied {
   companyId: string;
   companyCreated: boolean;
   linkedLedgerId: string | null;
+  /** Part 46 (WS174): present whenever MARGE_METRIC_FILTER applies to the call (empty when nothing was skipped); absent otherwise. */
+  metricsSkipped?: MetricSkipped[];
 }
 export interface MetricValueSetApplied {
   valueId: string; // when keptFounder is true: the id of the existing figure that was left as it is
