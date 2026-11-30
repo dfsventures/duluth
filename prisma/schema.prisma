@@ -132,6 +132,7 @@ model Company {
   diligence         CompanyDiligence?
   capTableScenarios CapTableScenario[]
   memos             Memo[]
+  metricNameRules   MetricNameRule[]
 
   @@map("companies")
 }
@@ -238,6 +239,8 @@ model MetricDefinition {
   values  MetricValue[]
   alerts  MetricAlert[]
 
+  metricNameRules MetricNameRule[]
+
   @@unique([companyId, name])
   @@map("metric_definitions")
 }
@@ -260,6 +263,31 @@ model MetricValue {
   update           Update?          @relation(fields: [updateId], references: [id], onDelete: SetNull)
 
   @@map("metric_values")
+}
+
+// ─── Metric name memory (Part 46) ─────────────────────────
+// What admins have taught Molly about metric names: "not tracked" and "same
+// as" rows, per company or portfolio-wide (companyId null). Keys come from
+// metricNameKey() in src/lib/metric-names.ts. Postgres treats null companyId
+// as distinct in the unique index, so portfolio rows are kept unique in code
+// (JC-MN-F).
+model MetricNameRule {
+  id           String   @id @default(cuid())
+  companyId    String? // null = every company
+  key          String // metricNameKey(name)
+  name         String // as shown when it was saved
+  kind         String // "NOT_TRACKED" | "SAME_AS" | "TRACKED" (portfolio only: an admin undid a learned entry, WS177)
+  definitionId String? // SAME_AS only: the metric this name means
+  reason       String? // "removed" | "manual" | "learned"
+  createdById  String?
+  createdAt    DateTime @default(now())
+
+  company    Company?          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  definition MetricDefinition? @relation(fields: [definitionId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, key])
+  @@index([key])
+  @@map("metric_name_rules")
 }
 
 // ─── Documents ────────────────────────────────────────────

@@ -9,6 +9,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { MetricChart } from "@/components/ui/metric-chart";
 import { formatDate } from "@/lib/utils";
 import type { FlashMessage } from "@/lib/use-flash-message";
+import { removeRequestBody, type RemoveChoice } from "@/lib/metric-names";
+import { RemoveMetricDialog } from "./remove-metric-dialog";
 import type { MetricDefinition } from "./types";
 
 function getTrend(values: { value: number; date: string }[]) {
@@ -27,12 +29,14 @@ function TrendIcon({ trend }: { trend: string }) {
 
 export function MetricsTab({
   companyId,
+  companyName = null,
   metrics,
   setMetrics,
   reloadMetrics,
   setMessage,
 }: {
   companyId: string;
+  companyName?: string | null;
   metrics: MetricDefinition[];
   setMetrics: React.Dispatch<React.SetStateAction<MetricDefinition[]>>;
   reloadMetrics: () => Promise<void>;
@@ -43,6 +47,7 @@ export function MetricsTab({
   const [newMetricUnit, setNewMetricUnit] = useState("");
   const [addingMetric, setAddingMetric] = useState(false);
   const [deletingMetricId, setDeletingMetricId] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<MetricDefinition | null>(null);
 
   async function handleAddMetric() {
     if (!newMetricName.trim()) return;
@@ -74,18 +79,24 @@ export function MetricsTab({
     }
   }
 
-  async function handleDeleteMetric(metricId: string) {
+  async function handleDeleteMetric(metricId: string, choice: RemoveChoice, sameAsId: string | null) {
     setDeletingMetricId(metricId);
     try {
+      const body = removeRequestBody(choice, sameAsId);
       const res = await fetch(
         `/api/companies/${companyId}/metrics/definitions/${metricId}`,
-        { method: "DELETE" }
+        body
+          ? { method: "DELETE", headers: { "Content-Type": "application/json" }, body }
+          : { method: "DELETE" }
       );
       if (!res.ok) {
         const errData = await res.json().catch(() => null);
         throw new Error(errData?.error ?? "Failed to delete metric");
       }
+      setRemoving(null);
       setMetrics((prev) => prev.filter((m) => m.id !== metricId));
+      // "Same as" moves figures onto the kept metric, so reload its history.
+      if (choice === "same_as") await reloadMetrics();
     } catch (err) {
       setMessage({
         type: "error",
@@ -193,10 +204,12 @@ export function MetricsTab({
                       )}
                       <TrendIcon trend={trend} />
                       <button
-                        onClick={() => handleDeleteMetric(metric.id)}
+                        type="button"
+                        onClick={() => setRemoving(metric)}
                         disabled={deletingMetricId === metric.id}
                         className="text-muted-foreground hover:text-destructive disabled:opacity-40"
-                        title="Delete metric"
+                        title="Remove metric"
+                        aria-label={`Remove ${metric.name}`}
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -238,6 +251,18 @@ export function MetricsTab({
             );
           })}
         </div>
+      )}
+
+      {removing && (
+        <RemoveMetricDialog
+          key={removing.id}
+          metric={removing}
+          otherMetrics={metrics.filter((m) => m.id !== removing.id)}
+          companyName={companyName}
+          busy={deletingMetricId === removing.id}
+          onCancel={() => setRemoving(null)}
+          onConfirm={(choice, sameAsId) => handleDeleteMetric(removing.id, choice, sameAsId)}
+        />
       )}
     </div>
   );

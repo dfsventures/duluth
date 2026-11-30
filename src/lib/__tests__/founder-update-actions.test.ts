@@ -222,6 +222,8 @@ describe("fileEmailUpdate", () => {
       [true, "marge", "admin1", true],
     ]);
     expect(h.audit.mock.calls.map((c) => c[1])).toEqual(["METRIC_DEFINITION_CREATED", "UPDATE_CREATED"]);
+    // Part 46 (F179): the row names the metric, so a later removal can be traced.
+    expect(h.audit.mock.calls[0][2].metadata).toMatchObject({ companyId: "co1", name: "Active merchants", unit: "count" });
   });
   it("never writes over a founder or admin figure in the period (kept_founder), the rest still apply", async () => {
     state.metricDefinition.push({ id: "d1", companyId: "co1", name: "Churn", unit: "%" }, { id: "d2", companyId: "co1", name: "MRR", unit: "USD" });
@@ -336,6 +338,8 @@ describe("setMetricValue", () => {
     const r = await setMetricValue(ADMIN, set({ quote: "q" }), VIA);
     expect(r).toMatchObject({ ok: true, value: { keptFounder: false, definitionCreated: true } });
     expect(state.metricValue[0]).toMatchObject({ via: "marge", enteredById: "admin1", quote: "q" });
+    const created = h.audit.mock.calls.find((c) => c[1] === "METRIC_DEFINITION_CREATED");
+    expect(created![2].metadata).toMatchObject({ name: state.metricDefinition[0].name });
     state.metricValue.push({ id: "vf", metricDefinitionId: state.metricDefinition[0].id, value: 7, date: new Date("2025-09-15"), via: null, enteredById: null, updateId: null });
     const p = await planMetricValue(set({ value: 11 }));
     expect((p as any).value.decision.action).toBe("kept_founder");

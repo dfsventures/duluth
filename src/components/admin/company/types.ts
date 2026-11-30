@@ -41,7 +41,8 @@ export interface MetricDefinition {
   id: string;
   name: string;
   unit: string | null;
-  values: { value: number; date: string }[];
+  // `via` is "marge" for figures Marge filed (Part 45); GET /metrics/history returns it.
+  values: { value: number; date: string; via?: string | null }[];
 }
 
 export interface Document {

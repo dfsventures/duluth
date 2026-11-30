@@ -242,6 +242,7 @@ function AdminCompanyDetailPageInner() {
       {activeTab === "metrics" && (
         <MetricsTab
           companyId={companyId}
+          companyName={company?.name ?? null}
           metrics={metrics}
           setMetrics={setMetrics}
           reloadMetrics={loadMetrics}

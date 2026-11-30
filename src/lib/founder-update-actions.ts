@@ -554,6 +554,7 @@ export async function fileEmailUpdate(actor: Actor, input: FileUpdateInput, via?
 
       const createdDefs = new Map<string, string>(); // lower-cased name -> id
       const createdDefIds: string[] = [];
+      const createdDefInfo: { id: string; name: string; unit: string | null }[] = []; // for the audit row (F179)
       const replaced: { valueId: string; old: NonNullable<MetricDecision["replacedOld"]> }[] = [];
       const valueIds: string[] = [];
       let written = 0;
@@ -569,10 +570,12 @@ export async function fileEmailUpdate(actor: Actor, input: FileUpdateInput, via?
           const key = d.name.toLowerCase();
           definitionId = createdDefs.get(key) ?? null;
           if (!definitionId) {
-            const def = await tx.metricDefinition.create({ data: { companyId, name: d.name, unit: d.createDefinition?.unit ?? m.unit }, select: { id: true } });
+            const unit = d.createDefinition?.unit ?? m.unit;
+            const def = await tx.metricDefinition.create({ data: { companyId, name: d.name, unit }, select: { id: true } });
             definitionId = def.id;
             createdDefs.set(key, def.id);
             createdDefIds.push(def.id);
+            createdDefInfo.push({ id: def.id, name: d.name, unit: unit ?? null });
           }
         }
         if (d.replaceValueId) {
@@ -591,14 +594,14 @@ export async function fileEmailUpdate(actor: Actor, input: FileUpdateInput, via?
         }
         written++;
       }
-      return { kind: "filed", update, companyId, created, createdDefIds, replaced, valueIds, written, kept } as const;
+      return { kind: "filed", update, companyId, created, createdDefIds, createdDefInfo, replaced, valueIds, written, kept } as const;
     });
 
     if (out.kind === "dup") return { ok: true, value: dupResult(out.dup) };
 
     if (out.created) await auditCompanyCreated(actor, out.created, input.newCompany!.name, true, via);
-    for (const id of out.createdDefIds) {
-      await logAdminAction(actor, "METRIC_DEFINITION_CREATED", { targetType: "MetricDefinition", targetId: id, metadata: { companyId: out.companyId, definitionId: id, ...viaMeta(via) } });
+    for (const def of out.createdDefInfo) {
+      await logAdminAction(actor, "METRIC_DEFINITION_CREATED", { targetType: "MetricDefinition", targetId: def.id, metadata: { companyId: out.companyId, definitionId: def.id, name: def.name, unit: def.unit, ...viaMeta(via) } });
     }
     await logAdminAction(actor, "UPDATE_CREATED", {
       targetType: "Update",
@@ -720,7 +723,7 @@ export async function setMetricValue(actor: Actor, input: MetricValueSetInput, v
 
     if (!out.kept) {
       if (out.created) {
-        await logAdminAction(actor, "METRIC_DEFINITION_CREATED", { targetType: "MetricDefinition", targetId: out.definitionId, metadata: { companyId: out.companyId, definitionId: out.definitionId, ...viaMeta(via) } });
+        await logAdminAction(actor, "METRIC_DEFINITION_CREATED", { targetType: "MetricDefinition", targetId: out.definitionId, metadata: { companyId: out.companyId, definitionId: out.definitionId, name: input.name ?? null, unit: input.unit ?? null, ...viaMeta(via) } });
       }
       await logAdminAction(actor, "METRIC_VALUE_SET", {
         targetType: "MetricValue",

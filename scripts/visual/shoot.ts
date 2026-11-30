@@ -766,6 +766,23 @@ async function main() {
           if (n === 0) console.warn("  no update headers found on the share-files page");
           await snap(page, `share-files-open__${tag}.png`);
         }
+        // WS173: the company's Metrics tab, then the "Remove metric?" dialog from the first trash icon.
+        if (ok && key === "company") {
+          const url = new URL(page.url());
+          url.searchParams.set("tab", "metrics");
+          if (await open(page, `company-metrics ${tag}`, url.pathname + url.search)) {
+            await snap(page, `company-metrics__${tag}.png`);
+            const trash = page.locator('button[aria-label^="Remove "]').first();
+            if ((await trash.count()) > 0) {
+              await trash.click();
+              await page.getByRole("dialog").waitFor({ timeout: 5000 }).catch(() => {});
+              await page.waitForTimeout(300);
+              await snap(page, `company-metric-remove__${tag}.png`, false);
+            } else {
+              console.warn("  no metric to remove on the company's Metrics tab");
+            }
+          }
+        }
         // B-176: the memo's Details sheet (round and ask), opened from the ⋯ menu.
         if (ok && key === "memo") {
           const more = page.getByRole("button", { name: "More actions" }).first();

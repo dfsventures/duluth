@@ -20,5 +20,7 @@ describe("audit actionLabel (new look)", () => {
     expect(actionLabel("MARK_CREATED")).toBe("Valuation added");
     expect(actionLabel("COMPANY_DILIGENCE_PROMOTED")).toBe("Company moved out of diligence");
     expect(actionLabel("PORTCO_CONTACTS_IMPORTED")).toBe("Contacts imported");
+    expect(actionLabel("METRIC_DEFINITION_DELETED")).toBe("Metric removed");
+    expect(actionLabel("METRIC_DEFINITION_CREATED")).toBe("Metric definition created");
   });
 });
