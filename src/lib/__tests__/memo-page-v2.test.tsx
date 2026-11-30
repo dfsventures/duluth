@@ -16,57 +16,11 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { MemoHeader } from "@/components/admin/memos/memo-header";
 import { SectionCard } from "@/components/admin/memos/section-card";
-import type { MemoView } from "@/components/admin/memos/types";
 
-const memo = {
-  id: "m1",
-  title: "Example Co",
-  decision: "IN_PROGRESS",
-  status: "DRAFT",
-  version: 3,
-  visibility: "PRIVATE",
-  canEdit: true,
-  canManage: true,
-  owner: { name: "Sample Person", email: "sample@example.com" },
-  updatedAt: "2026-11-01T10:00:00.000Z",
-  importedFromNotion: false,
-  draftedByMarge: true,
-  companyRef: { kind: "pending", name: "Example Co" },
-} as unknown as MemoView;
-
+// The old memo header (memo-header.tsx) was removed in B-262; the Dossier header is tested in
+// memo-dossier.test.tsx.
 const noop = () => {};
-const header = () => renderToStaticMarkup(<MemoHeader memo={memo} onOpenShare={noop} onArchive={noop} onChanged={noop} />);
-
-describe("memo header", () => {
-  it("new look: a back link to Memos replaces the breadcrumb, and Share is the one primary", () => {
-    const html = header();
-    expect(html).toContain('href="/admin/memos"');
-    expect(html).not.toContain('aria-label="Breadcrumb"');
-    // The Share button in the title row carries the primary style.
-    expect(html).toContain("bg-primary text-primary-foreground");
-    expect(html).toContain("</svg>Share</button>");
-    // Print stays, as a secondary.
-    expect(html).toContain("Print or save as PDF");
-  });
-
-  it("keeps every control and fact", () => {
-    const html = header();
-    for (const text of ["Owned by", "Updated", "Drafted by Marge", "Drafted with Marge", "Private", "Not linked", "Stage: Evaluating"]) {
-      expect(html).toContain(text);
-    }
-    expect(html).toContain('id="memo-stage"');
-    expect(html).toContain('id="memo-status"');
-  });
-
-  it("print-only lines and the print scope hooks are not hidden by the new look", () => {
-    const html = header();
-    // The print summary line is hidden on screen and shown in print; v2 classes must not touch it.
-    expect(html).toMatch(/class="mt-3 hidden text-sm print:block"/);
-    expect(html).toMatch(/class="mt-1 hidden text-sm print:block"/);
-  });
-});
 
 describe("section card", () => {
   const section = {

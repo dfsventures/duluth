@@ -9,8 +9,6 @@ interface ReportViewProps {
   fundName: string;
   bodyHtml: string;
   mentions: MentionCardData[];
-  /** "PREVIEW — draft, numbers not frozen" banner (admin draft preview only). */
-  previewBanner?: boolean;
   /**
    * Part 14, WS35/36 — the fund-performance snapshot to render inline at the
    * `data-fund-snapshot` marker, if the letter has one. `null`/undefined
@@ -28,15 +26,9 @@ interface ReportViewProps {
  * Draft previews pass live-computed snapshots; published pages pass frozen
  * ones — this component can't tell the difference, by design.
  */
-export function ReportView({ title, periodLabel, publishedAt, fundName, bodyHtml, mentions, previewBanner, fundSnapshot }: ReportViewProps) {
+export function ReportView({ title, periodLabel, publishedAt, fundName, bodyHtml, mentions, fundSnapshot }: ReportViewProps) {
   return (
     <article className="mx-auto max-w-2xl">
-      {previewBanner && (
-        <div className="mb-6 rounded-md border border-ochre/30 bg-ochre/10 px-4 py-2 [[data-surface=founder]_&]:border-transparent [[data-surface=founder]_&]:bg-tone-amber text-center font-mono text-xs uppercase tracking-[0.08em] text-tone-amber-ink">
-          Preview — draft, numbers not frozen
-        </div>
-      )}
-
       <p className="font-mono text-xs uppercase tracking-[0.12em] text-muted-foreground">
         {fundName}
         {periodLabel ? ` · ${periodLabel}` : ""}
