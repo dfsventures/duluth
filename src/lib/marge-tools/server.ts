@@ -218,7 +218,7 @@ export const PORTCO_TOOL_DEFS: ToolDef[] = [
   },
   {
     name: "metrics_list",
-    description: "One company's metric definitions with their newest values (default 6, up to 24): id, value, date, who entered it (founder, admin or marge). Takes a company id or exact name.",
+    description: "One company's metric definitions with their newest values (default 6, up to 24): id, value, date, who entered it (founder, admin or marge). Takes a company id or exact name. Also lists names Molly doesn't track for this company, and other names for its metrics. Call it before update_create and reuse the metric ids it returns.",
     inputSchema: portco.metricsListInput,
     tier: MARGE_PORTCO_TOOLS.metrics_list,
     fn: readFn(portco.metricsList),

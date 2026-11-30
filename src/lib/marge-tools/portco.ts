@@ -60,6 +60,8 @@ import {
   updatesListInput,
 } from "@/lib/marge-tools/portco-contract";
 import { margeCompanyCreateEnabled } from "@/lib/marge-tools/tiers";
+import { RULE_KINDS, metricNameKey } from "@/lib/metric-names";
+import { nameMemoryFor } from "@/lib/metric-name-memory";
 import type { Principal } from "@/lib/marge-auth";
 import { ToolError, companyUrl, isoDate, updateUrl, type ToolOutput } from "@/lib/marge-tools/types";
 import type { WriteOpts } from "@/lib/marge-tools/write";
@@ -206,9 +208,28 @@ export async function metricsList(input: z.infer<typeof metricsListInput>, _p: P
   const lines = metrics.map(
     (m) => `[${m.id}] ${m.name}${m.unit ? ` (${m.unit})` : ""}: ${m.values.length ? m.values.map((v) => `${n(v.value)} on ${v.date} [${v.id}, ${v.source}]`).join("; ") : "no figures"}`
   );
+
+  // Part 46 (WS175): names Molly won't create as metrics here, and other names of its metrics. Names only:
+  // no user, no email, no other company. Other companies' rows are read only to count learned names.
+  const rules = await db.metricNameRule.findMany({
+    where: { OR: [{ companyId: company.id }, { companyId: null }, { kind: RULE_KINDS.NOT_TRACKED, companyId: { not: null } }] },
+    select: { companyId: true, key: true, name: true, kind: true, definitionId: true, reason: true, createdAt: true },
+  });
+  const memory = nameMemoryFor(company.id, rules, defs.map((d) => metricNameKey(d.name)));
+  const defName = new Map(defs.map((d) => [d.id, d.name]));
+  const notTracked: NonNullable<MetricsListStructured["notTracked"]> = memory.notTracked.map((e) => ({ name: e.name, scope: e.scope, reason: e.reason, note: e.note }));
+  const sameAs: NonNullable<MetricsListStructured["sameAs"]> = memory.sameAs.flatMap((e) =>
+    defName.has(e.definitionId) ? [{ name: e.name, metricId: e.definitionId, metricName: defName.get(e.definitionId)! }] : []
+  );
+  const extra: string[] = [];
+  if (notTracked.length) extra.push(S.notTrackedLine(notTracked.map((e) => e.name)));
+  if (sameAs.length) extra.push(S.sameAsLine(sameAs.map((e) => `${e.name} → ${e.metricName}`)));
+
+  const head = lines.length ? `${company.name}\n${lines.join("\n")}` : `${company.name} has no metrics yet.`;
+  const structured: MetricsListStructured = { metrics, notTracked, sameAs, fundraisingRule: S.fundraisingRule };
   return {
-    text: lines.length ? `${company.name}\n${lines.join("\n")}` : `${company.name} has no metrics yet.`,
-    structured: { metrics } as unknown as Record<string, unknown>,
+    text: extra.length ? `${head}\n${extra.join("\n")}` : head,
+    structured: structured as unknown as Record<string, unknown>,
     count: metrics.length,
   };
 }

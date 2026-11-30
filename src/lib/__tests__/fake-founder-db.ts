@@ -12,10 +12,11 @@ export interface FakeState {
   auditLog: Row[];
   membership: Row[];
   contact: Row[]; // portfolio-company contacts: { portfolioCompanyId, email }
+  metricNameRule: Row[]; // Part 46: { companyId|null, key, name, kind, definitionId, reason, createdAt }
 }
 
 export function emptyState(): FakeState {
-  return { users: [], company: [], portfolioCompany: [], update: [], metricDefinition: [], metricValue: [], auditLog: [], membership: [], contact: [] };
+  return { users: [], company: [], portfolioCompany: [], update: [], metricDefinition: [], metricValue: [], auditLog: [], membership: [], contact: [], metricNameRule: [] };
 }
 
 function matches(row: Row, where: Row | undefined): boolean {
@@ -150,6 +151,7 @@ export function makeFakeDb(state: FakeState) {
     metricDefinition: model("metricDefinition", () => ({ unit: null })),
     metricValue: model("metricValue", () => ({ via: null, quote: null, enteredById: null, updateId: null })),
     auditLog: model("auditLog"),
+    metricNameRule: model("metricNameRule", () => ({ companyId: null, definitionId: null, reason: null })),
   };
 
   const client: Record<string, any> = {

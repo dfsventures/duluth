@@ -348,6 +348,54 @@ describe("updates_list / metrics_list", () => {
     expect((await result(await post(callBody("metrics_list", { company: "co1", values: 0 })))).structuredContent!.metrics[0].values).toEqual([]);
     expect((await result(await post(callBody("metrics_list", { company: "co1", values: 25 })))).content[0].text).toBe(C.PORTCO_SENTENCES.badValuesCount);
   });
+  it("metrics_list with no name rules returns empty notTracked and sameAs, the fundraising rule, and the old text", async () => {
+    const r = await result(await post(callBody("metrics_list", { company: "co1", values: 1 })));
+    const s = r.structuredContent as unknown as C.MetricsListStructured;
+    expect(s.notTracked).toEqual([]);
+    expect(s.sameAs).toEqual([]);
+    expect(s.fundraisingRule).toBe(C.PORTCO_SENTENCES.fundraisingRule);
+    expect(r.content[0].text).toBe("Acme Robotics\n[d1] MRR (USD): 12 on 2025-09-30 [v3, marge]");
+  });
+  it("metrics_list lists what the company doesn't track and other names, with quotable notes and no people", async () => {
+    const at = new Date("2026-11-30T10:00:00Z");
+    state.metricNameRule.push(
+      { companyId: "co1", key: "amount raised", name: "Amount raised", kind: "NOT_TRACKED", definitionId: null, reason: "removed", createdById: "u1", createdAt: at },
+      { companyId: "co1", key: "monthly revenue", name: "Monthly revenue", kind: "SAME_AS", definitionId: "d1", reason: "removed", createdById: "u1", createdAt: at },
+      { companyId: null, key: "headcount target", name: "Headcount target", kind: "NOT_TRACKED", definitionId: null, reason: "manual", createdById: "u1", createdAt: at },
+      // learned: removed at two other companies
+      { companyId: "coX", key: "investor commitments", name: "Investor commitments", kind: "NOT_TRACKED", definitionId: null, reason: "removed", createdById: "u1", createdAt: at },
+      { companyId: "coY", key: "investor commitments", name: "Investor Commitments", kind: "NOT_TRACKED", definitionId: null, reason: "removed", createdById: "u1", createdAt: at },
+      // at one other company only: not learned, not listed
+      { companyId: "coX", key: "pipeline", name: "Pipeline", kind: "NOT_TRACKED", definitionId: null, reason: "removed", createdById: "u1", createdAt: at },
+      // a portfolio row for a name co1 tracks: existing metrics win, so not listed
+      { companyId: null, key: "mrr", name: "MRR", kind: "NOT_TRACKED", definitionId: null, reason: "manual", createdById: "u1", createdAt: at }
+    );
+    const r = await result(await post(callBody("metrics_list", { company: "co1", values: 0 })));
+    const s = r.structuredContent as unknown as C.MetricsListStructured;
+    expect(s.notTracked).toEqual([
+      { name: "Amount raised", scope: "company", reason: "removed_here", note: "Removed by an admin on 30 Nov 2026" },
+      { name: "Headcount target", scope: "portfolio", reason: "not_tracked_portfolio", note: "Not tracked at any company (set by an admin on 30 Nov 2026)" },
+      { name: "Investor commitments", scope: "portfolio", reason: "not_tracked_portfolio", note: "Removed as not a metric at two or more companies" },
+    ]);
+    expect(s.sameAs).toEqual([{ name: "Monthly revenue", metricId: "d1", metricName: "MRR" }]);
+    expect(s.metrics.map((m) => m.id)).toEqual(["d1"]);
+    expect(r.content[0].text).toBe(
+      "Acme Robotics\n[d1] MRR (USD): no figures\nNot tracked here: Amount raised, Headcount target, Investor commitments\nAlso called: Monthly revenue → MRR"
+    );
+    const out = JSON.stringify(r);
+    expect(out).not.toContain("@");
+    expect(out).not.toContain("Sam Partner");
+    expect(out).not.toContain("coX");
+    expect(writeCalls()).toEqual([]);
+  });
+  it("metrics_list for a company with no metrics still lists its not-tracked names", async () => {
+    state.metricNameRule.push({ companyId: "dd", key: "round size", name: "Round size", kind: "NOT_TRACKED", definitionId: null, reason: "removed", createdAt: new Date("2026-11-02T00:00:00Z") });
+    const r = await result(await post(callBody("metrics_list", { company: "dd" })));
+    expect(r.content[0].text).toBe("Diligence Target has no metrics yet.\nNot tracked here: Round size");
+    expect((r.structuredContent as unknown as C.MetricsListStructured).notTracked).toEqual([
+      { name: "Round size", scope: "company", reason: "removed_here", note: "Removed by an admin on 2 Nov 2026" },
+    ]);
+  });
 });
 
 describe("company_create through the route", () => {

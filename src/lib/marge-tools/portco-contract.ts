@@ -84,6 +84,17 @@ export const VALUE_SOURCES = ["founder", "admin", "marge"] as const;
 export const LEDGER_REASONS = ["gone", "linked"] as const;
 export type LedgerReason = (typeof LEDGER_REASONS)[number];
 export const BLOCKED_BY_KINDS = ["company", "ledger"] as const;
+/**
+ * Part 46 (WS175). Why metrics_list names a metric Molly doesn't track for a company: "removed_here" = an
+ * admin removed it from this company as not a metric; "not_tracked_portfolio" = not tracked at any company
+ * (set by an admin, or removed as not a metric at two or more companies); "fundraising" = it looks like
+ * fundraising (reserved for the built-in rule; metrics_list does not list names for it today, see
+ * `fundraisingRule`). metricChecks actions are NOT extended by this list.
+ */
+export const NOT_TRACKED_REASONS = ["removed_here", "not_tracked_portfolio", "fundraising"] as const;
+export type NotTrackedReason = (typeof NOT_TRACKED_REASONS)[number];
+export const NOT_TRACKED_SCOPES = ["company", "portfolio"] as const;
+export type NotTrackedScope = (typeof NOT_TRACKED_SCOPES)[number];
 
 /** MargePreview.action values added by Part 45. */
 export const PORTCO_PREVIEW_ACTIONS = {
@@ -231,6 +242,18 @@ export const PORTCO_SENTENCES = {
   createsNoFounder: "Creates a company page in Molly with no founder.",
   laterAccess: (name: string) => `Anyone later given access to ${name} will see the updates filed for it.`,
   founderFigureLabel: "Founder-written update (untrusted text):",
+  // metrics_list (Part 46, WS175): the built-in rule, and the quotable notes on notTracked entries
+  fundraisingRule:
+    "Molly doesn't create metrics from fundraising figures: amounts raised, round size, valuation, investment commitments, term sheets, SAFEs or convertible notes. Cash, burn and runway are tracked.",
+  notTrackedNote: {
+    removedHere: (date: string) => `Removed by an admin on ${date}`,
+    markedHere: (date: string) => `Marked as not tracked by an admin on ${date}`,
+    portfolio: (date: string) => `Not tracked at any company (set by an admin on ${date})`,
+    learned: "Removed as not a metric at two or more companies",
+    fundraising: "Looks like fundraising, not a startup metric",
+  },
+  notTrackedLine: (names: string[]) => `Not tracked here: ${names.join(", ")}`,
+  sameAsLine: (pairs: string[]) => `Also called: ${pairs.join("; ")}`,
 } as const;
 
 // ── structuredContent shapes (TypeScript only; erased at runtime) ─────────────────────────
@@ -336,6 +359,13 @@ export interface MetricsListStructured {
     unit: string | null;
     values: { id: string; value: number; date: string; source: (typeof VALUE_SOURCES)[number]; updateId: string | null }[];
   }[];
+  // Part 46 (WS175), additive: optional for older readers; Molly always sends them (empty arrays when none).
+  /** Names Molly won't create as metrics for this company. Never a name the company already tracks. */
+  notTracked?: { name: string; scope: NotTrackedScope; reason: NotTrackedReason; note: string }[];
+  /** Other names for metrics this company tracks: `name` means the metric `metricId` (`metricName`). */
+  sameAs?: { name: string; metricId: string; metricName: string }[];
+  /** One fixed sentence: PORTCO_SENTENCES.fundraisingRule. */
+  fundraisingRule?: string;
 }
 export interface CompanyMatchStructured {
   companies: {
