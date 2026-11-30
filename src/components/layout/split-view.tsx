@@ -2,14 +2,22 @@
 
 import { Suspense, useCallback, useEffect, useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { buildOpenQuery, escapeBelongsToField, parseOpenParam } from "@/lib/split-view";
+import { buildOpenQuery, escapeBelongsToField, openHistoryStep, parseOpenParam, type PaneHistoryEntry } from "@/lib/split-view";
 import { isTopEscLayer, readEscLayers } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 
 /**
+ * The history entry the open phone pane pushed, if any (B-287). One page shows one list, so a
+ * module value is enough; it is dropped when the pane closes or the list page goes away.
+ */
+let paneEntry: PaneHistoryEntry | null = null;
+
+/**
  * The open record, kept in the address as ?open=<id> so a reload (or a link) reopens it. Changing
- * it uses router.replace, so it adds no history entry and does not navigate. Other query params
- * (the table's search, filter and sort) are kept. Needs a <Suspense> above it, as every
+ * it uses router.replace, so it adds no history entry and does not navigate, except on a phone
+ * (B-287): opening the pane there pushes one entry, so the back gesture closes the pane, and
+ * closing it goes back to that entry (openHistoryStep in lib/split-view). Other query params (the
+ * table's search, filter and sort) are kept. Needs a <Suspense> above it, as every
  * useSearchParams does.
  */
 export function useOpenParam(): [string | null, (id: string | null) => void] {
@@ -18,8 +26,31 @@ export function useOpenParam(): [string | null, (id: string | null) => void] {
   const searchParams = useSearchParams();
   const open = parseOpenParam(searchParams.get("open"));
   const setOpen = useCallback(
-    (id: string | null) => router.replace(`${pathname}${buildOpenQuery(searchParams, id)}`, { scroll: false }),
-    [router, pathname, searchParams]
+    (id: string | null) => {
+      const targetHref = `${pathname}${buildOpenQuery(searchParams, id)}`;
+      const step = openHistoryStep({ phone: isPhone(), currentOpen: open, nextId: id, entry: paneEntry, pathname, targetHref });
+      if (step === "push") {
+        paneEntry = { pathname, fromHref: `${pathname}${buildOpenQuery(searchParams, null)}` };
+        router.push(targetHref, { scroll: false });
+      } else if (step === "back") {
+        paneEntry = null;
+        window.history.back();
+      } else {
+        router.replace(targetHref, { scroll: false });
+      }
+    },
+    [router, pathname, searchParams, open]
+  );
+  // Closed by any route (the back gesture included): the pushed entry is spent.
+  useEffect(() => {
+    if (open == null) paneEntry = null;
+  }, [open]);
+  // Leaving the list (say, to the full page with `o`): a later close must not go back to it.
+  useEffect(
+    () => () => {
+      paneEntry = null;
+    },
+    []
   );
   return [open, setOpen];
 }

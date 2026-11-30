@@ -28,6 +28,44 @@ export function buildOpenQuery(base: ParamsLike, id: string | null): string {
 }
 
 /**
+ * The one history entry a phone pane adds (B-287): where the list was before the pane opened, so
+ * closing it can go back to that entry instead of leaving a stale one behind.
+ */
+export interface PaneHistoryEntry {
+  /** The list's pathname when the pane opened. */
+  pathname: string;
+  /** The list URL without ?open=, as it was before the pane opened. */
+  fromHref: string;
+}
+
+export type OpenHistoryStep = "push" | "replace" | "back";
+
+/**
+ * How changing ?open= should touch the browser history (B-287).
+ * - Opening the pane on a phone (nothing open yet) pushes one entry, so the phone's back gesture
+ *   closes the pane instead of leaving the page.
+ * - Switching to another record while the pane is open replaces it (entries never stack), and so
+ *   does everything on a desktop.
+ * - Closing goes back when the entry below is exactly the list we would close to (same path and
+ *   query), so no stale entry is left and a second back leaves the page. Otherwise (the filters
+ *   changed while it was open, or nothing was pushed) it replaces, as before.
+ */
+export function openHistoryStep(input: {
+  phone: boolean;
+  currentOpen: string | null;
+  nextId: string | null;
+  entry: PaneHistoryEntry | null;
+  pathname: string;
+  /** The URL the change would go to. */
+  targetHref: string;
+}): OpenHistoryStep {
+  const { phone, currentOpen, nextId, entry, pathname, targetHref } = input;
+  if (nextId != null) return currentOpen == null && phone ? "push" : "replace";
+  if (currentOpen != null && entry && entry.pathname === pathname && entry.fromHref === targetHref) return "back";
+  return "replace";
+}
+
+/**
  * The key `delta` places from `current`, clamped to the ends of the list (j and k stop at the
  * first and last row rather than wrapping). With no current key, forward starts at the first
  * row and backward at the last. Returns null for an empty list.
