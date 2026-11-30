@@ -478,7 +478,7 @@ export async function sendWeeklyDigestEmail(opts: {
     .map(
       (s) => `
       <div style="margin-bottom: 24px;">
-        ${subheading(s.heading)}
+        ${subheading(escapeHtml(s.heading))}
         <div style="font-size: 14px; line-height: 1.7; color: ${C.tide};">${sanitizeDigestHtml(s.content)}</div>
       </div>`
     )

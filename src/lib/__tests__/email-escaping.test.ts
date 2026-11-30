@@ -164,6 +164,28 @@ describe("WS56 email body escaping", () => {
     expect(html).toContain("Jane Founder, &lt;b&gt;Sam&lt;/b&gt; &amp; Co");
     expect(html).not.toContain("<b>Sam</b>");
   });
+  it("B-273: sendWeeklyDigestEmail escapes a section heading (the API takes any heading text)", async () => {
+    await sendWeeklyDigestEmail({
+      toEmail: "x@y.com",
+      title: "T",
+      sections: [{ id: "s1", heading: EVIL, content: "<p>ok</p>" }],
+      todos: [],
+    });
+    const { html } = sent();
+    expect(html).not.toContain('<a href="https://evil.example">');
+    expect(html).toContain("Acme &lt;a href=&quot;https://evil.example&quot;&gt;x&lt;/a&gt;");
+  });
+  it("B-273: HTML typed into a todo reaches the email as text, not markup", async () => {
+    await sendWeeklyDigestEmail({
+      toEmail: "x@y.com",
+      title: "T",
+      sections: [],
+      todos: [{ text: `<img src=x onerror="alert(1)"> Chase & follow up`, completed: true, assigneeName: null }],
+    });
+    const { html } = sent();
+    expect(html).not.toContain("<img src=x");
+    expect(html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt; Chase &amp; follow up");
+  });
   it("Part 37 WS108: sendWeeklyDigestEmail escapes the per-todo projectLabel", async () => {
     await sendWeeklyDigestEmail({
       toEmail: "x@y.com",
