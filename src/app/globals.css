@@ -783,10 +783,23 @@ html[data-theme] [data-v2-scope] [data-split-pane] {
     margin-right: max(0px, calc(var(--pane-w) - var(--pane-bleed) + 24px));
   }
 }
+/* On a phone the pane is a full-screen sheet (B-273): fixed over the top bar, page header and list,
+   so nothing behind it takes a tap. <main> is a size container, which would make it the box a fixed
+   child is placed in (and scroll it with the list), so the containment is dropped while a pane is
+   open; on a phone the main area is the window's width, so 100cqw reads the same without it. */
 @media (max-width: 767px) {
+  html[data-theme] [data-v2-scope] .shell-main:has([data-split-pane]) {
+    container-type: normal;
+  }
   html[data-theme] [data-v2-scope] [data-split-pane] {
-    right: calc(var(--gutter) * -1) !important;
-    width: calc(100% + 2 * var(--gutter)) !important;
+    position: fixed !important;
+    inset: 0 !important;
+    width: auto !important;
+    z-index: 35 !important; /* over the drawer's scrim (30), under the drawer itself (40) */
+  }
+  html[data-theme] [data-v2-scope] [data-split-pane] > div {
+    position: static;
+    height: 100dvh;
   }
 }
 html[data-theme] [data-v2-scope] .shell-main:has([data-list-mode]) {

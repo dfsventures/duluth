@@ -154,6 +154,10 @@ describe("SplitView and DetailPane", () => {
     expect(html).toContain('href="/admin/companies/c2"');
     expect(html).toMatch(/disabled=""[^>]*aria-label="Next"/);
   });
+  it("B-273: the phone query matches the CSS phone width", async () => {
+    const { PHONE_PANE_QUERY } = await import("@/components/layout/split-view");
+    expect(PHONE_PANE_QUERY).toBe("(max-width: 767px)");
+  });
   it("shows no pane when nothing is open or there is no record", () => {
     expect(renderToStaticMarkup(<SplitView list={<p>LIST</p>} pane={pane} open={null} onClose={() => {}} />)).not.toContain("<aside");
     expect(renderToStaticMarkup(<SplitView list={<p>LIST</p>} pane={null} open="c9" onClose={() => {}} />)).not.toContain("<aside");
@@ -284,6 +288,11 @@ describe("list and pane css", () => {
     expect(section).toMatch(/\[data-datatable\]\[data-density\] \{\s*--row-pad: 0px;/);
     expect(section).toMatch(/\[data-split-pane\] \{\s*right: calc\(var\(--pane-bleed\) \* -1\) !important;/);
     expect(section).toMatch(/\.list-pane\[data-pane-shown\] \{\s*margin-right: max\(0px, calc\(var\(--pane-w\) - var\(--pane-bleed\) \+ 24px\)\);/);
+  });
+  it("B-273: on a phone the pane is a fixed full-screen sheet, and main drops its containment while it is open", () => {
+    const phone = section.slice(section.indexOf("@media (max-width: 767px)"));
+    expect(phone).toMatch(/\.shell-main:has\(\[data-split-pane\]\) \{\s*container-type: normal;/);
+    expect(phone).toMatch(/\[data-split-pane\] \{\s*position: fixed !important;\s*inset: 0 !important;/);
   });
   it("the row-actions cell has its own space, so it cannot overlap the last column", () => {
     expect(section).toMatch(/td\[data-actions\] \{\s*width: 1%;\s*max-width: none;\s*overflow: visible;\s*white-space: nowrap;/);

@@ -49,6 +49,13 @@ function OpenParamInner({ children }: { children: (open: string | null, setOpen:
   return <>{children(open, setOpen)}</>;
 }
 
+/** Phones, where the pane is a full-screen sheet (globals.css, [data-split-pane]). Keep in step with it. */
+export const PHONE_PANE_QUERY = "(max-width: 767px)";
+
+function isPhone(): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(PHONE_PANE_QUERY).matches;
+}
+
 interface SplitViewProps {
   /** The list (a DataTable with onOpenRow). */
   list: React.ReactNode;
@@ -67,11 +74,32 @@ interface SplitViewProps {
  * the pane first, so it is one layer at a time: a dialog or menu that is open handles its own Esc,
  * and a text field keeps it. Opening from the keyboard or a click moves focus into the pane, so
  * its buttons are a Tab away; reopening from a reload does not take focus.
+ *
+ * On a phone (B-273) the pane is a full-screen sheet over the whole page (globals.css), the list
+ * behind it is inert, focus always moves into it, and Esc or its Back button closes it. When it
+ * closes with focus inside, focus goes back to where it was before (the row), not to the page top.
  */
 export function SplitView({ list, pane, open, onClose, paneLabel }: SplitViewProps) {
   const showPane = open != null && pane != null;
   const asideRef = useRef<HTMLElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const wasShown = useRef(false);
+  const returnTo = useRef<HTMLElement | null>(null);
+
+  // On a phone the sheet covers the list, so the list leaves the Tab order and the screen reader
+  // while it is open (inert). Re-checked when the window crosses the phone width.
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el || !showPane || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia(PHONE_PANE_QUERY);
+    const apply = () => (mq.matches ? el.setAttribute("inert", "") : el.removeAttribute("inert"));
+    apply();
+    mq.addEventListener?.("change", apply);
+    return () => {
+      mq.removeEventListener?.("change", apply);
+      el.removeAttribute("inert");
+    };
+  }, [showPane]);
 
   useEffect(() => {
     if (!showPane) return;
@@ -90,7 +118,14 @@ export function SplitView({ list, pane, open, onClose, paneLabel }: SplitViewPro
   useEffect(() => {
     if (showPane && !wasShown.current) {
       const active = document.activeElement;
-      if (active && active !== document.body && active.closest("[data-datatable]")) asideRef.current?.focus();
+      returnTo.current = active instanceof HTMLElement && active !== document.body ? active : null;
+      // On a phone the pane covers everything, so focus always goes into it (B-273).
+      if (isPhone() || (active && active !== document.body && active.closest("[data-datatable]"))) asideRef.current?.focus();
+    } else if (!showPane && wasShown.current) {
+      // The pane is gone; if focus went with it, put it back where it was (B-273).
+      const back = returnTo.current;
+      returnTo.current = null;
+      if (back?.isConnected && (!document.activeElement || document.activeElement === document.body)) back.focus({ preventScroll: true });
     }
     wasShown.current = showPane;
   }, [showPane]);
@@ -98,7 +133,7 @@ export function SplitView({ list, pane, open, onClose, paneLabel }: SplitViewPro
   return (
     <div className={cn("relative", showPane && "min-h-[calc(100dvh-var(--bar-h))]")}>
       {/* The list's right margin and the pane's width and bleed come from globals.css (.list-pane, [data-split-pane]). */}
-      <div className="list-pane" data-pane-shown={showPane ? "" : undefined}>
+      <div ref={listRef} className="list-pane" data-pane-shown={showPane ? "" : undefined}>
         {list}
       </div>
       {showPane && (
