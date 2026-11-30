@@ -16,6 +16,7 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { MetricChart } from "@/components/ui/metric-chart";
 import { formatDate } from "@/lib/utils";
+import { metricValueRequest } from "@/lib/metric-value-request";
 import { useCompany } from "@/context/company-context";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { V2_FORM_BLOCK, V2_HEADING, V2_UNBOX } from "@/lib/founder-look";
@@ -123,15 +124,11 @@ export default function MetricsPage() {
     setMessage(null);
 
     try {
-      const res = await fetch(`/api/companies/${companyId}/metrics/history`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          metricDefinitionId: metricDefId,
-          date: formData.date,
-          value: parseFloat(formData.value),
-        }),
+      const { url, init } = metricValueRequest(companyId, metricDefId, {
+        date: formData.date,
+        value: parseFloat(formData.value),
       });
+      const res = await fetch(url, init);
 
       if (!res.ok) {
         const errData = await res.json().catch(() => null);
