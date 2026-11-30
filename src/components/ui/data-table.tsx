@@ -721,7 +721,9 @@ function DataTableInner<T>({
               <Link
                 href={href}
                 onClick={listMode ? (e) => paneClick(e, row) : undefined}
-                className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                // A flex row that may shrink, as on the desktop row, so a long name truncates instead of
+                // pushing the page sideways on a phone (B-273: a 90-character name made Companies 243px wide).
+                className="flex min-w-0 items-center after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
               >
                 {titleCol.cell(row)}
               </Link>
