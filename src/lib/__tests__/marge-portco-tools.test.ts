@@ -388,11 +388,11 @@ describe("updates_list / metrics_list", () => {
     );
     const r = await result(await post(callBody("metrics_list", { company: "co1", values: 0 })));
     const s = r.structuredContent as unknown as C.MetricsListStructured;
-    // Part 46 (WS174): a listed name that matches the fundraising rule carries reason "fundraising".
+    // Part 46 (WS174): a listed name keeps its own rule's reason even when it also looks like fundraising.
     expect(s.notTracked).toEqual([
-      { name: "Amount raised", scope: "company", reason: "fundraising", note: "Removed by an admin on 30 Nov 2026" },
+      { name: "Amount raised", scope: "company", reason: "removed_here", note: "Removed by an admin on 30 Nov 2026" },
       { name: "Headcount target", scope: "portfolio", reason: "not_tracked_portfolio", note: "Not tracked at any company (set by an admin on 30 Nov 2026)" },
-      { name: "Investor commitments", scope: "portfolio", reason: "fundraising", note: "Removed as not a metric at two or more companies" },
+      { name: "Investor commitments", scope: "portfolio", reason: "not_tracked_portfolio", note: "Removed as not a metric at two or more companies" },
     ]);
     expect(s.sameAs).toEqual([{ name: "Monthly revenue", metricId: "d1", metricName: "MRR" }]);
     expect(s.metrics.map((m) => m.id)).toEqual(["d1"]);
@@ -410,7 +410,7 @@ describe("updates_list / metrics_list", () => {
     const r = await result(await post(callBody("metrics_list", { company: "dd" })));
     expect(r.content[0].text).toBe("Diligence Target has no metrics yet.\nNot tracked here: Round size");
     expect((r.structuredContent as unknown as C.MetricsListStructured).notTracked).toEqual([
-      { name: "Round size", scope: "company", reason: "fundraising", note: "Removed by an admin on 2 Nov 2026" },
+      { name: "Round size", scope: "company", reason: "removed_here", note: "Removed by an admin on 2 Nov 2026" },
     ]);
   });
   it("metrics_list keeps removed_here for a removed name that isn't fundraising, and never lists a tracked fundraising-looking name", async () => {
@@ -749,6 +749,24 @@ describe("metric filter (Part 46, WS174): MARGE_METRIC_FILTER", () => {
     expect(r.structuredContent).toMatchObject({ metricsWritten: 4, metricsSkipped: [] });
     const set = await result(await applyCall("metric_value_set", { companyId: "co1", name: "amount raised", unit: "USD", value: 3, date: "2025-07-31", quote: "q" }));
     expect(set.isError).toBeFalsy();
+  });
+
+  it("metrics_list and the dry run give the same reason for a removed name that also looks like fundraising", async () => {
+    process.env.MARGE_METRIC_FILTER = "on";
+    const at = new Date("2026-11-02");
+    state.metricNameRule.push(
+      { companyId: "co1", key: "amount raised", name: "Amount raised", kind: "NOT_TRACKED", definitionId: null, reason: "removed", createdAt: at },
+      { companyId: null, key: "round size", name: "Round size", kind: "NOT_TRACKED", definitionId: null, reason: "manual", createdAt: at },
+      { companyId: "coX", key: "investor commitments", name: "Investor commitments", kind: "NOT_TRACKED", definitionId: null, reason: "removed", createdAt: at },
+      { companyId: "coY", key: "investor commitments", name: "Investor commitments", kind: "NOT_TRACKED", definitionId: null, reason: "removed", createdAt: at }
+    );
+    const names = ["Amount raised", "Investor commitments", "Round size"];
+    const dry = await result(await post(callBody("update_create", updateArgs({ metrics: names.map((name) => ({ name, value: 1, date: "2025-09-30", quote: "q" })) }))));
+    const fromDry = (dry.structuredContent as unknown as C.PortcoDryRunStructured).metricChecks!.map((c) => [c.name, c.notTracked?.reason]);
+    const list = (await result(await post(callBody("metrics_list", { company: "co1", values: 0 })))).structuredContent as unknown as C.MetricsListStructured;
+    const fromList = list.notTracked!.map((e) => [e.name, e.reason]);
+    expect(fromDry).toEqual([["Amount raised", "removed_here"], ["Investor commitments", "not_tracked_portfolio"], ["Round size", "not_tracked_portfolio"]]);
+    expect(fromList).toEqual(fromDry);
   });
 
   it("order: the company's own row, then portfolio (set or learned), then fundraising; a new company gets portfolio and fundraising only", async () => {

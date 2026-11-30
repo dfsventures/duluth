@@ -99,9 +99,11 @@ export const BLOCKED_BY_KINDS = ["company", "ledger"] as const;
  * Part 46 (WS175). Why metrics_list names a metric Molly doesn't track for a company: "removed_here" = an
  * admin removed it from this company as not a metric; "not_tracked_portfolio" = not tracked at any company
  * (set by an admin, or removed as not a metric at two or more companies); "fundraising" = the name matches
- * the built-in fundraising rule (`fundraisingRule`). metrics_list gives "fundraising" to a listed name that
- * matches the rule. The same codes appear in metricChecks[].notTracked.reason and metricsSkipped[].reason
- * (Part 46, WS174), where the order is: removed_here, then not_tracked_portfolio, then fundraising.
+ * the built-in fundraising rule (`fundraisingRule`) and no company or portfolio rule covers it. A rule's own
+ * reason always wins, even for a name that also looks like fundraising, so metrics_list only ever gives
+ * removed_here or not_tracked_portfolio. The same codes appear in metricChecks[].notTracked.reason and
+ * metricsSkipped[].reason (Part 46, WS174), where the order is: removed_here, then not_tracked_portfolio,
+ * then fundraising; metrics_list and the dry run give the same reason for the same name.
  */
 export const NOT_TRACKED_REASONS = ["removed_here", "not_tracked_portfolio", "fundraising"] as const;
 export type NotTrackedReason = (typeof NOT_TRACKED_REASONS)[number];

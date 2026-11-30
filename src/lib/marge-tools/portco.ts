@@ -60,7 +60,7 @@ import {
   updatesListInput,
 } from "@/lib/marge-tools/portco-contract";
 import { margeCompanyCreateEnabled, margeMetricFilterEnabled } from "@/lib/marge-tools/tiers";
-import { RULE_KINDS, isFundraisingName, metricNameKey } from "@/lib/metric-names";
+import { RULE_KINDS, metricNameKey } from "@/lib/metric-names";
 import { nameMemoryFor } from "@/lib/metric-name-memory";
 import type { Principal } from "@/lib/marge-auth";
 import { ToolError, companyUrl, isoDate, updateUrl, type ToolOutput } from "@/lib/marge-tools/types";
@@ -217,12 +217,13 @@ export async function metricsList(input: z.infer<typeof metricsListInput>, _p: P
   });
   const memory = nameMemoryFor(company.id, rules, defs.map((d) => metricNameKey(d.name)));
   const defName = new Map(defs.map((d) => [d.id, d.name]));
-  // A listed name that matches the built-in fundraising rule is reported with reason "fundraising" (WS174);
-  // names the company tracks are never listed (nameMemoryFor drops them).
+  // Each listed name keeps its own rule's reason (removed_here / not_tracked_portfolio), even when it also
+  // looks like fundraising: the same reason the update_create dry run gives for it (WS174). "fundraising" is
+  // only for names no rule covers, so it never appears here. Names the company tracks are never listed.
   const notTracked: NonNullable<MetricsListStructured["notTracked"]> = memory.notTracked.map((e) => ({
     name: e.name,
     scope: e.scope,
-    reason: isFundraisingName(e.name) ? "fundraising" : e.reason,
+    reason: e.reason,
     note: e.note,
   }));
   const sameAs: NonNullable<MetricsListStructured["sameAs"]> = memory.sameAs.flatMap((e) =>
