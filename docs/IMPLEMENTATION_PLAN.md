@@ -15458,3 +15458,257 @@ Built after Part 45 shipped (8b82f54). No schema change; the contract file `src/
 3. **Two shared `argsHash` test vectors**, in `marge-portco-tools.test.ts` next to Part 39's: one for `update_create` with `newCompany`, one for `company_create` (fixed fake inputs, exact hex).
 
 ---
+
+# Part 46 — Only real startup metrics from filed updates (WS173–WS177, F178–F184, Q147–Q152, 2026-11-30; board B-219)
+
+**Status: PLAN ONLY. Not approved for build.** Joseph's ask (2026-11-21): figures pulled automatically from updates sometimes aren't metrics anyone wants tracked. Molly and Marge should learn which metrics matter from the clean-ups admins already do on a company's Metrics tab, and stay away from fundraising items (amount raised, investment commitments and the like).
+
+## Part 46 — what this is, in plain words
+
+1. **Molly remembers clean-ups.** When an admin removes a metric, Molly asks why, in one click: "It isn't a metric we track", "It's the same as …" or "Just remove it". The first two are remembered for that company.
+2. **Molly has a fixed fundraising list.** Names like "Amount raised", "Round size", "Valuation" or "Investment commitments" are never turned into a *new* metric from an email. Cash, burn and runway are not on the list; they are real health metrics.
+3. **Molly filters what Marge sends.** A figure whose name is on the company's "not tracked" list, on the portfolio-wide list, or matches the fundraising list is not recorded. The update itself is filed as today, with the figure still in its text. Marge's preview says "not recorded" and why, so the admin confirming in Slack sees it before anything is written.
+4. **Marge can ask first.** `metrics_list` also returns the names Molly won't track for that company, so Marge can pick real metrics and use the names the company already tracks.
+5. **What is learned and what is fixed.** *Kept* = the metrics a company already has (they always win, even if the name looks like fundraising). *Learned* = "not tracked" and "same as" entries from admins' clean-ups, per company; a name removed as "not a metric" at two or more companies counts for every company. *Fixed* = the fundraising list, in code, changed only by a commit.
+
+Nothing uses a model inside Molly; it is a table and a short word list. Marge remains the only AI in the loop.
+
+## Part 46 — how metrics get created today (verified at `HEAD`, 2026-11-30)
+
+| Path | Where | Creates definitions? | Recorded? |
+|---|---|---|---|
+| Marge `update_create` | `src/lib/marge-tools/portco.ts:380-460` → `fileEmailUpdate`, `src/lib/founder-update-actions.ts:561-593` | **Yes**, any name with no exact case-insensitive match (`evaluateMetrics`, `:316`, `:332`, `:337-351`) | `METRIC_DEFINITION_CREATED` audit row per new definition (`:600-602`), metadata `{ companyId, definitionId, via, margeActionId }`, **no name** |
+| Marge `metric_value_set` | `portco.ts:463-501` → `setMetricValue`, `founder-update-actions.ts:692-745` | **Yes**, same rule (`:704-708`) | same audit row (`:722-724`), no name |
+| Admin / founder "Add metric" | `POST /api/companies/[id]/metrics` (`route.ts:30-82`), admin `metrics-tab.tsx:47-75`, founder `src/app/company/metrics/page.tsx:80-114`, setup wizard `src/app/setup-wizard/page.tsx:153` | Yes, by hand | **No audit row** |
+| Founder / admin update composers | `POST /api/companies/[id]/updates` (`route.ts:117-168`), `PUT /api/updates/[id]` (`route.ts:234-272`) | No: they take existing `metricDefinitionId`s only | — |
+| Sheet sync, CSV imports, digest drafting | `src/lib/digest-extraction.ts` and the sheet sync never touch `metricDefinition` (grep for every `metricDefinition.` / `metricValue.` call in `src/` and `scripts/`; only `scripts/visual/setup.ts` seeds local data) | No | — |
+
+Molly has no extraction of its own: every automatically created metric today comes from Marge.
+
+**Clean-up tools today.** The admin company page's Metrics tab (`src/components/admin/company/metrics-tab.tsx`) has **Add Metric** and a trash icon per metric (`:195-202`), nothing else: no rename, merge, hide or move of a figure. The trash icon calls `DELETE /api/companies/[id]/metrics/definitions/[metricId]` (`route.ts:6-36`) **at once, with no confirm**; it hard-deletes the definition, and the schema cascades its figures and alerts (`schema.prisma:259`, `:700`). No audit row, no soft delete. The founder Metrics page has no delete button, but the same API route lets any member delete (`requireCompanyAccess`, `src/lib/auth-guard.ts:37-57`). The only other clean-up is an admin removing a whole Marge-filed update (`removeEmailUpdate`, `founder-update-actions.ts:753-773`), which deletes its Marge figures but leaves the definitions.
+
+**So no record of past clean-ups exists.** We can tell *how many* Marge-created definitions were later deleted (audit `METRIC_DEFINITION_CREATED` rows whose `targetId` is no longer in `metric_definitions`), but not *which names*. From now on we must keep that record ourselves (WS173).
+
+## Part 46 review findings
+
+## F178 — Removing a metric is one click, permanent and unrecorded (MEDIUM)
+`metrics-tab.tsx:195-202` deletes on the first click; `definitions/[metricId]/route.ts:26` hard-deletes and cascades every figure and alert; nothing is written to `audit_logs`. A slip loses a metric's whole history with no trace. WS173 adds a confirm and an audit row.
+
+## F179 — Marge's "metric created" audit rows carry no name (LOW)
+`founder-update-actions.ts:601` and `:723` log `{ companyId, definitionId }` only, so a deleted definition can't be named afterwards. WS173 adds `name` and `unit`; Q152 covers whether to recover older names from Marge's side.
+
+## F180 — Founders can't record a figure on their Metrics page (MEDIUM, pre-existing, outside B-219)
+`src/app/company/metrics/page.tsx:126` posts a new value to `/api/companies/[id]/metrics/history`, which only has `GET` (`history/route.ts:6`), so it fails with "Failed to add value". The working route is `POST /api/companies/[id]/metrics/definitions/[metricId]/values` (`values/route.ts:6-67`, takes `{ value, date }`). A one-line fix; suggested as its own card, not part of this Part.
+
+## F181 — Any founder can delete their company's metrics through the API (INFO)
+No founder screen offers it, but `DELETE …/definitions/[metricId]` only checks membership. Left as is (no founder-visible change); WS173 records it and only admins can attach a "remember" choice.
+
+## F182 — Hand-added metrics leave no audit row (LOW)
+`POST /api/companies/[id]/metrics` (`route.ts:66-72`) logs nothing. WS173 adds `METRIC_DEFINITION_CREATED` there too, so the audit log is complete for both ways in.
+
+## F183 — Name matching is exact, so near-duplicates become new metrics (MEDIUM; the main source of clean-ups besides fundraising)
+`evaluateMetrics` matches only `name.toLowerCase()` (`founder-update-actions.ts:316`, `:332`). "Monthly revenue" next to an existing "MRR", or "Revenue (USD)" next to "Revenue", creates a second metric. WS176 lets an admin say "same as" once and Molly maps it from then on.
+
+## F184 — ROADMAP says founders "record values over time" on the Metrics page (LOW, doc drift)
+`ROADMAP.md:118` (Founder Features → Metrics). Broken by F180; annotated in ROADMAP in this pass.
+
+## Part 46 technical judgment calls (flagged per protocol, each with a cheap reversal)
+
+- **JC-MN-A — one table for both kinds of memory.** `MetricNameRule` holds "not tracked" and "same as" rows, per company or portfolio-wide (`companyId` null). Reversal: none needed; a second kind is one more string.
+- **JC-MN-B — name key.** Rules match on `metricNameKey(name)`: NFKC, lower case, text in parentheses dropped, anything not a letter or digit becomes a space, spaces collapsed. "Amount Raised (USD)" and "amount raised" match. Reversal: change one function; keys are recomputed by a one-off script.
+- **JC-MN-C — existing metrics always win.** The filter runs only where Molly would *create* a definition. A figure for a metric the company already has (by id or name) is never skipped, whatever its name. So a company that tracks a fundraising-looking figure on purpose keeps it, and an admin who adds a name by hand clears its "not tracked" row for that company.
+- **JC-MN-D — no override field for Marge.** If an admin wants a skipped figure after all, they add the metric in Molly (one click) and Marge records it with `metric_value_set`. Reversal: add an optional `track: true` later if it proves common.
+- **JC-MN-E — Molly's filter sits behind `MARGE_METRIC_FILTER=on`.** The new `metricChecks` action could surprise Marge's code, so the filter ships off and is turned on once Marge's lead confirms. Reading the list (WS175) needs no flag: it only adds fields. Reversal: unset the variable.
+- **JC-MN-F — Postgres treats null `companyId` as distinct in the unique index**, so portfolio-wide rows are kept unique in code (`findFirst` before `create`, inside the transaction). Reversal: none needed.
+
+## WS173 — Remember why a metric was removed, ~1 day
+
+**Goal.** Every removal is confirmed and audited, and an admin's "not a metric" or "same as" choice is stored for that company.
+
+**WS173.1 `prisma/schema.prisma`** (additive: one new table, two back-relation fields, no column change):
+```prisma
+// ─── Metric name memory (Part 46) ─────────────────────────
+model MetricNameRule {
+  id           String   @id @default(cuid())
+  companyId    String?  // null = every company
+  key          String   // metricNameKey(name)
+  name         String   // as shown when it was saved
+  kind         String   // "NOT_TRACKED" | "SAME_AS" | "TRACKED" (portfolio only: an admin undid a learned entry, WS177)
+  definitionId String?  // SAME_AS only: the metric this name means
+  reason       String?  // "removed" | "manual" | "learned"
+  createdById  String?
+  createdAt    DateTime @default(now())
+
+  company    Company?          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  definition MetricDefinition? @relation(fields: [definitionId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, key])
+  @@index([key])
+  @@map("metric_name_rules")
+}
+```
+plus `metricNameRules MetricNameRule[]` on `Company` and on `MetricDefinition`. Needs one `prisma db push` (Joseph).
+
+**WS173.2 `src/lib/metric-names.ts`** (new, pure): `metricNameKey(name)` (JC-MN-B) and the `RULE_KINDS` constants. Unit tests for the key.
+
+**WS173.3 `DELETE /api/companies/[id]/metrics/definitions/[metricId]/route.ts`.** Reads an optional JSON body `{ remember?: "not_tracked" | "same_as"; sameAsId?: string }` (an empty or missing body keeps today's behaviour). `remember` from a non-admin → 403. In one transaction: load the definition with `_count.values`; for `not_tracked`, upsert a company `NOT_TRACKED` row (`reason: "removed"`); for `same_as`, check `sameAsId` belongs to the same company and isn't the same metric, then the WS176 move (or, if Q151 is B, just the `SAME_AS` row); delete the definition. After commit, always `logAdminAction(user, "METRIC_DEFINITION_DELETED", { targetType: "MetricDefinition", targetId, metadata: { companyId, name, unit, valueCount, remember: remember ?? null, sameAsId } })`.
+
+**WS173.4 `POST /api/companies/[id]/metrics/route.ts`.** After creating, delete any company `NOT_TRACKED` row with the same key (an admin or founder adding it by hand means "we track this"), and log `METRIC_DEFINITION_CREATED` with `{ companyId, definitionId, name, unit }` (F182).
+
+**WS173.5 `founder-update-actions.ts:601` and `:723`.** Add `name` and `unit` to the `METRIC_DEFINITION_CREATED` metadata (F179).
+
+**WS173.6 `src/components/admin/company/metrics-tab.tsx`.** The trash icon opens a dialog instead of deleting. Use `Dialog` from `src/components/ui/dialog.tsx` (`ConfirmDialog` has no choices). Wording for Nosa to check:
+- Title: "Remove {name}?" Body: "This deletes the metric and its {n} figures."
+- Choices (radio): **"It isn't a metric we track"** — hint "Molly won't add it again for {company} from an email." (selected by default when any figure has `via = "marge"`); **"It's the same as …"** with a select of the company's other metrics — hint "Figures sent under this name go to that metric from now on." (hidden when the company has one metric); **"Just remove it"** (default otherwise).
+- Buttons: Cancel, destructive "Remove".
+Keep the existing optimistic `setMetrics` filter. `metrics-tab` needs `via` on values: the company page already loads `GET /metrics/history` with `include: { values: true }`, so `via` is present; add it to `./types` `MetricDefinition`.
+
+**WS173.7 `src/app/admin/audit/audit-table.tsx:44`.** `ACTION_OVERRIDES` gains `METRIC_DEFINITION_DELETED: "Metric removed"`; update `audit-action-label.test.ts`.
+
+**Acceptance.** No body → definition deleted exactly as today plus one audit row with name, unit and figure count. `not_tracked` writes one company row; a second removal of the same name upserts, no error. A founder sending `remember` gets 403 and nothing is deleted. Hand-adding a remembered name deletes its company row. Dialog: Esc and Cancel delete nothing; keyboard reaches the choices; phone layout checked with `npm run shoot -- --pages company --viewports desktop,phone`.
+
+**UX impact:** admins get one confirm step on an action that was one irreversible click; founders see nothing new. **Cost impact:** none (one small Postgres table).
+
+## WS174 — Molly skips figures that aren't startup metrics, ~1 day
+
+**Goal.** Marge can't create a metric Molly has been told not to track, or a fundraising one; the update is still filed.
+
+**WS174.1 `src/lib/metric-names.ts`.** The fixed list, matched on the key (conservative on purpose: DFS portfolio companies are financial-services businesses, so "funding", "investments", "loans", "deposits", "disbursed" alone are **not** on it):
+```ts
+export const FUNDRAISING_PATTERNS: RegExp[] = [
+  /\b(amount|capital|money|cash|equity|debt|funds?|total)\s+raised\b/,
+  /^rais(e|ed|ing)\b/,                            // "Raised", "Raise to date"
+  /\bfund ?rais(e|ed|ing)\b/,
+  /\b(round|raise|ticket)\s+size\b/,
+  /\b(pre|post)\s?money\b/,
+  /\bvaluation( cap)?\b/,
+  /\b(investment|investor|capital|lp)\s+commitments?\b/,
+  /\bcommitted\s+capital\b/,
+  /\b(soft|hard)\s+(commit(ment)?s?|circled?)\b/,
+  /\bterm\s?sheets?\b/,
+  /\bsafe\s+(notes?|round|raised)\b/,
+  /\bconvertible\s+notes?\b/,
+  /\b(pre seed|seed|series [a-f]|bridge)\s+(round|raise|funding)\b/,
+  /\btotal\s+funding\b/,
+  /\bfunding\s+(raised|round|secured|to date)\b/,
+];
+export const isFundraisingName = (name: string) => FUNDRAISING_PATTERNS.some((p) => p.test(metricNameKey(name)));
+```
+Tests: every brief example matches ("Amount raised", "Round size", "Investment commitments", "Pre-money valuation"); "MRR", "Cash in bank", "Monthly burn", "Runway (months)", "Loans disbursed", "Funding volume", "Active users", "GMV" do not.
+
+**WS174.2 `src/lib/marge-tools/portco-contract.ts`.** `METRIC_CHECK_ACTIONS` gains `"not_tracked"`; `MetricCheck` gains `notTracked?: { reason: NotTrackedReason }` with `NOT_TRACKED_REASONS = ["removed_here", "not_tracked_portfolio", "fundraising"] as const`; `UpdateCreateApplied` gains `metricsSkipped: { name: string; reason: NotTrackedReason }[]`. Sentences:
+```ts
+notTracked: (name: string, why: string) => `${name}: not recorded (${why}).`,
+notTrackedWhy: { removed_here: "an admin removed it from this company's metrics", not_tracked_portfolio: "Molly doesn't track it as a metric", fundraising: "it looks like fundraising, not a startup metric" },
+notTrackedValue: (name: string, why: string) => `Molly doesn't record “${name}” as a metric: ${why}. It can stay in the update's text, or an admin can add the metric in Molly.`,
+```
+No input field changes, so every `argsHash` vector stays the same.
+
+**WS174.3 `src/lib/founder-update-actions.ts` `evaluateMetrics` (`:306-389`).** Load once: company rules (`companyId`) and portfolio rules (`companyId: null`), plus the learned portfolio keys from WS177 (if Q150 is A). In the `if (!def)` branch (`:337`), before deciding `new_metric`, and only when `margeMetricFilterEnabled()`:
+```ts
+const key = metricNameKey(m.name!);
+const same = sameAs.get(key);                     // WS176
+if (same) { /* treat as found by name: def = same; viaName = true; fall through */ }
+const why = notTrackedHere.has(key) ? "removed_here"
+  : notTrackedAll.has(key) ? "not_tracked_portfolio"
+  : isFundraisingName(m.name!) ? "fundraising" : null;
+if (why) { decisions.push({ index: i, name: m.name!, definitionId: null, createDefinition: null, action: "not_tracked", notTracked: { reason: why }, write: false, replaceValueId: null }); continue; }
+```
+A new company (`companyId` null) gets the portfolio and fundraising checks only. `fileEmailUpdate` (`:561-566`) already skips `!d.write`; count skipped separately from `kept` and return `metricsSkipped`. `UPDATE_CREATED` metadata gains `metricsSkipped: n`. `setMetricValue`/`planMetricValue`: dry run shows the check and a `Note:` warning; apply throws `ToolError(S.notTrackedValue(...))`, nothing written.
+
+**WS174.4 `src/lib/marge-tools/portco.ts`.** `metricLine` (`:367-378`) gets `case "not_tracked": return S.notTracked(d.name, S.notTrackedWhy[reason])`. Applied text (`:456`): "… 3 figures recorded, 1 not recorded (not a tracked metric)." `tiers.ts` adds `margeMetricFilterEnabled()` (`MARGE_METRIC_FILTER === "on"`).
+
+**Acceptance.** Flag off: every existing portco test passes unchanged. Flag on: "Amount raised" on a company with no such metric → `not_tracked`/`fundraising`, nothing written, update filed, body unchanged; the same name on a company that *has* that metric → written as today; a company `NOT_TRACKED` row beats everything except an existing metric; a new-company update skips fundraising names; `metric_value_set` apply refuses with the sentence and writes nothing; dry runs still write nothing (existing spies).
+
+**UX impact:** founders and admins in Molly see no change, except that unwanted metrics stop appearing. Admins confirming in Slack see one extra "not recorded" line per skipped figure. **Cost impact:** none.
+
+## WS175 — Marge can read what a company tracks and what it doesn't, ~0.5 day
+
+**Goal.** Marge picks real metrics, and the company's own names, before sending.
+
+1. **`metrics_list` (`portco.ts:177-214`).** Add to `structured`: `notTracked: { name: string; scope: "company" | "portfolio"; reason: NotTrackedReason }[]` (company rows, portfolio rows, learned portfolio keys) and `sameAs: { name: string; metricId: string; metricName: string }[]`; and `fundraisingRule: string` = one fixed sentence: "Molly doesn't create metrics from fundraising figures: amounts raised, round size, valuation, investment commitments, term sheets, SAFEs or convertible notes. Cash, burn and runway are tracked." Text output adds two short lines under the metrics: "Not tracked here: …" and "Also called: Monthly revenue → MRR". `MetricsListStructured` in the contract gains the three fields (optional for older readers).
+2. **Tool description** in `server.ts` (`PORTCO_TOOL_DEFS`, `metrics_list`): append "Also lists names Molly doesn't track for this company, and other names for its metrics. Call it before update_create and reuse the metric ids it returns."
+3. No flag: the fields are additive.
+
+**Acceptance.** A company with one `NOT_TRACKED` and one `SAME_AS` row returns both, with no email address and no user name; a company with none returns empty arrays; existing `marge-read-tools`/`marge-portco-tools` tests pass with the new fields added.
+
+**UX impact:** none in Molly. **Cost impact:** none.
+
+## WS176 — "It's the same as …": map duplicate names, ~1 day
+
+**Goal.** One clean-up teaches Molly that a name means an existing metric (F183).
+
+1. **Remove with "same as" (WS173.3).** In the same transaction: write a company `SAME_AS` row `{ key: metricNameKey(removed.name), definitionId: sameAsId }`; repoint any existing `SAME_AS` rows that pointed at the removed metric; if Q151 is A, move the removed metric's figures onto the kept one where the kept one has no figure on that date (`metricValue.updateMany({ where: { id: { in: movable } }, data: { metricDefinitionId: sameAsId } })`), and let the rest cascade with the delete. Audit metadata adds `moved: n, dropped: n`.
+2. **`evaluateMetrics`.** Before creating, look up `sameAs.get(key)`; a hit is treated as "found by name" (`action: "existing"`), so kept/replace rules apply as today. Runs whatever `MARGE_METRIC_FILTER` says (it can only reduce duplicates).
+3. **Metrics tab.** Under a metric's name, a quiet line "Also called: Monthly revenue" with an × to forget it (admin only, `DELETE /api/companies/[id]/metrics/name-rules/[ruleId]`, audited `METRIC_NAME_RULE_REMOVED`).
+
+**Acceptance.** After "Monthly revenue same as MRR", an update from Marge with "Monthly revenue" writes to MRR; a moved figure keeps `via`, `quote`, `origin` and `updateId`; a clashing date keeps the kept metric's figure; forgetting the row makes the next email create a new metric again.
+
+**UX impact:** admins gain "Also called" lines; nothing changes for founders, whose figures stay on the same dates. **Cost impact:** none.
+
+## WS177 — Portfolio-wide list in Settings, and a hint on old fundraising metrics, ~1 day
+
+**Goal.** Admins can see and edit everything Molly won't track, and tidy metrics created before this Part.
+
+1. **Learned portfolio entries (if Q150 is A).** `src/lib/metric-names.ts` `learnedPortfolioKeys(db)`: `metricNameRule.groupBy({ by: ["key"], where: { kind: "NOT_TRACKED", companyId: { not: null } }, _count: { _all: true }, having: { key: { _count: { gte: 2 } } } })`, minus keys an admin has dismissed (a portfolio row with `kind: "TRACKED"`, `reason: "manual"`). Computed on read; nothing is copied.
+2. **Settings → "Not tracked as metrics"** (admin, a new row in the existing Settings rail, list-page type). Rows: name, scope ("Every company" / "Learned from 3 companies"), added by and date. Actions: add a name for every company; remove a portfolio row; for a learned row, "Track it again" (writes the `TRACKED` row). Shows the fixed fundraising list read-only under a "Built in" heading. API `GET/POST/DELETE /api/admin/metric-name-rules` (requireAdmin, audited `METRIC_NAME_RULE_ADDED` / `_REMOVED`).
+3. **Hint on existing metrics.** On the admin Metrics tab only, a metric whose name `isFundraisingName` shows a quiet "Looks like fundraising" chip; its trash opens WS173's dialog with "It isn't a metric we track" preselected. Nothing is changed automatically.
+4. **Sizing check (read-only, Alvin or the lead runs it; numbers go in the card, never in the repo):** how many current definitions match `isFundraisingName`, and how many Marge-created definitions were deleted (`audit_logs` `METRIC_DEFINITION_CREATED` rows whose `targetId` no longer exists).
+
+**Acceptance.** A name removed as "not a metric" at two companies appears as learned and is skipped at a third; "Track it again" stops that; the built-in list is visible and not editable; the chip shows only on matching names and only for admins; screenshots of Settings and the Metrics tab at desktop and phone.
+
+**UX impact:** a new Settings page and a quiet chip, admins only. **Cost impact:** none.
+
+## Part 46 — proposal for Marge's lead (to agree before WS174 is switched on)
+
+> **Molly ↔ Marge: picking real startup metrics (proposal, 2026-11-30)**
+>
+> Admins keep deleting metrics Marge creates from updates, often fundraising figures (amount raised, round size, commitments). Molly will start remembering those clean-ups and will tell you about them. Nothing here changes any tool input, so every `argsHash` vector stays the same.
+>
+> **1. `metrics_list` returns more (additive, live as soon as it ships).** `structured` gains:
+> - `notTracked: { name, scope: "company" | "portfolio", reason: "removed_here" | "not_tracked_portfolio" | "fundraising" }[]` — names Molly won't create as metrics for this company.
+> - `sameAs: { name, metricId, metricName }[]` — other names for metrics the company already tracks (for example "Monthly revenue" → MRR).
+> - `fundraisingRule: string` — one sentence describing the built-in rule.
+>
+> **Our ask:** call `metrics_list` before `update_create`; send `definitionId` when a figure is one the company already tracks; don't send figures on the not-tracked list or fundraising figures (they can stay in `bodyText`). How Marge decides is up to you.
+>
+> **2. Molly filters as a safety net (behind a Molly switch, off until you say you're ready).** When `update_create` or `metric_value_set` would create a *new* metric whose name is on the not-tracked list or matches the fundraising rule:
+> - dry run: `metricChecks[i].action = "not_tracked"` with `notTracked: { reason }`, and a preview line "Amount raised: not recorded (it looks like fundraising, not a startup metric)";
+> - `update_create` apply: the update is filed, that figure is not written, and the result gains `metricsSkipped: [{ name, reason }]`;
+> - `metric_value_set` apply: refused with one sentence; nothing written.
+> A figure for a metric the company already has is never skipped.
+>
+> **Questions for you:** (a) Will a new `metricChecks` action value break anything on your side, and when could you handle it? (b) Do you keep a record, per action, of the metric names Marge sent to Molly? If so, Molly's audit log has the `margeActionId` and definition id of every metric Marge created; you could tell us the names of ones admins have since deleted, and we'd seed the not-tracked lists from them. (c) Anything you'd want in `notTracked` that isn't here?
+
+## Part 46 sequencing, deploys and effort
+
+Order: send the proposal → WS173 (one `db push` by Joseph, then push) → WS175 (Marge can start reading) → WS174 (push with `MARGE_METRIC_FILTER` unset; Joseph sets it to `on` in Vercel after Marge's lead confirms) → WS176 → WS177. WS176 and WS177 can wait without blocking the rest.
+
+Effort: WS173 1 d · WS174 1 d · WS175 0.5 d · WS176 1 d · WS177 1 d = **4.5 days** (3.5 without WS176's figure move and the Settings page's learned rows, if Q150/Q151 go that way). F180 (founder record value) is a separate ~0.25 d fix.
+
+## Part 46 — decisions for Joseph (recommendation first)
+
+| Ref | Question | Recommended | Other options |
+|---|---|---|---|
+| **Q147** | How should Molly and Marge share the job? | **A: both.** Marge reads what's tracked and avoids bad figures; Molly also filters, so a slip on either side doesn't create a metric. | B: Marge only (Molly just shares the list). C: Molly only (Marge keeps sending everything). |
+| **Q148** | What happens to a figure Molly won't track? | **A: not recorded; the update is still filed with the figure in its text, and Marge's preview says why.** | B: refuse the whole update. C: record it but hide it. |
+| **Q149** | Removing a metric | **A: a confirm with three choices ("isn't a metric we track", "same as …", "just remove it").** Today it's one click and permanent. | B: keep one-click delete and treat every removal of a Marge-created metric as "not tracked". |
+| **Q150** | When does a clean-up count for every company? | **A: automatically once a name is removed as "not a metric" at two companies; listed in Settings, where an admin can undo it.** | B: only when an admin adds it to the Settings list by hand. C: never; per company only. |
+| **Q151** | "Same as …": what happens to the duplicate's figures? | **A: move them onto the kept metric where that date is empty; drop the rest.** | B: remember the name only; figures deleted as today. C: leave "same as" out for now. |
+| **Q152** | Past clean-ups (Molly kept no names) | **A: start fresh now, plus the fundraising list and the "Looks like fundraising" hint on old metrics.** | B: also ask Marge's lead for the names of deleted Marge-created metrics and seed the lists from them. |
+
+Also for Joseph to glance at: the fundraising word list in WS174.1. It is deliberately narrow because many portfolio companies are lenders or payment businesses, where "funding" or "investments" can be real metrics.
+
+| Ref | Finding | Where handled |
+|---|---|---|
+| **F178** | One-click, unrecorded, permanent metric removal | WS173 |
+| **F179** | Marge "metric created" audit has no name | WS173.5 / Q152 |
+| **F180** | Founders can't record a figure on the Metrics page | Separate small card (suggested) |
+| **F181** | Founders can delete metrics through the API | Recorded; admins-only "remember" (WS173.3) |
+| **F182** | Hand-added metrics not audited | WS173.4 |
+| **F183** | Exact-name matching makes near-duplicates | WS176 |
+| **F184** | ROADMAP claims founders record values on the Metrics page | ROADMAP annotated 2026-11-30 |
+
+**Constraints honored:** **no new cost line** (one Postgres table, a word list, no model call in Molly, no new service or package); **additive schema only** (a new table and relation fields; no column changed or dropped); **no UX regression** (founders see nothing new; investor links, emails and existing metrics unchanged; admins get a confirm on a destructive click and a quieter Metrics tab); no company, fund or person name in repo text.
+
+---
