@@ -673,7 +673,7 @@ describe("metric filter (Part 46, WS174): MARGE_METRIC_FILTER", () => {
     return out;
   }
 
-  it("off, unset, empty or a list without this user: identical output to today, and the name rules are not read", async () => {
+  it("off, unset, empty or a list without this user: identical output to today; only the company's same-as rows are read (WS176)", async () => {
     state.metricNameRule.push({ companyId: "co1", key: "mrr", name: "MRR", kind: "NOT_TRACKED", definitionId: null, reason: "removed", createdAt: new Date("2026-11-02") });
     const unset = await run(undefined);
     expect(unset.dry.structured!.metricChecks).toEqual([
@@ -684,7 +684,7 @@ describe("metric filter (Part 46, WS174): MARGE_METRIC_FILTER", () => {
     expect(unset.applied.structured).toMatchObject({ metricsWritten: 2, definitionsCreated: 2 });
     expect(unset.applied.text).toBe("Filed “Q3 update” as a 2025-Q3 update. 2 figures recorded. https://molly.dfs.vc/updates/<id>");
     expect(unset.definitions).toEqual(["Amount raised", "MRR"]);
-    expect(unset.rulesRead).toBe(0);
+    expect(unset.rulesRead).toBe(2); // one SAME_AS read each for the dry run and the apply; the NOT_TRACKED row is ignored
     for (const v of ["off", "OFF", "", "  ", "someone.else@example.com"]) {
       expect(await run(v), JSON.stringify(v)).toEqual(unset);
     }
@@ -836,6 +836,81 @@ describe("metric filter (Part 46, WS174): MARGE_METRIC_FILTER", () => {
     expect(argsHash(args())).toBe(h1);
     // the shared Part 45 vectors in "gate" above still pass unchanged
     expect(argsHash({ title: "Send deck", owners: ["me", "Sam Partner"], dryRun: false, dueDate: "2026-10-23" })).toBe("012e48d7aaede96a103cf2ad1ae256355c672e9a4acdaebeb701482d206cefab");
+  });
+});
+
+describe("“It's the same as …” names (Part 46, WS176)", () => {
+  const at = new Date("2026-11-02");
+  const fig = (name: string, over: Row = {}) => ({ name, unit: "USD", value: 1500, date: "2025-09-30", quote: "q", ...over });
+  beforeEach(() => {
+    state.metricDefinition.push({ id: "dM", companyId: "co1", name: "MRR", unit: "USD" }, { id: "dF", companyId: "co1", name: "Funds raised", unit: "USD" });
+    state.metricNameRule.push(
+      { id: "r1", companyId: "co1", key: "monthly revenue", name: "Monthly revenue", kind: "SAME_AS", definitionId: "dM", reason: "removed", createdAt: at },
+      { id: "r2", companyId: "co1", key: "amount raised", name: "Amount raised", kind: "SAME_AS", definitionId: "dF", reason: "removed", createdAt: at }
+    );
+  });
+
+  for (const filter of [undefined, "on"]) {
+    it(`a same-as name writes to the kept metric, with MARGE_METRIC_FILTER ${filter ?? "unset"}`, async () => {
+      if (filter) process.env.MARGE_METRIC_FILTER = filter;
+      else delete process.env.MARGE_METRIC_FILTER;
+      const args = updateArgs({ metrics: [fig("Monthly Revenue (USD)")] });
+      const dry = await result(await post(callBody("update_create", args)));
+      expect((dry.structuredContent as any).metricChecks).toEqual([{ name: "MRR", action: "existing" }]);
+      expect(writeCalls()).toEqual([]);
+      const r = await result(await applyCall("update_create", args));
+      expect(r.structuredContent).toMatchObject({ metricsWritten: 1, definitionsCreated: 0 });
+      expect(state.metricDefinition.map((d) => d.id).sort()).toEqual(["dF", "dM"]);
+      expect(state.metricValue).toHaveLength(1);
+      expect(state.metricValue[0]).toMatchObject({ metricDefinitionId: "dM", value: 1500, via: "marge" });
+    });
+  }
+
+  it("a same-as name beats the fundraising rule and a portfolio not-tracked row; metrics_list agrees with the dry run", async () => {
+    process.env.MARGE_METRIC_FILTER = "on";
+    state.metricNameRule.push({ id: "r3", companyId: null, key: "amount raised", name: "Amount raised", kind: "NOT_TRACKED", definitionId: null, reason: "manual", createdAt: at });
+    const dry = await result(await post(callBody("update_create", updateArgs({ metrics: [fig("Amount raised"), fig("Round size")] }))));
+    expect((dry.structuredContent as any).metricChecks).toEqual([
+      { name: "Funds raised", action: "existing" },
+      { name: "Round size", action: "not_tracked", notTracked: { reason: "fundraising" } },
+    ]);
+    const list = (await result(await post(callBody("metrics_list", { company: "co1", values: 0 })))).structuredContent as unknown as C.MetricsListStructured;
+    expect(list.sameAs).toEqual([
+      { name: "Amount raised", metricId: "dF", metricName: "Funds raised" },
+      { name: "Monthly revenue", metricId: "dM", metricName: "MRR" },
+    ]);
+    expect(list.notTracked).toEqual([]);
+  });
+
+  it("kept rules apply as for the metric itself: a founder's figure in the period is kept", async () => {
+    state.metricValue.push({ id: "v1", metricDefinitionId: "dM", value: 1000, date: new Date("2025-09-30"), updateId: null, via: null, enteredById: null });
+    const args = updateArgs({ metrics: [fig("Monthly revenue")] });
+    const dry = await result(await post(callBody("update_create", args)));
+    expect((dry.structuredContent as any).metricChecks[0]).toMatchObject({ name: "MRR", action: "kept_founder", existing: { valueId: "v1" } });
+    const r = await result(await applyCall("update_create", args));
+    expect(r.structuredContent).toMatchObject({ metricsWritten: 0, definitionsCreated: 0 });
+    expect(state.metricValue.map((v) => v.value)).toEqual([1000]);
+  });
+
+  it("metric_value_set with a same-as name records on the kept metric", async () => {
+    const r = await result(await applyCall("metric_value_set", { companyId: "co1", name: "monthly revenue", unit: "USD", value: 9, date: "2025-08-31", quote: "q" }));
+    expect(r.isError).toBeFalsy();
+    expect(state.metricDefinition).toHaveLength(2);
+    expect(state.metricValue[0]).toMatchObject({ metricDefinitionId: "dM", value: 9 });
+  });
+
+  it("after the row is forgotten, the next email creates a new metric again", async () => {
+    state.metricNameRule.splice(0);
+    const r = await result(await applyCall("update_create", updateArgs({ metrics: [fig("Monthly revenue")] })));
+    expect(r.structuredContent).toMatchObject({ metricsWritten: 1, definitionsCreated: 1 });
+    expect(state.metricDefinition.map((d) => d.name)).toContain("Monthly revenue");
+  });
+
+  it("another company's same-as rows don't apply", async () => {
+    state.metricNameRule.splice(0);
+    state.metricNameRule.push({ id: "r9", companyId: "coX", key: "monthly revenue", name: "Monthly revenue", kind: "SAME_AS", definitionId: "dM", reason: "removed", createdAt: at });
+    const dry = await result(await post(callBody("update_create", updateArgs({ metrics: [fig("Monthly revenue")] }))));
+    expect((dry.structuredContent as any).metricChecks).toEqual([{ name: "Monthly revenue", action: "new_metric" }]);
   });
 });
 

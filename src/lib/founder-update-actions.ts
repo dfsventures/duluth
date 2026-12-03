@@ -43,8 +43,8 @@ import { nameMemoryFor } from "@/lib/metric-name-memory";
 
 /**
  * Part 46 (WS174). `metricFilter: true` = MARGE_METRIC_FILTER applies to this call (the Marge tool layer
- * decides, from the switch and the person Marge acts for). Absent or false = exactly the Part 45 behaviour,
- * and the name rules are not even read.
+ * decides, from the switch and the person Marge acts for). Absent or false = the Part 45 behaviour plus
+ * WS176's "same as" names (only this company's SAME_AS rows are read).
  */
 export interface MetricFilterOpts {
   metricFilter?: boolean;
@@ -314,18 +314,36 @@ export interface MetricDecision {
 }
 
 /**
- * Part 46 (WS174.3). Why Molly won't create a metric called `name` here, or null. Order: the company's own
- * "not tracked" row, then portfolio-wide (set or learned), then the fundraising rule. Only asked where Molly
- * would CREATE a definition, so a metric the company already has always wins (JC-MN-C).
+ * Part 46 (WS174.3, WS176). The company's name memory, read once per evaluation, through the same
+ * `nameMemoryFor` that metrics_list uses, so both give the same answer.
+ *
+ * - `sameAs`: key -> the metric an admin said this name means ("It's the same as …"). Read whatever
+ *   MARGE_METRIC_FILTER says (it can only reduce duplicates); with the filter off only this company's
+ *   SAME_AS rows are read.
+ * - `notTrackedWhy`: only with the filter on. Why Molly won't create a metric called `name` here, or null.
+ *   Order: the company's own "not tracked" row, then portfolio-wide (set or learned), then the fundraising
+ *   rule. Only asked where Molly would CREATE a definition, so a metric the company already has always wins
+ *   (JC-MN-C), and so does a "same as" name, which means a metric the company has.
  */
-async function loadNotTracked(client: Client, companyId: string | null, trackedKeys: string[]): Promise<(name: string) => NotTrackedReason | null> {
+async function loadNameMemory(
+  client: Client,
+  companyId: string | null,
+  trackedKeys: string[],
+  metricFilter: boolean
+): Promise<{ sameAs: Map<string, string>; notTrackedWhy: ((name: string) => NotTrackedReason | null) | null }> {
+  if (!metricFilter && !companyId) return { sameAs: new Map(), notTrackedWhy: null };
+  const where = metricFilter
+    ? { OR: [...(companyId ? [{ companyId }] : []), { companyId: null }, { kind: RULE_KINDS.NOT_TRACKED, companyId: { not: null } }] }
+    : { companyId, kind: RULE_KINDS.SAME_AS };
   const rules = await client.metricNameRule.findMany({
-    where: { OR: [...(companyId ? [{ companyId }] : []), { companyId: null }, { kind: RULE_KINDS.NOT_TRACKED, companyId: { not: null } }] },
+    where,
     select: { companyId: true, key: true, name: true, kind: true, definitionId: true, reason: true, createdAt: true },
   });
   const memory = nameMemoryFor(companyId, rules, trackedKeys);
+  const sameAs = new Map(memory.sameAs.map((e) => [e.key, e.definitionId]));
+  if (!metricFilter) return { sameAs, notTrackedWhy: null };
   const byKey = new Map(memory.notTracked.map((e) => [e.key, e.reason]));
-  return (name) => byKey.get(metricNameKey(name)) ?? (isFundraisingName(name) ? "fundraising" : null);
+  return { sameAs, notTrackedWhy: (name) => byKey.get(metricNameKey(name)) ?? (isFundraisingName(name) ? "fundraising" : null) };
 }
 
 /**
@@ -351,7 +369,7 @@ async function evaluateMetrics(
   // already has ("MRR (USD)" next to "MRR") is never skipped, even though it would still create a metric.
   const trackedKeys = defs.map((d) => metricNameKey(d.name));
   const tracked = new Set(trackedKeys);
-  const notTrackedWhy = opts.metricFilter ? await loadNotTracked(client, companyId, trackedKeys) : null;
+  const { sameAs, notTrackedWhy } = await loadNameMemory(client, companyId, trackedKeys, !!opts.metricFilter);
 
   const decisions: MetricDecision[] = [];
   for (let i = 0; i < metrics.length; i++) {
@@ -366,6 +384,12 @@ async function evaluateMetrics(
       }
     } else {
       def = byName.get(m.name!.toLowerCase()) ?? null;
+      // Part 46 (WS176): a name an admin said is "the same as" a metric here is found by name, so the
+      // figure goes to that metric under the usual kept / replace rules.
+      if (!def) {
+        const sameId = sameAs.get(metricNameKey(m.name!));
+        def = sameId ? (byId.get(sameId) ?? null) : null;
+      }
       viaName = !!def;
     }
     const display = def?.name ?? m.name!;

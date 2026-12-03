@@ -43,6 +43,8 @@ export interface MetricDefinition {
   unit: string | null;
   // `via` is "marge" for figures Marge filed (Part 45); GET /metrics/history returns it.
   values: { value: number; date: string; via?: string | null }[];
+  // Part 46 (WS176): other names for this metric ("same as" rules); admins only.
+  alsoCalled?: { id: string; name: string }[];
 }
 
 export interface Document {

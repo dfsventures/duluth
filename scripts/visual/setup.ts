@@ -254,9 +254,17 @@ async function main() {
       return def;
     };
 
-    await addMetrics("Acme Robotics", { name: "MRR", unit: "USD" }, [84000, 79000, 71000, 66000, 60000]);
+    const acmeMrr = await addMetrics("Acme Robotics", { name: "MRR", unit: "USD" }, [84000, 79000, 71000, 66000, 60000]);
     await addMetrics("Acme Robotics", { name: "Customers", unit: "count" }, [41, 38, 35, 31, 28]);
     const globexMrr = await addMetrics("Globex Energy", { name: "MRR", unit: "USD" }, [31000, 30500, 29000, 27500, 26000]);
+    // Part 46 (WS176): "Also called" names under MRR on the Metrics tab.
+    for (const def of [acmeMrr, globexMrr]) {
+      for (const [key, name] of [["monthly revenue", "Monthly revenue"], ["recurring revenue", "Recurring revenue (USD)"]]) {
+        await db.metricNameRule.create({
+          data: { companyId: def.companyId, key, name, kind: "SAME_AS", definitionId: def.id, reason: "removed", createdById: sam.id },
+        });
+      }
+    }
     const initechMrr = await addMetrics("Initech Systems", { name: "MRR", unit: "USD" }, [7900, 12000, 11800, 11500]);
     await addMetrics("Soylent Foods", { name: "Revenue", unit: "USD" }, [220000, 205000, 190000, 180000, 170000]);
     await addMetrics("Wonka Payments", { name: "Monthly volume", unit: "USD" }, [1500000, 1400000, 1250000, 1100000], {

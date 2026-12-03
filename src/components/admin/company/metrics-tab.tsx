@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BarChart3, Minus, Plus, Trash2, TrendingDown, TrendingUp } from "lucide-react";
+import { BarChart3, Minus, Plus, Trash2, TrendingDown, TrendingUp, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -48,6 +48,7 @@ export function MetricsTab({
   const [addingMetric, setAddingMetric] = useState(false);
   const [deletingMetricId, setDeletingMetricId] = useState<string | null>(null);
   const [removing, setRemoving] = useState<MetricDefinition | null>(null);
+  const [forgettingRuleId, setForgettingRuleId] = useState<string | null>(null);
 
   async function handleAddMetric() {
     if (!newMetricName.trim()) return;
@@ -104,6 +105,31 @@ export function MetricsTab({
       });
     } finally {
       setDeletingMetricId(null);
+    }
+  }
+
+  // Part 46 (WS176): forget an "Also called" name; the next email with it
+  // creates a new metric again.
+  async function handleForgetName(metricId: string, ruleId: string) {
+    setForgettingRuleId(ruleId);
+    try {
+      const res = await fetch(`/api/companies/${companyId}/metrics/name-rules/${ruleId}`, { method: "DELETE" });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(errData?.error ?? "Failed to forget name");
+      }
+      setMetrics((prev) =>
+        prev.map((m) =>
+          m.id === metricId ? { ...m, alsoCalled: (m.alsoCalled ?? []).filter((a) => a.id !== ruleId) } : m
+        )
+      );
+    } catch (err) {
+      setMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to forget name.",
+      });
+    } finally {
+      setForgettingRuleId(null);
     }
   }
 
@@ -186,15 +212,37 @@ export function MetricsTab({
             return (
               <Card key={metric.id}>
                 <CardHeader>
-                  <div className="flex items-center justify-between">
-                    <CardTitle className="text-base">
-                      {metric.name}
-                      {metric.unit && (
-                        <span className="ml-1 text-sm font-normal text-muted-foreground">
-                          ({metric.unit})
-                        </span>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <CardTitle className="text-base">
+                        {metric.name}
+                        {metric.unit && (
+                          <span className="ml-1 text-sm font-normal text-muted-foreground">
+                            ({metric.unit})
+                          </span>
+                        )}
+                      </CardTitle>
+                      {metric.alsoCalled && metric.alsoCalled.length > 0 && (
+                        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                          <span>Also called:</span>
+                          {metric.alsoCalled.map((alias) => (
+                            <span key={alias.id} className="inline-flex items-center gap-0.5">
+                              {alias.name}
+                              <button
+                                type="button"
+                                onClick={() => handleForgetName(metric.id, alias.id)}
+                                disabled={forgettingRuleId === alias.id}
+                                className="rounded p-0.5 hover:text-foreground disabled:opacity-40"
+                                title="Forget this name"
+                                aria-label={`Forget “${alias.name}” as a name for ${metric.name}`}
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </span>
+                          ))}
+                        </p>
                       )}
-                    </CardTitle>
+                    </div>
                     <div className="flex items-center gap-3">
                       {latestValue && (
                         <span className="text-lg font-semibold">
