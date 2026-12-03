@@ -1,356 +1,332 @@
-# Weekly memo funnel: "To sort" beside the memo board (WS180–WS183, F190–F197, Q160–Q164, 2026-11-30; board B-173)
+# One Pipeline for every company the team is talking to (WS180–WS183, F198–F204, Q165–Q167, 2026-12-03; board B-173)
 
-**Status: PLAN ONLY. Not approved for build.** Revision 2 (2026-11-30). Revision 1 (commit 7641286) assumed a Marge Drop deck already arrives in Molly as a memo. Marge's lead has since confirmed it does not, and Joseph chose option A: **a light "to sort" item in Molly per drop; Evaluate creates the memo.** Everything below replaces revision 1, including its findings and questions under the same numbers. Numbering note: Part 46 in `docs/IMPLEMENTATION_PLAN.md` holds WS173–WS177 / F178–F184 / Q147–Q152; this plan uses WS180 / F190 / Q160 onward. Next free after this plan: **WS184, F198, Q165**.
+**Status: PLAN ONLY. Not approved for build.** Revision 3 (2026-12-03). Joseph reframed the idea: not a weekly memo funnel but one **pipeline** of every company the team is talking to (a chat, an intro, a deck in Marge Drop). Being on it commits nothing; the team talks it through at the Tuesday investment meeting; a company worth it moves to "Writing memo" and then follows the stages Molly already has.
 
-## The design in five lines
+Revision 2 (aec88a8) built a separate `MemoDrop` table, a "To sort" list with Pass / Later / Evaluate, a 7-day window, and `drop_list`. **All of that is dropped.** Revision 3 keeps the workstream keys WS180–WS183 (so board cards B-279..B-282 are repurposed, not duplicated) and adds findings F198–F204 and decisions Q165–Q167. Rev 2's Q160–Q163 were answered (H-808) and are not reused. Next free after this plan: **WS184, F205, Q168**.
 
-1. Each deck dropped in Marge Drop sends Molly one small **drop** record (new table `MemoDrop`): company, who dropped it, when, a short summary, round and ask if known, the Slack link to the deck.
-2. Marge writes it with a new tool, `drop_create`: dry run then apply, idempotent on Marge's key, writes no memo text, sends nothing.
-3. On the Tuesday call, a **To sort** list beside the memo board shows the week's drops; **Pass** and **Later** only file the drop away; **Evaluate** creates a memo in Molly (shared with the team, owned by the dropper, stage Evaluating) from the drop's facts. Undo for all three.
-4. Marge finds drops moved to Evaluating with a new read tool, `drop_list`, and offers the dropper the full draft through the memo tools it already has. Molly never calls Marge.
-5. Passed and Later decks never become memos. Admin-only, one new table (db push), no new service, nothing changes for founders, LPs or share links.
+## Joseph's decisions this plan builds on (2026-12-03)
 
-## What the code says today (verified at `HEAD`, 2026-11-30)
+1. The pipeline starts at the existing **Evaluating** stage. No new stage.
+2. **Anyone on the team** can add a company by hand. Every Marge Drop deck in the team channel lands in Evaluating automatically.
+3. Drops from **non-admins** land too (rev 2's `not_molly_admin` refusal goes).
+4. Companies **stay until someone moves them**. No window. Each card shows how long it has been in its stage.
+5. Earlier decisions, re-checked:
+
+| Earlier decision | Survives? |
+|---|---|
+| No Confirm per drop; `drop_create` uses the ordinary `write` tier (H-808 Q160 A) | **Yes**, unchanged. |
+| `drop_withdraw` by `idempotencyKey`, only while untouched (H-831) | **Yes.** "Untouched" now means: still Evaluating and nobody has edited the entry (WS182.3). |
+| Entries from a drop are owned by the dropper (H-808 Q161 A) | **Yes** when the dropper is a Molly admin. For other droppers see Q165. |
+| Shared with the team (H-808 Q161 A) | **Yes.** Every pipeline entry is shared with the team. |
+| 7-day window (Q162 A) | **Moot** (decision 4). |
+| Later stays filed (Q163 A) | **Survives as a fact of the board:** Later is a column; nothing moves by itself. |
+| Hint "Created from a Marge Drop deck. Ask Marge in a DM to draft it." (H-831) | **Yes, moved:** shown on a drop-made entry once it is in Writing memo and still has no text (WS181.4). |
+| `not_molly_admin` refusal | **Gone** (decision 3). |
+| `drop_list` | **Gone**; Marge uses `memo_list` with a new stage filter (WS183). |
+
+## The design in six lines
+
+1. **A pipeline entry is a memo row** (same table, `Memo`) that is shared with the team and starts in Evaluating with no text. No new table.
+2. Memos get six optional fields: short **notes**, a **deck link**, **when it entered its stage**, **how it was added**, **brought by** (for droppers not in Molly), and **last dropped**. One db push.
+3. The **Memos page becomes "Pipeline"** (nav, title, back links); the board is the pipeline. A new **Add company** button makes a light entry; each card shows source, who brought it, deck, notes and time in stage. Memo sections appear on the entry's page from Writing memo on.
+4. Marge's **`drop_create`** adds a dropped company to Evaluating, or tells Marge it is already in the pipeline or the portfolio. Never a duplicate.
+5. **`drop_withdraw`** takes back an untouched drop. **`memo_list`** gains a stage filter so Marge can find companies that moved to Writing memo.
+6. Nothing changes for founders, LPs or investor share links. No new service, no new cost line.
+
+## What the code says today (verified at `ca7a427`, 2026-12-03)
 
 | Question | Answer | Where |
 |---|---|---|
-| Is there any drop or deck intake in Molly? | No. No model, route or Marge tool takes a deck for a prospect. Marge's lead confirms Marge Drop writes nothing to Molly. | `src/lib/marge-tools/server.ts:61-256` (every registered tool) |
-| Who does Marge act as? | One approved Molly admin per call, from the signed assertion's Google id or email. Anyone else is refused. | `src/lib/marge-auth.ts:79-91` |
-| What does the `write` tier enforce? | A dry run is a read. An apply needs `scope: "write"` and an `act` claim naming the tool and the hash of the exact arguments; the token is single-use and lives 60 seconds. **No context check**: allowed from a team channel. Board card writes use it. | `server.ts:302-308`; `marge-auth.ts:15-28`, `:45-55`, `:61-71`; `tiers.ts:3-23` |
-| And `dm_write`? | The same, plus both the dry run and the apply must come from a DM. All memo writes use it. | `server.ts:302`; `tiers.ts:29-37` |
-| Who may write a memo's sections through Marge? | Only the memo's owner. | `src/lib/marge-tools/memos.ts:525`, `:601`, `:638` |
-| Who owns a memo Molly creates? | Always the person creating it; it starts PRIVATE with no stage. A precedent for a separate creator that sets TEAM: the Notion importer. | `src/lib/memo-actions.ts:126-227` (owner `:171`); `importMemo` `:243-272` |
-| Who may see and move memos? | Owner, or every admin once TEAM. Archive, visibility and company link are owner-only. | `src/lib/memos.ts:375-383`; `memo-actions.ts:523-531` |
-| Stage values | `IN_PROGRESS` (shown "Evaluating"), `MEMO`, `INVESTED`, `LATER`, `PASSED`; none = "Unsorted" column. Moves audited `MEMO_DECISION_CHANGED` with `source` "board" or "page". | `memos.ts:30-39`; `memo-board.ts:8-9`; `memo-actions.ts:478-505` |
-| Company linking rules | A Molly company id, or a deal-ledger id (a ledger row with a usable Company links the Company), or a free-text pending name; never two. Dry runs suggest a confident match. | `memo-actions.ts:150-163`, `:854-857`, `:900-906`; `memos.ts:464` |
-| Round / ask rules | One line, trimmed, 40 / 80 characters. | `memos.ts:306-311`, `:64-65` |
-| Template | DB-backed; the default has 12 sections, `company-overview` second. | `src/lib/memo-template.ts:15-93` |
-| Can Molly tell Marge anything? | No outbound calls to Marge anywhere in `src/`. Marge only pulls. | grep `marge` in `src/` (all inbound) |
+| Stages | `IN_PROGRESS` "Evaluating", `MEMO` "Writing memo", `INVESTED`, `LATER`, `PASSED`; none = "Unsorted" column | `src/lib/memos.ts:30-39`; `src/lib/memo-board.ts:6-9` |
+| Is the memo board already a stage board? | Yes: one column per stage, drag or menu moves, Undo, audited `MEMO_DECISION_CHANGED`, a 14-day idle nudge on Evaluating and Writing memo | `memo-board.ts:8-68`; `src/lib/memo-actions.ts:478-505` |
+| Fields a memo already has that a pipeline card needs | company link or pending name, `source` (Notion's list), `introDate`, `websiteUrl`, `round`, `ask`, `tags`, `decision`, owner, `createdAt` | `prisma/schema.prisma:1167-1204`; `memos.ts:17-27` |
+| Fields it lacks | notes, deck link, when the stage last changed, how it was added | same |
+| Does a stage move record a time? | No. `setMemoDecision` keeps `updatedAt` on purpose (Q137) and there is no stage-time column. The details save also changes stage without one. | `memo-actions.ts:493-496`, `:353-357` |
+| Who is "the team"? | Approved admins. Roles are only `FOUNDER` and `ADMIN`; a Google sign-in on the DFS domain creates an approved admin. No separate investment-team role exists. | `schema.prisma:12-15`; `src/lib/google-signin.ts:47-48`; `src/lib/org.ts:33-39` |
+| Who can Marge act as? | An approved admin on the DFS domain; others get `unknown_user` ("Sign in to molly.dfs.vc with Google once"), `domain`, `not_admin` or `not_approved`, refused in the route before any tool runs | `src/lib/marge-auth.ts:79-91`; `src/app/api/mcp/marge/route.ts:26-32`, `:58-67` |
+| Who sees and edits a memo? | Owner, or every admin once shared (TEAM). Visibility, share links, archive, company link: owner only. Marge's section, link and meta writes: owner only. | `memos.ts:375-383`; `src/lib/marge-tools/memos.ts` (owner checks) |
+| How Molly creates memos | `createMemo`: private, no stage, owner = actor, all template sections empty. `importMemo` (Notion): TEAM, with a stage. | `memo-actions.ts:126-227`, `:243-327` |
+| Duplicate-safe creation | `createKey` (unique) = sha256 of owner and key; a repeat returns the first | `memo-actions.ts:130-137`, `:212-219`; `schema.prisma:1188` |
+| Company matching | `matchMemoCompany`: `confident` only for exactly one exact match (aliases and ledger rows folded in); `near` never links | `memos.ts:458-479` |
+| Portfolio | a Molly `Company` with `stage` "ACTIVE", or a deal-ledger row (`PortfolioCompany`) with deals; "DILIGENCE" companies are not portfolio | `schema.prisma:101`, `:800-816`, `:909-923` |
+| Investor share links | The public memo route selects memo fields by name (title, status, website, company, shared sections) | `src/app/share/m/[token]/route.ts:38-62` |
+| Memo list | At most 200 rows over all stages, newest `updatedAt` first; default tab "Mine" | `memos.ts:48`; `src/app/api/admin/memos/route.ts:42-51`; `src/app/admin/memos/memos-client.tsx:47-68` |
+| Marge's memo list | `memo_list` (DM only) filters scope, company, status, unlinked, query; no stage filter; returns the stage label | `marge-tools/memos.ts:270-314`; `marge-tools/tiers.ts:29-37` |
+| Can Molly tell Marge anything? | No outbound calls; Marge pulls | grep `marge` in `src/` |
 
 ## Findings
 
-### F190 — Marge Drop writes nothing to Molly today (INFO)
-Confirmed by Marge's lead and consistent with the tool list (`server.ts:61-256`): a drop only reaches Marge's own memory. The funnel needs a new intake. WS180.
+Rev 2's findings, re-checked: **F190** (Marge Drop writes nothing to Molly) still true. **F191** (Marge writes only memos its requester owns) still true; it is why a drop is owned by the dropper. **F192** (dropper is always an admin) is replaced by F198. **F193** (Molly can't see a human Confirm) still true. **F194** (Molly never calls Marge) still true; WS183 serves it. **F195** (one Confirm per section) is moot: Marge's lead bundles the draft into one Confirm (agreed 2026-11-30). **F196** (Slack deck link opens only for channel members) still true for drop links. **F197** (Undo can't use archive) is moot: no Evaluate step.
 
-### F191 — Marge can only fill a memo its requester owns, so Evaluate's memo must be owned by the dropper (MEDIUM for this flow)
-`memo_update_section`, `memo_link_company` and `memo_update_meta` refuse anyone but the owner (`marge-tools/memos.ts:525`, `:601`, `:638`). On the call one person shares their screen and clicks Evaluate for everyone's drops; if the memo were theirs, Marge could not write the draft for the person who brought the deck. `createMemo` always owns as the actor (`memo-actions.ts:171`), so Evaluate needs its own create path (WS181), like `importMemo` (`:243-272`). Q161.
+### F198 — Molly has no "investment team" role; the team is the approved admins (INFO, drives Q165)
+Roles are `FOUNDER | ADMIN` (`schema.prisma:12-15`); signing in with Google on the DFS domain creates an approved admin (`google-signin.ts:47-48`). So "a non-admin dropper" is either a DFS person who has never signed in to Molly (Marge already tells them to sign in once, `route.ts:27`), or a channel member outside the DFS domain (refused at `marge-auth.ts:80`). Neither has a Molly user, and `Memo.ownerId` is required (`schema.prisma:1175`), so their entries need a stand-in owner (Q165) and their name stored as text.
 
-### F192 — The dropper is always a Molly admin, because Marge must act as one (INFO)
-`resolvePrincipal` refuses anyone who isn't an approved admin (`marge-auth.ts:79-91`). `drop_create` runs as the dropper, so "match the email to a Molly user" is done by the existing sign-in check, and the drop stores a user id, not an email. A drop by someone not in Molly is refused; Marge should tell them. If non-Molly droppers ever matter, the reversal is additive: a nullable `dropperEmail` column and a nullable `dropperId`.
+### F199 — The memo board already is the pipeline (INFO, drives the reuse choice)
+It has one column per stage, moves with Undo and audit, and the idle nudge (`memo-board.ts:8-68`, `memo-actions.ts:478-505`). Notion-imported memos already sit in its columns with their stages (`importMemo`, `:243-327`). A separate table would duplicate all of it and need a "promote" step that copies data into a memo.
 
-### F193 — Molly cannot see whether a person confirmed a write (INFO, drives Q160)
-The `write` tier proves Marge bound the apply to the exact arguments (`server.ts:306`), not that a human pressed Confirm. "One Confirm card per write" is Marge's own rule. So a lower tier without a per-drop Confirm is a policy choice on Marge's side; Molly's guarantee stays the same.
+### F200 — No record of when an entry entered its stage (MEDIUM for decision 4)
+Board moves keep `updatedAt` on purpose (`memo-actions.ts:495`), the details save changes stage too (`:353-357`), and no column holds the time. "Time in stage" needs a new nullable `decisionAt`, set by every write that changes stage. Older memos can be backfilled from the audit log where a `MEMO_DECISION_CHANGED` row exists (`:499-503`); the rest show no time rather than a wrong one.
 
-### F194 — Molly can't tell Marge a drop moved to Evaluating (INFO)
-No outbound calls (table above). Marge must look: `drop_list` (WS183).
+### F201 — The board shows at most 200 memos (LOW, grows with the pipeline)
+`GET /api/admin/memos` takes 201 rows over all stages, newest first, and flags truncation (`route.ts:42-51`, `memos.ts:48`). A pipeline keeps every Passed company, so the board would start cutting off old cards within months. WS181 raises the cap for the board.
 
-### F195 — A full draft through Marge is one Confirm per section (LOW, for Marge's lead)
-`memo_update_section` replaces one section per call (`marge-tools/memos.ts:514-593`); the default template has 12 sections (`memo-template.ts:15-93`). Filling a memo Molly created means up to 12 Confirms. Not changed by this plan; raised in the proposal to Marge's lead as an optional later tool.
+### F202 — The memo page defaults to "Mine" (LOW, UX)
+`parseTab(…, "mine")` (`memos-client.tsx:68`). A pipeline entry added by a colleague would not be on the first screen. WS181 makes Team the default (JC-PL-D).
 
-### F196 — The deck link opens only for drop-channel members (INFO)
-The deck URL is the Slack file permalink of the drop. Molly can't check who can open it and stores no file. The row says so in its tooltip (WS182). Molly accepts only `https://*.slack.com/` links for this field (JC-FN-C).
+### F203 — Investor share links cannot show the new fields (INFO, good)
+The public route names every field it reads (`share/m/[token]/route.ts:43-58`). Notes, deck link, brought by and stage time are not among them. A test pins this (WS180.6).
 
-### F197 — Undoing Evaluate can't use the existing archive (LOW)
-`archiveMemo` is owner-only (`memo-actions.ts:523-531`) and the person who clicked Evaluate is usually not the owner (F191). Undo needs a narrow funnel-only archive that works only on a memo nobody has touched since Evaluate created it (WS181).
+### F204 — "Molly never links by name" (agreed with Marge's lead, 2026-11-30) vs. refusing duplicates (INFO)
+Refusing a duplicate needs a name match when Marge sends no id. Resolution: Molly uses names **only to refuse** (already in the pipeline, or in the portfolio), never to link a new entry. A new entry stays unlinked unless Marge passes an id; the memo page's existing "Acme is now in Molly. Link it?" suggestion handles the rest.
+
+## Reuse the memo row or a new table? **Reuse the memo row.**
+
+| | Reuse `Memo` (chosen) | New `PipelineEntry` table |
+|---|---|---|
+| Board, moves, Undo, audit, idle nudge, filters, company link and suggestion | already there | rebuild or join two tables on one board |
+| Round, ask, source, intro date, website | already there | copy at "Writing memo" |
+| Notion-imported memos | already on the board with their stage; become part of the pipeline for free | stay separate, or need a migration |
+| Moving to Writing memo | a stage move, nothing copied | a "promote" step that creates a memo and links back |
+| Marge | `memo_list` / `memo_get` / section writes work on entries at once (owner = dropper) | new read tools |
+| Share links | unchanged; an entry with no text has nothing worth sharing, and share stays owner-only | n/a |
+| `memo_create` (Marge's private drafts) | unchanged: private, no stage, the owner's "Unsorted" column as today | unchanged |
+| Cost | six nullable columns; ~12 empty section rows plus revisions per entry (a few thousand rows a year) | one table plus a link column |
+
+The cost of reuse is naming: internally it stays "memo"; the UI says "Pipeline" and "company". Judgment call JC-PL-A.
+
+## Matching: when a drop or a hand-add does not create an entry
+
+Given a company name and, optionally, a Molly company id or a deal-ledger id (Marge gets these from `company_match`):
+
+1. **Target.** The id if given (a ledger row with a usable Company means that Company, JC-ML-B), else `matchMemoCompany(name, …).confident` (`memos.ts:464`). A `near` match never counts.
+2. **Portfolio.** The target is a Company with stage "ACTIVE", or a ledger row with at least one deal → **`in_portfolio`**. Nothing is created. (A portfolio company's board deck dropped by mistake stops here.)
+3. **Already in the pipeline.** A shared (TEAM), not archived memo, in any stage including Later and Passed, that is on the target (`memoForCompanyWhere` or `portfolioCompanyId`) or, with no target, whose normalised pending name or title equals the normalised name (`normalizeCompanyName`) → **`already_in_pipeline`** with its stage and id. Nothing is created; `lastDroppedAt` is set for a drop (Q166). Several matches: the most recently updated one. Private memos are never matched, so a private draft can't be revealed to a dropper; the team entry is created beside it.
+4. Otherwise → **`created`**: a new entry, linked only if an id was given (F204). `near` names are listed in the dry run so the person can pass an id instead.
 
 ## Decisions for Joseph
 
-**Q160 — Does Marge need the dropper to confirm each drop?**
-- **A (recommended).** No per-drop Confirm. `drop_create` uses the existing `write` tier (the one board cards use): it works from the drop channel, and Marge applies right after its own dry run. Molly still requires Marge's one-time, argument-bound write token for every apply (F193). Why: a drop writes no memo text, sends nothing, is visible only to admins, repeats safely, and is filed away with one click if wrong; a Confirm on every deck adds a step to every drop and makes the Tuesday list incomplete whenever someone skips it. Guardrails: short capped fields, the deck link must be a Slack link, a separate on/off switch (`MARGE_DROP_TOOLS`), the existing 30-writes-per-hour limit per person, and an audit row per drop.
-- B. Same as memo writes (`dm_write`): Marge DMs the dropper a preview card per deck and writes only after Confirm. Safest; one extra step per drop.
+**Q165 — Who owns a pipeline entry dropped by someone who isn't in Molly?**
+- **A (recommended).** One team member you name (a setting). Their name is the owner; the card says "Brought by <dropper's name>". They can hand it on (WS181.5). Why: every memo needs an owner in Molly, and one known person is easy to reason about.
+- B. Refuse those drops and have Marge tell the person to sign in to Molly once. Goes against your decision 3, but note that anyone with a DFS Google account becomes a Molly admin just by signing in once (F198); only people outside DFS would really be left out.
 
-**Q161 — The memo that Evaluate creates: who owns it, who sees it?**
-- **A (recommended).** Shared with the team, owned by the person who dropped the deck. Everyone sees it in Evaluating on the board right away, and Marge can write the full draft for the dropper (F191). If the dropper is no longer an approved admin, the person who clicked Evaluate owns it.
-- B. Private to the dropper. The person clicking Evaluate on the call would not see the memo they just created; the dropper shares it later.
-- C. Shared, owned by whoever clicked Evaluate. Marge could not write the draft unless that person dropped the deck.
+**Q166 — A deck arrives for a company already in Later or Passed. What happens?**
+- **A (recommended).** It stays where it is. The card shows "Dropped again 3 Dec", and Marge tells the dropper which stage it is in, so they can raise it on Tuesday or move it themselves. Why: matches your rule that companies move only when someone moves them.
+- B. It moves back to Evaluating by itself.
 
-**Q162 — Default time window?**
-- **A (recommended).** Last 7 days, with "2 weeks" and "All" one click away, and a line for older unsorted drops ("3 older drops still to sort · Show") so nothing hides silently.
-- B. "Since last Tuesday's call". Needs a team time-zone setting; 7 days does the same job.
-
-**Q163 — What happens to Later drops?**
-- **A (recommended).** They stay filed. The To sort list has a small filter "To sort · Later · Passed", so a Later deck can be found and moved to Evaluate in any later week. Nothing comes back by itself.
-- B. A Later drop returns to To sort after 4 weeks.
-
-**Q164 — not used in this revision.** Revision 1's Q160–Q164 (share on create, sourcer field, window, which memos, fallback) are superseded by Joseph's choice of option A (2026-11-30). "Who sourced it" is answered by the data: Marge knows the dropper only, so the row says "Dropped by".
+**Q167 — Rename the Memos page to "Pipeline"?**
+- **A (recommended).** Yes: the nav item, page title and back links say "Pipeline"; the web address stays `/admin/memos`, so bookmarks keep working; typing "memos" in the command palette still finds it. The memo page itself and its sections still say "memo". Why: the board becomes the whole pipeline, and most cards on it will have no memo yet.
+- B. Keep "Memos".
 
 ## Technical judgment calls (flagged, each with a cheap reversal)
 
-- **JC-FN-A — one new table, `MemoDrop`, not a stub memo.** Joseph's option A. Reversal: n/a (product choice).
-- **JC-FN-B — every admin sees every drop.** The deck was dropped in a team channel; drops have no private mode. Reversal: add `memoVisibleWhere`-style filtering on `dropperId`.
-- **JC-FN-C — the deck URL must be `https:` on `slack.com` or a subdomain**, up to 2,000 characters. Stops arbitrary links being shown as "Deck". Reversal: widen the host list in one function.
-- **JC-FN-D — summary is plain text, 1–600 characters, up to 3 lines**, control characters removed, shown as text (never HTML or markdown) in the list. On Evaluate it becomes the opening text of the memo's `company-overview` section (first section if the template has none) with a deck citation. Reversal: constants.
-- **JC-FN-E — `droppedAt` comes from Marge (Slack upload time)**, must be within the last 365 days and not more than 5 minutes ahead; the window filters on it. Reversal: filter on `createdAt`.
-- **JC-FN-F — no merge of repeat drops.** A second deck for the same company is a second row; the row notes "Also dropped 18 Nov" when an earlier drop has the same normalised name or link. Reversal: drop the note.
-- **JC-FN-G — Evaluate always makes a new memo**, even when the company already has one (for example from a past Later); the row shows "Has a memo · Open" so the room can choose to move the old one on the board instead. Reversal: offer "use the existing memo" in a later pass.
-- **JC-FN-H — the created memo is marked "Drafted with Marge"** (`draftedByMarge: true`), since its opening text is Marge's summary. Reversal: one boolean.
-- **JC-FN-I — moving an Evaluating drop to Pass or Later is refused** ("Change it on the board"); the memo's stage is the source of truth after Evaluate. Undo first, or move the memo on the board. Reversal: allow it and leave the memo alone.
-- **JC-FN-J — opening To sort switches the board to the Team tab**, so the memo Evaluate creates (TEAM, owned by the dropper) lands in view. Reversal: leave the tab.
-- **JC-FN-K — `drop_list` is DM-only (`dm` tier)**, like `memo_list`: it shows pass decisions. Reversal: `team`.
-- **JC-FN-L — button words "Pass", "Later", "Evaluate"**; Nosa checks every string before build. Reversal: strings.
+- **JC-PL-A — reuse `Memo`, no new table.** See the table above. Reversal: expensive once built; this is the one to object to now.
+- **JC-PL-B — entries get all template sections at creation, empty**, exactly as `createMemo` does. Simplest, and Marge's section writes work at once. Reversal: create sections on the move to Writing memo (`memo_update_section` would then need the sections to exist first).
+- **JC-PL-C — the entry page hides empty sections before Writing memo.** In Evaluating, Later or Passed, the page shows the light card and a "Start the memo" link that reveals the sections; any memo whose sections already have text (Notion imports, current drafts) shows them as today. Reversal: one condition.
+- **JC-PL-D — the page opens on the Team tab** instead of Mine (F202). `?tab=mine` still works. Reversal: one default.
+- **JC-PL-E — board cap raised from 200 to 500** for the board view (F201), truncation notice kept. Reversal: one constant.
+- **JC-PL-F — "source" stays Notion's list** (Cold Outreach, Founder Intro, …), optional. "Marge Drop" is not a source; it is how the entry was added (`addedVia`), shown as "via Marge Drop". Reversal: add a source value.
+- **JC-PL-G — notes are plain text up to 1,000 characters**; a drop's summary (up to 600) becomes the notes. Shown as text, never markdown. Reversal: constants.
+- **JC-PL-H — a hand-added deck link is any `https:` link; a dropped one must be a Slack link** (rev 2 JC-FN-C). Reversal: one function.
+- **JC-PL-I — hand-adds follow the same matching and are refused with "Acme is already in the pipeline (Later). Open it."** Reversal: an "Add anyway" button.
+- **JC-PL-J — hand over (change owner) is owner-only**, like the other owner actions (Q117-A). It matters because Marge drafts only for the owner (F191). Reversal: allow any admin while the entry is untouched.
+- **JC-PL-K — drops from people not in Molly are accepted only from the team channel** (assertion context "team"); admins' drops work from anywhere, as board-card writes do. Keeps the relaxed path narrow. Reversal: drop the context check.
+- **JC-PL-L — one switch, `MARGE_DROP_TOOLS` = off | admins | everyone.** "admins" turns on the tools for Molly admins only; "everyone" also accepts people not in Molly. Reversal: n/a.
+- **JC-PL-M — the idle nudge is unchanged** (14 days in Evaluating or Writing memo). With time in stage on every card it may feel noisy; easy to drop Evaluating from `IDLE_STAGES` later.
 
-## WS180 — Drops in Molly: the table and Marge's drop_create, ~1.25 days
+## WS180 — Pipeline fields on memos and one "add to pipeline" action, ~1 day
 
-**Goal.** Marge can file one drop per deck; Molly stores it, idempotently, with nothing else changed. Needs a db push (Joseph).
+**Goal.** Molly can make a pipeline entry, by hand or for Marge, with the matching rules above, and records when each memo entered its stage. Needs a db push (Joseph).
 
-**WS180.1 `prisma/schema.prisma` (additive).** After `MemoSectionRevision`:
+**WS180.1 `prisma/schema.prisma` (additive, all nullable).** In `model Memo`, after `ask`:
 ```prisma
-// B-173 (WS180). A deck dropped in Marge Drop, waiting to be sorted on the Tuesday call.
-// Admin-only; every admin sees every drop (JC-FN-B). Written by Marge's drop_create; sorted in Molly.
-model MemoDrop {
-  id                 String    @id @default(cuid())
-  companyName        String // as written in the deck, 1-200 chars; kept even when linked
-  companyId          String? // memo linking rules (JC-ML-B): at most one of companyId / portfolioCompanyId
-  portfolioCompanyId String?
-  dropperId          String // the Molly admin Marge acted for (F192)
-  droppedAt          DateTime // Slack upload time (JC-FN-E)
-  summary            String?   @db.Text // plain text, up to 600 (JC-FN-D)
-  round              String? // validateMemoRound
-  ask                String? // validateMemoAsk
-  deckUrl            String? // Slack file permalink (JC-FN-C, F196)
-  status             String    @default("UNSORTED") // "UNSORTED" | "PASSED" | "LATER" | "EVALUATING"
-  sortedById         String?
-  sortedAt           DateTime?
-  memoId             String?   @unique // set by Evaluate; kept (archived memo) after an Undo
-  dropKey            String    @unique // sha256(dropperId:idempotencyKey)
-  version            Int       @default(1)
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
-
-  company          Company?          @relation(fields: [companyId], references: [id], onDelete: SetNull)
-  portfolioCompany PortfolioCompany? @relation(fields: [portfolioCompanyId], references: [id], onDelete: SetNull)
-  dropper          User              @relation("DroppedDecks", fields: [dropperId], references: [id])
-  sortedBy         User?             @relation("SortedDrops", fields: [sortedById], references: [id], onDelete: SetNull)
-  memo             Memo?             @relation(fields: [memoId], references: [id], onDelete: SetNull)
-
-  @@index([status, droppedAt])
-  @@index([droppedAt])
-  @@map("memo_drops")
-}
+  notes              String?   @db.Text // B-173 rev 3: plain text, up to 1,000 (JC-PL-G). Never on share links.
+  deckUrl            String? // https link; Slack permalink when dropped (JC-PL-H). Never on share links.
+  decisionAt         DateTime? // when `decision` last changed (F200); null = unknown
+  addedVia           String? // "hand" | "marge_drop"; null = made before rev 3 or from the New memo form
+  broughtByName      String? // dropper's display name when they are not a Molly user (Q165); never an email
+  lastDroppedAt      DateTime? // a later drop matched this entry (Q166)
 ```
-Back-relations: `User.droppedDecks MemoDrop[] @relation("DroppedDecks")`, `User.sortedDrops MemoDrop[] @relation("SortedDrops")`, `Company.memoDrops MemoDrop[]`, `PortfolioCompany.memoDrops MemoDrop[]`, `Memo.drop MemoDrop?`. The `dropper` relation has no `onDelete`, like `Memo.owner` (`schema.prisma:1167`), so a user with drops can't be hard-deleted by accident (admins are never deleted by the setup queue).
+plus `@@index([decision])`. No back-relations, no data change.
 
-**WS180.2 `src/lib/memo-drops.ts` (new, pure, no DB).**
+**WS180.2 `src/lib/pipeline.ts` (new, pure).**
 ```ts
-// B-173 (WS180). Drop rules shared by Marge's drop_create, the routes and the To sort list. Pure.
-import { MEMO_LIMITS, validateMemoAsk, validateMemoRound, validateIdempotencyKey, type Validated } from "@/lib/memos";
+// B-173 rev 3 (WS180). The pipeline: rules shared by the Add company dialog, Marge's drop tools and the board. Pure.
+import { MEMO_LIMITS, type MemoDecision, type Validated } from "@/lib/memos";
 
-export const DROP_STATUSES = ["UNSORTED", "PASSED", "LATER", "EVALUATING"] as const;
-export type DropStatus = (typeof DROP_STATUSES)[number];
-export const DROP_STATUS_LABELS: Record<DropStatus, string> = { UNSORTED: "To sort", PASSED: "Passed", LATER: "Later", EVALUATING: "Evaluating" };
-export const DROP_LIMITS = { companyName: 200, summary: 600, summaryLines: 3, url: MEMO_LIMITS.url, maxAgeDays: 365, futureSkewMs: 5 * 60_000 } as const;
-export const DROP_ERRORS = {
+export const PIPELINE_STAGE = "IN_PROGRESS" as const; // decision 1: entries start in Evaluating
+export const ADDED_VIA = ["hand", "marge_drop"] as const;
+export const PIPELINE_LIMITS = { companyName: 200, notes: 1_000, dropSummary: 600, broughtByName: 100, url: MEMO_LIMITS.url, maxAgeDays: 365 } as const;
+export const PIPELINE_ERRORS = {
   companyName: "A company name of 1-200 characters is required.",
-  summary: "The summary is plain text, up to 600 characters on at most 3 lines.",
-  deckUrl: "The deck link must be a Slack link (https://…slack.com/…).",
-  droppedAt: "droppedAt must be an ISO time within the last year.",
+  notes: "Notes are plain text, up to 1,000 characters.",
+  deckUrl: "The deck link must start with https://.",
+  slackDeckUrl: "The deck link must be a Slack link (https://…slack.com/…).",
   bothCompanies: "Give a company id or a deal-ledger id, not both.",
 } as const;
-
-/** JC-FN-C */
-export function isSlackLink(raw: string): boolean {
-  try {
-    const u = new URL(raw);
-    return u.protocol === "https:" && (u.hostname === "slack.com" || u.hostname.endsWith(".slack.com")) && raw.length <= DROP_LIMITS.url;
-  } catch { return false; }
-}
-/** JC-FN-D: trimmed, control characters other than \n removed, runs of blank lines collapsed. */
-export function cleanSummary(raw: unknown): Validated<string | null> { /* … */ }
-export function validateDroppedAt(raw: unknown, now = new Date()): Validated<Date> { /* … */ }
-export interface DropValue { companyName: string; companyId?: string; ledgerId?: string; droppedAt: Date; summary: string | null; round: string | null; ask: string | null; deckUrl: string | null; key: string }
-/** Hand-written allowlist, like validateMemoMeta. */
-export function validateDrop(raw: Record<string, unknown>, now = new Date()): Validated<DropValue> { /* uses validateMemoRound/Ask/IdempotencyKey */ }
+export type PipelineOutcome =
+  | { kind: "created" }
+  | { kind: "already_in_pipeline"; memoId: string; stage: MemoDecision | null }
+  | { kind: "in_portfolio"; company: { id: string; name: string } };
+export function isSlackLink(raw: string): boolean { /* rev 2 JC-FN-C, unchanged */ }
+export function cleanNotes(raw: unknown, max = PIPELINE_LIMITS.notes): Validated<string | null> { /* trim, strip control chars but \n, collapse blank runs */ }
+/** "3 wk in Evaluating"; null when decisionAt is null. Uses boardTime's scale (memo-board.ts:71). */
+export function timeInStage(decisionAt: string | null, now = new Date()): string | null { /* … */ }
 ```
 
-**WS180.3 `src/lib/memo-drop-actions.ts` (new) — `createDrop`.** Same shape as `createMemo` (`memo-actions.ts:126-227`):
+**WS180.3 `src/lib/memo-actions.ts`.**
+- Extract `sectionCreateData(sections, shareDefault, actorId, via)` from `createMemo` (`:182-206`); `createMemo`'s output stays byte-identical (existing tests).
+- `setMemoDecision` (`:493-496`) and `updateMemoMeta` (`:353-357`, add `decision: true` to its select and set it only when the value changes) also write `decisionAt: new Date()`. `importMemo` sets `decisionAt: null` (unknown). `setMemoDecision` still keeps `updatedAt` (Q137).
+- `META_KEYS` (`:332`) gains `notes` and `deckUrl` (validated with `cleanNotes` and `validateWebUrl`), so any team member edits them in Memo details.
+
+**WS180.4 `src/lib/pipeline-actions.ts` (new).**
 ```ts
-export async function createDrop(actor: Actor, v: DropValue, via: Via): Promise<MemoResult<{ id: string; duplicate: boolean }>> {
-  const dropKey = sha256Hex(`${actor.id}:${v.key}`);
-  const existing = await db.memoDrop.findUnique({ where: { dropKey }, select: { id: true } });
-  if (existing) return { ok: true, value: { id: existing.id, duplicate: true } };
-  // Company: the memo rules. A ledger row with a usable Company links the Company (JC-ML-B).
-  let companyId: string | null = null, portfolioCompanyId: string | null = null;
-  if (v.companyId) { if (!(await loadCompany(v.companyId))) return fail(400, MEMO_MESSAGES.noCompany); companyId = v.companyId; }
-  else if (v.ledgerId) {
-    const row = await loadPortfolioCompany(v.ledgerId);
-    if (!row) return fail(400, MEMO_MESSAGES.noCompany);
-    if (row.companyId && (await loadCompany(row.companyId))) companyId = row.companyId; else portfolioCompanyId = row.id;
-  }
-  // create; on P2002 for dropKey return the winner as duplicate (createMemo :213-218)
-  await logAdminAction(actor, "DROP_CREATED", { targetType: "MemoDrop", targetId: drop.id,
-    metadata: { dropId: drop.id, linked: !!(companyId || portfolioCompanyId), hasDeck: !!v.deckUrl, ...viaMeta(via) } });
-}
+export async function findPipelineMatch(name: string, ids: { companyId?: string; ledgerId?: string }): Promise<{ outcome: PipelineOutcome; target: LinkTarget | null; near: string[] }> { /* "Matching" above */ }
+
+/** Hand-add (route) and drop_create (Marge). Owner is `owner`; audit actor is `actor`. */
+export async function addToPipeline(
+  actor: Actor,
+  owner: { id: string },
+  input: { companyName: string; companyId?: string; ledgerId?: string; source?: MemoSource | null; notes?: string | null; deckUrl?: string | null;
+           round?: string | null; ask?: string | null; addedVia: "hand" | "marge_drop"; broughtByName?: string | null; createKey?: string | null },
+  opts: { dryRun: boolean; via?: Via }
+): Promise<MemoResult<{ outcome: PipelineOutcome; memoId: string | null; duplicate: boolean; near: string[] }>>
 ```
-No company name, summary or link in the audit metadata (the audit log shows ids and flags only, as `MEMO_CREATED` does at `memo-actions.ts:224`). Molly does not auto-link by name here: an unlinked drop keeps its name, and Evaluate's memo gets the existing "Acme is now in Molly. Link it?" suggestion (`suggestCompany`, `memo-actions.ts:900-906`).
+Apply: repeat `createKey` → the first entry, `duplicate: true`. Else `findPipelineMatch`; `already_in_pipeline` from a drop sets `lastDroppedAt` with a plain `update` that **does not** bump `version` (a marker, not an edit); `in_portfolio` writes nothing. `created`: `db.memo.create` with `title = companyName`, link from the ids only, `companyNamePending` otherwise, `ownerId = owner.id`, `visibility: "TEAM"`, `decision: "IN_PROGRESS"`, `decisionAt: now`, `addedVia`, `draftedByMarge: !!via`, the template's empty sections (`sectionCreateData`, revisions edited by `owner.id`). Race on `createKey`: return the winner (as `createMemo` `:212-219`). Audit `PIPELINE_ADDED` `{ memoId, addedVia, linked, hasDeck, ...viaMeta(via) }` or `PIPELINE_MATCHED` `{ memoId|null, outcome }`; never names, notes or links (as `MEMO_CREATED`, `:221-225`).
 
-**WS180.4 `src/lib/marge-tools/drop-contract.ts` (new)**, like `portco-contract.ts`: `MARGE_DROP_FLAG = "MARGE_DROP_TOOLS"`, `DROP_TOOL_TIERS = { drop_create: "write" /* Q160 A; "dm_write" if B */, drop_list: "dm" }`. **`tiers.ts`**: `MARGE_DROP_TOOLS = DROP_TOOL_TIERS satisfies Record<string, Tier>`, `margeDropToolsEnabled()`, `isDropToolName()`, mirroring `:44-57`. **`server.ts`**: `DROP_TOOL_DEFS`, the belt-and-braces refusal in `runTool` next to `:299-301`, and the spread in `margeHandler` (`:356-361`). `MARGE_TOOLS`, `MARGE_MEMO_TOOLS` and their tests are untouched; with the flag off, `tools/list` is exactly as today.
+**WS180.5 `scripts/backfill-memo-decision-at.ts` (new, dry run by default, `--write` for Joseph).** For each memo with a stage and `decisionAt` null: the newest `MEMO_DECISION_CHANGED` audit row for it whose `to` equals its current stage → that time. Prints counts only.
 
-**WS180.5 `src/lib/marge-tools/drops.ts` (new) — `drop_create`.**
+**WS180.6 tests.** `pipeline.test.ts`: limits, Slack host check, notes cleaning, `timeInStage`. `pipeline-actions.test.ts`: each outcome; private memos never match; Later/Passed match; a ledger row with deals is portfolio, without deals is not; a DILIGENCE company is not portfolio; `lastDroppedAt` does not bump `version`; repeat key → one entry; audit carries no text. `memo-actions.test.ts`: `decisionAt` set by board move and details save, not by a same-stage save; `createMemo` snapshot unchanged. Share route test: the select has none of the new fields (F203).
+
+**Acceptance.**
+- [ ] One db push adds six nullable columns and an index; existing memos, board and share links are unchanged.
+- [ ] `addToPipeline` creates one shared Evaluating entry, or returns `already_in_pipeline` / `in_portfolio` and creates nothing.
+- [ ] Every stage change records `decisionAt`; the backfill dry run prints counts and writes nothing without `--write`.
+
+**UX impact.** None by itself. **Cost impact.** None: six columns on the existing Neon database. **Needs Joseph:** `bash .visual/db-push.sh` on production; later, the backfill with `--write`.
+
+## WS181 — The Pipeline page: rename, Add company, light cards, ~1.5 days
+
+**Goal.** On Tuesday the team opens Pipeline, sees every company by stage with how long it has been there, adds a company in a few seconds, and moves it to Writing memo when it is worth it.
+
+**WS181.1 Rename (Q167 A).** `src/lib/admin-nav.ts:41`: label "Pipeline", keywords add "memos"; href and `goto: "m"` unchanged. `memos-client.tsx:325` page title and `:439` label; back links in `memo-dossier.tsx:171`, `new/new-memo-form.tsx:54`, `template/template-editor.tsx:74`; `memos-empty.tsx:25` eyebrow. Update `memo-page.test.ts:159`. Nosa checks every string.
+
+**WS181.2 Defaults.** `parseTab(…, "team")` (JC-PL-D). Board view requests `cap=500` (JC-PL-E; the route reads it, clamps to 500, and keeps `X-Memos-Truncated`). `memoSummarySelect` (`src/lib/memo-route.ts:15-33`) adds `notes`, `deckUrl`, `decisionAt`, `addedVia`, `broughtByName`, `lastDroppedAt`, `source` (already), `createdAt` (already); `MemoRow` in `components/admin/memos/types.ts` to match.
+
+**WS181.3 Add company.** Header primary button "Add company"; "New memo" moves into the header's ⋯ menu (still there, unchanged). A dialog (`src/components/admin/memos/add-company-dialog.tsx`, new): company (picker over `loadLinkTargets`, or free text), source (optional, `MEMO_SOURCES`), deck link (optional), notes (optional). As the name settles, it calls the dry run and shows "Acme is already in the pipeline (Later). Open it." or "Acme is in the portfolio." and disables Add (JC-PL-I). Route `POST /api/admin/memos/pipeline` (`requireAdmin`, `force-dynamic`, try/catch like `api/admin/memos/route.ts`) → `addToPipeline(user, user, { …, addedVia: "hand" }, { dryRun })`. Success: close, reload, `flashLanded(id)` in Evaluating.
+
+**WS181.4 The light card** (`memo-board-card.tsx`), additive lines under the title:
+```
+Acme                                                  (AB)
+via Marge Drop · Founder Intro · Deck ↗          3 wk in Evaluating
+One-line notes, clamped…
+Dropped again 3 Dec                     (only when lastDroppedAt is after decisionAt)
+```
+- "Brought by": the owner chip as today; for `broughtByName` the chip tooltip reads "Brought by <name> · owner <owner>".
+- Deck ↗ opens in a new tab, `rel="noopener noreferrer"`; for Slack links the tooltip "Opens in Slack. Only members of the drop channel can open it." (F196).
+- Time in stage from `timeInStage(decisionAt)`; nothing when null. Date added in the title's tooltip.
+- Memos without the new fields render exactly as today.
+
+**WS181.5 The entry page** (`memo-dossier.tsx`, `meta-sheet.tsx`).
+- Top: the light card in full (source, via, brought by, deck, notes, added on, time in stage). Notes and deck link editable in Memo details by any team member.
+- Sections: hidden when the stage is not Writing memo or later and no section has text; "Start the memo" reveals them (JC-PL-C).
+- H-831 hint, moved: on an entry with `addedVia: "marge_drop"`, in Writing memo, with no section text: "Created from a Marge Drop deck. Ask Marge in a DM to draft it."
+- "Hand over…" in the owner's ⋯ menu: pick an approved admin; `transferMemoOwner(actor, id, { toUserId, expectedVersion })` owner-only (JC-PL-J), bumps version, audits `MEMO_OWNER_CHANGED { memoId, from, to }`.
+
+**WS181.6 Audit labels.** `ACTION_OVERRIDES` in `src/app/admin/audit/audit-table.tsx`: `PIPELINE_ADDED` "Added to pipeline", `PIPELINE_MATCHED` "Drop matched an existing company", `PIPELINE_WITHDRAWN` "Drop taken back", `MEMO_OWNER_CHANGED` "Memo handed over" (Nosa checks).
+
+**WS181.7 `scripts/visual/setup.ts` and `shoot.ts`.** Seed placeholder entries (Acme by hand with notes; Example Labs via Marge Drop with a `https://example.slack.com/files/U000/F000/deck.pdf` link; Sample Co brought by a non-Molly name; Demo Ltd in Passed with "Dropped again"). Shoot keys `memos` (board) and `memos-add` (dialog open).
+
+**Acceptance.**
+- [ ] Nav and page say Pipeline; `/admin/memos` and old bookmarks work; the palette finds it by "memos".
+- [ ] Add company makes an Evaluating card in one step; a duplicate or portfolio name is refused with a link.
+- [ ] Cards show via, source, deck, notes and time in stage; old memos look exactly as before.
+- [ ] An Evaluating entry's page shows the light card and no empty sections; a Notion memo with text looks as before.
+- [ ] Hand over moves ownership; only the owner sees it.
+- [ ] `npm run shoot -- --pages memos,memos-add --viewports desktop,wide,phone` checked side by side with the current shots.
+
+**UX impact.** Visible and intended: the page is called Pipeline, opens on Team, has an Add company button, and cards gain small lines. Moves, Undo, List view, memo writing and share links work as before; founders, LPs and share-link readers see nothing new. **Cost impact.** None.
+
+## WS182 — Marge adds dropped decks: drop_create and drop_withdraw, ~1.25 days
+
+**Goal.** A deck dropped in the team channel lands in Evaluating, or Marge is told it is already in the pipeline or portfolio; a mistaken drop can be taken back while untouched.
+
+**WS182.1 `src/lib/marge-tools/drop-contract.ts` (new; the contract file Marge's lead asked for).** `MARGE_DROP_FLAG = "MARGE_DROP_TOOLS"`, `DROP_TOOL_TIERS = { drop_create: "write", drop_withdraw: "write" }`, the input shapes and the refusal codes. **`tiers.ts`**: `MARGE_DROP_TOOLS`, `margeDropToolsMode(): "off" | "admins" | "everyone"`, `isDropToolName()`, mirroring `:44-53`. **`server.ts`**: `DROP_TOOL_DEFS`, the belt-and-braces refusal next to `:299-301`, the spread in `margeHandler` (`:356-361`). With the switch off, `tools/list` is exactly as today.
+
+**WS182.2 People not in Molly (route).** `src/app/api/mcp/marge/route.ts:60-66`: when `resolvePrincipal` fails, the tool is `drop_create` or `drop_withdraw`, the mode is "everyone", `claims.ctx === "team"` (JC-PL-K), and the reason is `unknown_user`, `domain`, `not_admin` or `not_approved`, the call goes on as a **relayed** call: principal = the pipeline owner from Q165 (env `PIPELINE_DEFAULT_OWNER`, a Molly admin email, re-checked as approved admin on every call; if unset or not an admin, refuse with code `no_pipeline_owner`), plus `relay: { emailHash }` on `MargeCall`. `runTool` rate-limits a relayed call on `relay:<emailHash>` (30 writes an hour) instead of the owner's bucket. Every other tool is refused exactly as today. `identity_conflict` is never relayed.
+
+**WS182.3 `src/lib/marge-tools/drops.ts` (new).**
 ```ts
 export const dropCreateInput = z.object({
   companyName: z.string().max(200).describe("the company, as written in the deck"),
   companyId: z.string().max(100).optional().describe("a Molly company id, if company_match found one"),
   ledgerId: z.string().max(100).optional().describe("a deal-ledger id, if company_match found one"),
-  droppedAt: z.string().max(40).describe("ISO 8601 time the deck was dropped"),
-  summary: z.string().max(2000).optional().describe("plain text, up to 600 characters, at most 3 lines"),
-  round: z.string().optional().describe("the round, as written in the deck, up to 40 characters"),
-  ask: z.string().optional().describe("the ask, as written in the deck, up to 80 characters"),
+  summary: z.string().max(2000).optional().describe("plain text, up to 600 characters; stored as the entry's notes"),
+  round: z.string().optional().describe("up to 40 characters"),
+  ask: z.string().optional().describe("up to 80 characters"),
   deckUrl: z.string().max(2000).optional().describe("the Slack permalink of the dropped file"),
+  droppedByName: z.string().max(100).optional().describe("the dropper's display name; required when they are not in Molly"),
   idempotencyKey: z.string().describe("8-100 letters, digits, - or _; one per dropped file; reuse it when retrying"),
   dryRun: z.boolean().default(true),
 });
+export const dropWithdrawInput = z.object({ idempotencyKey: z.string(), dryRun: z.boolean().default(true) });
 ```
-Plan (reads only) → `validateDrop`; resolve the company name for the preview; dry run returns a `MargePreview` ("File deck to sort": Company, Round/Ask only when given, Summary length, Deck "Slack link" or "none", Dropped by "you", Dropped at) with warnings "Already filed on <date>." (same key) and "Acme looks like it is already in Molly; pass its id to link it." (`suggestCompany`). Apply → `createDrop(p, value, requireVia(opts))`; text "Filed Acme to sort on the memo board." plus the list URL `/admin/memos?sort=1`; `structured: { dropId, duplicate, url }`. Never returns an email.
+- `drop_create`: validate; `createKey = sha256("drop:" + (relay ? "relay:" + emailHash : principal.id) + ":" + key)`. Dry run returns a `MargePreview` ("Add to pipeline": company, linked or not, outcome, `near` names) and `structured: { outcome, memoId?, stage?, company?, near }`. Apply → `addToPipeline(actor = principal, owner = principal, { …, addedVia: "marge_drop", notes: summary, broughtByName: relay ? droppedByName : null, createKey }, { dryRun: false, via })`. Text by outcome: "Added Acme to the pipeline (Evaluating)." / "Acme is already in the pipeline (Later). Nothing added." / "Acme is a portfolio company. Nothing added." Never an email.
+- `drop_withdraw`: finds the entry by the same `createKey`. Allowed only when it is untouched: not archived, still Evaluating, `version === 1`, every section `version === 1`, no share link. Then archive it (`archivedAt`), audit `PIPELINE_WITHDRAWN`. Refusal codes: `nothing_to_withdraw` (no entry for that key, including a matched drop), `touched`.
+- Errors carry `structuredContent: { error: { code } }` next to the text (agreed 2026-11-30). Codes: `invalid_input`, `no_pipeline_owner`, `name_required` (relayed without `droppedByName`), `nothing_to_withdraw`, `touched`.
 
-**WS180.6 tests.** `memo-drops.test.ts`: every limit edge, Slack host check (`https://acme.slack.com/files/…` ok; `http:`, `slack.com.example.com`, `example.com` refused), summary cleaning, `droppedAt` edges. `marge-drop-tools.test.ts`: flag off = not listed and refused; dry run writes nothing; apply needs the bound token (copy the route-level tests at `marge-memo-tools.test.ts:918+`); same key twice = one row, `duplicate: true`; ledger id with a usable Company links the Company; unknown id refused; audit has no names or text; a module guard that `drops.ts` imports none of `createMemo`, `setMemoDecision`, `setMemoVisibility`, `sortDrop` (like `marge-memo-tools.test.ts:907-915`).
+**WS182.4 tests** (`marge-drop-tools.test.ts`). Switch off / admins / everyone; relayed call only for the two tools, only from the team channel, only with an owner set; dry run writes nothing; apply needs the bound token (copy `marge-memo-tools.test.ts:918+`); each outcome; same key twice → one entry; withdraw refused after a stage move, a notes edit, a section save, a share link; a guard that `drops.ts` imports neither `createMemo`, `setMemoDecision` nor `setMemoVisibility`; no email in any text or `structured`.
 
 **Acceptance.**
-- [ ] With `MARGE_DROP_TOOLS` unset, Marge sees exactly the tools it sees today.
-- [ ] A dry run changes nothing; an apply with Marge's bound token files one drop; a retry with the same key files nothing new.
-- [ ] Bad link, long summary, two company ids, a date in the future: refused with the sentences above.
+- [ ] With the switch off, Marge sees exactly today's tools; with "admins", a non-admin is refused as today.
+- [ ] A drop by an admin makes an entry owned by them; by someone not in Molly, owned by the pipeline owner with their name shown.
+- [ ] A drop for a pipeline or portfolio company creates nothing and says so.
+- [ ] Withdraw works only on an untouched entry and gives a stable code otherwise.
 
-**UX impact.** None until the flag is on and Marge calls the tool; drops are only visible in WS182. **Cost impact.** None: one small table on the existing Neon database. **Needs Joseph:** `npx prisma db push` on production, then `MARGE_DROP_TOOLS=on` in Vercel production and a redeploy, after Marge's lead is ready.
+**UX impact.** None until the switch is on; then dropped decks appear in Evaluating. **Cost impact.** None. **Needs Joseph:** `MARGE_DROP_TOOLS` and `PIPELINE_DEFAULT_OWNER` in Vercel production, redeploy, after Marge's lead is ready.
 
-## WS181 — Sorting drops: Pass, Later, Evaluate and Undo, ~1 day
+## WS183 — Marge finds companies by stage: memo_list and memo_get additions, ~0.25 day
 
-**Goal.** One server action sorts a drop; Evaluate creates the memo from the drop's facts; Undo reverses any of them safely; everything audited.
+**Goal.** Marge can list, for example, the requester's entries that moved to Writing memo this week, and offer to draft them. Replaces rev 2's `drop_list`.
 
-**WS181.1 `src/lib/memo-drop-actions.ts` — `sortDrop(actor, id, body)`.** Body `{ to: "PASSED" | "LATER" | "EVALUATING" | "UNSORTED", expectedVersion, undo?: true }`. Any approved admin (route uses `requireAdmin`).
-- Version-checked like `setMemoDecision` (`memo-actions.ts:486-497`): `updateMany({ where: { id, version: expectedVersion } })`, 409 on a miss with `MEMO_MESSAGES.staleMemo`-style wording ("This drop changed since you loaded it. Reload and try again.").
-- `UNSORTED ⇄ PASSED ⇄ LATER`: status only; `sortedById`/`sortedAt` set (cleared on UNSORTED).
-- `→ EVALUATING`: in one `db.$transaction`: if `drop.memoId` points at a memo archived by an earlier Undo and still untouched, un-archive it (`archivedAt: null`); otherwise `createMemoFromDrop`. Then set status, `memoId`, sorter, time.
-- `EVALUATING → UNSORTED` (Undo): allowed only while the memo is untouched: memo `version === 1`, `decision === "IN_PROGRESS"`, every section `version === 1`. Then archive it (`archivedAt: now`) in the same transaction and keep `memoId` so a re-Evaluate brings it back (no second memo). Otherwise 409: "Work has started on this memo. Change it on the board instead." (F197).
-- `EVALUATING → PASSED | LATER`: 400, "This drop has a memo now. Change its stage on the board." (JC-FN-I).
+**`src/lib/marge-tools/memos.ts`.** `memoListInput` gains optional `stage` (`evaluating | writing_memo | invested | later | passed`) and `stageSince` (YYYY-MM-DD, compares `decisionAt`). `memoList` (`:270-314`) and `memo_get` add, additively, `stageSince` (ISO or null), `addedVia`, `broughtBy` (name), `notes` (in the labelled untrusted-text block, like sections), `deckUrl`, `lastDroppedAt`. Tier unchanged (DM only). Tests: each filter; old callers get the same rows; no email.
 
-**WS181.2 `createMemoFromDrop(tx, actor, drop)`** in the same file, modelled on `importMemo` (`memo-actions.ts:243-272`), the second creator that sets TEAM:
-```ts
-const owner = (await isApprovedAdmin(tx, drop.dropperId)) ? drop.dropperId : actor.id; // Q161 A
-const template = await currentTemplate();
-const sections = template.sections.map((s) => ({ key: s.key, title: s.title, markdown: "", citations: [] as MemoCitation[] }));
-const target = sections.find((s) => s.key === "company-overview") ?? sections[0];       // JC-FN-D
-if (drop.summary) target.markdown = drop.summary;
-if (drop.deckUrl) target.citations = [{ label: "Deck (Slack)", kind: "deck", date: isoDate(drop.droppedAt), url: drop.deckUrl }];
-const data = {
-  title: drop.companyName, companyId: drop.companyId, portfolioCompanyId: drop.portfolioCompanyId,
-  companyNamePending: drop.companyId || drop.portfolioCompanyId ? null : drop.companyName,
-  ownerId: owner, visibility: "TEAM", decision: "IN_PROGRESS", draftedByMarge: true,  // Q161 A, JC-FN-H
-  round: drop.round, ask: drop.ask, templateVersion: template.version,
-  createKey: sha256Hex(`drop:${drop.id}`),   // one memo per drop, even on a double click
-  sections: { create: sectionCreateData(sections, shareDefault, actor.id, null) },
-};
-```
-Extract `sectionCreateData` from `createMemo` (`memo-actions.ts:182-206`) so both use it; `createMemo`'s output must be byte-identical (existing tests). Revisions are edited by the actor (the person who clicked), `via: null`. Audit `MEMO_CREATED` under the actor with `{ memoId, sectionCount, draftedByMarge: true, source: "funnel", dropId, ownerId: owner }`.
-
-**WS181.3 Audit.** `DROP_SORTED` `{ dropId, from, to, version, ...(undo ? { undo: true } : {}), ...(memoId ? { memoId } : {}) }`; the Undo archive also writes `MEMO_ARCHIVED` with `{ memoId, source: "funnel", dropId }` (`memo-actions.ts:529` shape). Add labels to `ACTION_OVERRIDES` in `src/app/admin/audit/audit-table.tsx:44`: `DROP_CREATED: "Deck filed to sort"`, `DROP_SORTED: "Deck sorted"` (Nosa checks).
-
-**WS181.4 Routes** (`requireAdmin`, try/catch, `force-dynamic`, like `src/app/api/admin/memos/[id]/decision/route.ts`):
-- `GET /api/admin/memos/drops?window=week|twoWeeks|all&status=unsorted|later|passed` → `{ rows, older, truncated }`. Rows: id, company label (`memoCompanyRef` shape plus `companyName`), dropper name (no email), `droppedAt`, summary, round, ask, deckUrl, status, sorter name, `sortedAt`, `memoId` (only when the memo is not archived), `version`, `alsoDropped` (JC-FN-F), `hasMemo` (another visible, unarchived memo on the same linked company; JC-FN-G). `older` = unsorted drops before the window. Cap 100, newest first by `droppedAt`.
-- `POST /api/admin/memos/drops/[id]/sort` → `sortDrop`; `memoResponse`-style errors.
-
-**WS181.5 `src/lib/memo-funnel.ts` (new, pure)**: `FUNNEL_WINDOWS` (7 / 14 / all), `parseWindow`, `windowStart`, `FUNNEL_SORTS` (`p` Pass → PASSED, `l` Later → LATER, `e` Evaluate → EVALUATING), `FUNNEL_CAP = 100`. As in revision 1, minus the deck-citation picker.
-
-**WS181.6 tests.** Every transition and refusal; version conflict; Undo refused after a section save, a stage move or a Marge write; re-Evaluate reuses the archived memo; dropper not an admin any more → actor owns; template without `company-overview` → first section; `createMemo` snapshot unchanged; audit rows carry no names or text.
-
-**Acceptance.**
-- [ ] Pass/Later change only the drop. Evaluate creates exactly one TEAM memo in Evaluating, owned by the dropper, titled with the company, linked as the drop was, round/ask and summary/deck carried over.
-- [ ] Undo puts the drop back in To sort and hides the untouched memo; re-Evaluate brings the same memo back.
-- [ ] Once anyone has worked on the memo, Undo and Pass/Later are refused with a sentence.
-
-**UX impact.** None outside the new list; the memo board shows Evaluated memos like any other TEAM memo. **Cost impact.** None.
-
-## WS182 — The "To sort" list beside the memo board, ~1.5 days
-
-**Goal.** On the Tuesday call: open Memos, press "To sort", sort every new deck in one click or key each while the board beside it updates.
-
-**WS182.1 `src/app/admin/memos/memos-client.tsx`.**
-- A "To sort" button with the unsorted count in the tab row next to the Board/List switch (`:349`). Board view only; from List it switches to Board and opens.
-- Open state in the URL, `?sort=1`, read like `tab` (`:68`), so a Tuesday bookmark works. Opening sets `tab=team` (JC-FN-J).
-- Desktop (≥1280px): the list on the left, 360px, sticky, its own scroll; the board keeps its horizontal scroll. Below 1280px and on phone: the list above the board, full width.
-- After Evaluate or its Undo, call the board's `load()` (`:100`) and then `flashLanded(memoId)` (`:180`).
-
-**WS182.2 `src/components/admin/memos/to-sort-list.tsx` (new).** Fetches `/api/admin/memos/drops`. Header: "To sort" and the count, a segmented control "7 days · 2 weeks · All" (Q162), and a small filter "To sort · Later · Passed" (Q163 A). Each row:
-```
-Acme                                              [Pass] [Later] [Evaluate]
-Dropped by <name> · Tue 25 Nov · Seed · $X · Deck ↗
-Two-line plain-text summary, clamped; "More" expands it.
-```
-- Title: company label (`MemoCompanyLabel`, so "Not in Molly yet: Acme" reads as on the board). Not a link until Evaluated.
-- Meta: dropper's name, drop date (`boardTime` style under 14 days, else "25 Nov"), round · ask when set, "Deck ↗" opening `deckUrl` in a new tab (`rel="noopener noreferrer"`) with the tooltip **"Opens in Slack. Only members of the drop channel can open it."** (F196), "Also dropped 18 Nov" (JC-FN-F), "Has a memo · Open" (JC-FN-G).
-- Buttons: `Button` size sm, outline; Evaluate primary. Each accessible name includes the company ("Evaluate Acme").
-- Sorting: POST `…/drops/{id}/sort` with `{ to, expectedVersion }`, optimistic. Success: the row greys in place and shows "→ Passed · Undo" (or "→ Evaluating · Open memo · Undo"); `toast.undo` as on the board (`memos-client.tsx:206`). Undo posts `{ to: "UNSORTED", undo: true }`. 409: roll back, toast with Reload (the board's wording, `:215`); 400/403/404: show the sentence and refetch. Put the error handling in one small helper shared with the board's `move`.
-- Sorted rows stay, greyed, until reload; "Hide sorted" toggle at the bottom, off by default.
-- Footer: "3 older drops still to sort · Show" when `older > 0` (switches to All). Nothing is ever sorted or hidden by itself.
-- Empty: "Nothing to sort from the last 7 days." (one-line EmptyState). Nosa checks every string.
-- Keyboard, only when a row has focus: `j`/`k`/↑/↓ move, `p` / `l` / `e` sort, `z` undoes the last sort, Enter opens the memo when there is one. Skip when focus is in an input or menu, or a modifier is held (guard as in `memo-board-card.tsx:62-66`); stop propagation so the page-wide `j`/`k` row keys (`src/lib/shortcuts.ts:199-200`) don't also fire. `p`, `l` and `z` are free; `e` is Team Board only (`:204`). Add four "To sort: …" lines to `SHORTCUT_HELP` (`:195-214`).
-- A polite live region announces "Acme moved to Evaluating".
-- Admin-only: the page is under `/admin` and both routes use `requireAdmin`.
-
-**WS182.3 `scripts/visual/setup.ts` and `scripts/visual/shoot.ts`.** Seed four drops with placeholder names (Acme, Example Labs, Sample Co, Demo Ltd): one older than 7 days, one with deck link `https://example.slack.com/files/U000/F000/deck.pdf`, one with round "Seed" and ask "$X", one already Later. Shoot key `memos-sort` opens `/admin/memos?sort=1`.
-
-**Acceptance.**
-- [ ] "To sort" opens beside the board on desktop and above it on phone; `?sort=1` reopens it.
-- [ ] The week's unsorted drops, newest first; the older line counts the rest; Later and Passed are one click away.
-- [ ] Pass / Later file the drop; Evaluate puts a new memo in the board's Evaluating column; the audit log shows "Deck sorted" and "Memo created".
-- [ ] Undo by link, toast or `z` restores the row and removes the untouched memo from the board.
-- [ ] Keyboard alone can sort a whole week.
-- [ ] Board, List, memo page and share links look and behave exactly as before with the list closed (`npm run shoot -- --pages memos,memos-sort --viewports desktop,wide,phone`).
-
-**UX impact.** Additive: one new button on the Memos page, closed by default; nothing else changes for admins, and nothing at all for founders, LPs or share-link readers. **Cost impact.** None.
-
-## WS183 — Marge finds drops moved to Evaluating: drop_list, ~0.5 day
-
-**Goal.** Marge can see which drops were sorted, and for an Evaluated one the memo Molly created, so it can offer the dropper the full draft.
-
-**WS183.1 `src/lib/marge-tools/drops.ts` — `drop_list` (`dm` tier, JC-FN-K).**
-```ts
-export const dropListInput = z.object({
-  status: z.enum(["to_sort", "passed", "later", "evaluating"]).optional(),
-  sortedSince: z.string().optional().describe("YYYY-MM-DD: drops sorted on or after this day"),
-  droppedSince: z.string().optional().describe("YYYY-MM-DD"),
-  mine: z.boolean().optional().describe("only drops the requester dropped"),
-  limit: z.number().int().min(1).max(50).optional(),
-});
-```
-Rows (`structured`): `dropId`, `company` (label), `companyName`, `status` (label), `droppedAt`, `sortedAt`, `sortedBy` (name, never email), `dropper` ("you" or name), `round`, `ask`, `memoId`, `memoUrl` (only when Evaluating and the memo is not archived). Text: one line per drop. Newest `sortedAt` first when `sortedSince` is given, else newest `droppedAt`. Bad date → `ToolError`.
-
-Marge's flow (Marge's side, for the contract): after the call, as each dropper, `drop_list { status: "evaluating", sortedSince, mine: true }` → DM "Acme moved to Evaluating; shall I draft the full memo?" → `memo_get` → `memo_update_section` per section, each confirmed (the memo is theirs, F191; sources team-visible only, as Marge already does).
-
-**WS183.2 tests.** Each filter; `mine`; archived memo hides `memoUrl`; no email anywhere in text or `structured`; flag off = not listed.
-
-**Acceptance.** Marge can list this week's Evaluated drops with their memo ids. **UX impact.** None in Molly. **Cost impact.** None.
+**Acceptance.** `memo_list { scope: "mine", stage: "writing_memo", stageSince }` returns those entries with ids. **UX impact.** None in Molly. **Cost impact.** None.
 
 ## Order and estimate
 
-1. Joseph answers Q160–Q163.
-2. Send the contract proposal below to Marge's lead; agree the two tools before WS180 ships.
-3. WS180 → Joseph's db push → WS181 → WS182 (usable with seeded or real drops) → WS183. Then Joseph turns on `MARGE_DROP_TOOLS` and Marge's lead turns on their side.
+1. Joseph answers Q165–Q167.
+2. Send the contract section below to Marge's lead; agree it before WS182 ships.
+3. WS180 → Joseph's db push → WS181 (usable on its own: hand-adds work without Marge) → WS182 → WS183 → Joseph sets the switch and the owner; Marge's lead turns on their side.
 
 | WS | What | Estimate |
 |---|---|---|
-| WS180 | Drops table and Marge's drop_create (db push) | 1.25 d |
-| WS181 | Sorting, Evaluate creates the memo, Undo, audit | 1 d |
-| WS182 | The To sort list beside the board | 1.5 d |
-| WS183 | Marge's drop_list | 0.5 d |
-| | **Total** | **4.25 d** |
+| WS180 | Pipeline fields on memos and the add action (db push) | 1 d |
+| WS181 | The Pipeline page: rename, Add company, light cards | 1.5 d |
+| WS182 | Marge's drop_create and drop_withdraw | 1.25 d |
+| WS183 | memo_list / memo_get stage filter and fields | 0.25 d |
+| | **Total** | **4 d** |
 
-One additive table (db push), one new on/off switch in Vercel, no new package, no new service, no new cost line.
+Six nullable columns (db push), one switch and one owner setting in Vercel, no new table, no new package, no new service, no new cost line.
+
+## Joseph's question: "Does this mean Marge Drop is only for company docs now?"
+
+No. Marge Drop still takes any document and keeps it in Marge's memory as today. Only a **pitch deck for a company that isn't already in the pipeline or the portfolio** adds that company to Evaluating. A portfolio company's board deck, a market report or a memo draft behaves exactly as today. Deciding "this is a pitch deck for a new company" is Marge's job (question 1 for Marge's lead below); Molly double-checks and refuses anything already in the pipeline or portfolio, so a wrong call can't create a duplicate or put a portfolio company back in Evaluating.
 
 ## Contract proposal for Marge's lead (send as is)
 
-> Joseph chose a light "to sort" item in Molly per drop, with the memo created only when a deck is moved to Evaluating. Here is what Molly proposes to build. Both tools are new and sit behind their own switch, `MARGE_DROP_TOOLS`; nothing you call today changes.
+> Joseph reframed the funnel as one **Pipeline** in Molly: every company the team is talking to, starting in the existing Evaluating stage, discussed on Tuesdays, moved on by hand. Every Marge Drop deck from the team channel lands there automatically, including drops by people who aren't Molly admins. Both tools sit behind `MARGE_DROP_TOOLS`; shapes go in `src/lib/marge-tools/drop-contract.ts`. Nothing you call today changes.
 >
-> **1. `drop_create` — file one dropped deck to sort.**
-> Inputs: `companyName` (1-200, as in the deck; required), optional `companyId` or `ledgerId` (only if `company_match` found it; never both), `droppedAt` (ISO time of the Slack upload; within the last year, not in the future), optional `summary` (plain text, up to 600 characters, at most 3 lines; no markdown), optional `round` (up to 40) and `ask` (up to 80), same one-line rules as `memo_create`, optional `deckUrl` (must be an `https://…slack.com/…` link: the file permalink), `idempotencyKey` (8-100 of letters, digits, `-` or `_`; one per dropped file, reused on retry), `dryRun` (defaults to true).
-> Behaviour: dry run returns a preview and changes nothing; apply files the drop and returns `{ dropId, duplicate, url }`. The same key again returns the first drop with `duplicate: true`. You act as the person who dropped the file, so they must be a Molly admin; anyone else is refused as today. Molly does not link by name on its own; if the name looks like a company already in Molly, the preview says so and you may pass its id. No memo text is written, nothing is sent, and the drop is visible to Molly admins only.
-> Tier, pending Joseph's decision: Molly recommends the ordinary `write` tier (as for board cards): callable from the drop channel, with your one-time token bound to the exact arguments, so you can apply right after your own dry run without a Confirm card per deck. If Joseph prefers, it will be `dm_write` with a Confirm per drop instead. I'll confirm which.
+> **What changed from revision 2**
+> 1. No "to sort" list and no drop table. `drop_create` adds the company straight to the Pipeline in Evaluating, as a team memo with no text (owned by the dropper), or tells you it is already there.
+> 2. New result `outcome`: `created`, `already_in_pipeline` (with `memoId` and stage) or `in_portfolio` (with company). Dry run and apply both return it. Matching: your `companyId` / `ledgerId` if given, else one exact name match; Molly uses names only to refuse duplicates, never to link.
+> 3. `not_molly_admin` is gone. Drops by people not in Molly are accepted **from the team channel only**; send their display name as new input `droppedByName` (up to 100). The entry is owned by a team member Joseph names. New codes: `name_required`, `no_pipeline_owner`.
+> 4. `drop_list` is gone. Use `memo_list` with new optional `stage` (`evaluating`, `writing_memo`, `invested`, `later`, `passed`) and `stageSince` (YYYY-MM-DD). `memo_list` and `memo_get` also return `stageSince`, `addedVia`, `broughtBy`, `notes`, `deckUrl`, `lastDroppedAt`.
+> 5. `droppedAt` is no longer an input (nothing uses it now). `summary` (plain text, up to 600) becomes the entry's notes; your "From the deck: " prefix is fine.
+> 6. `drop_withdraw { idempotencyKey }` stays: works only while the entry is untouched (still Evaluating, nobody has edited it). Codes: `nothing_to_withdraw`, `touched`.
+> 7. Unchanged: `write` tier with no Confirm per drop; `idempotencyKey` = "drop-" plus the Slack file id; structured error codes next to the text; deck link must be a Slack link; no emails returned.
 >
-> **2. `drop_list` — see what happened to drops (DM only).**
-> Inputs, all optional: `status` (`to_sort` | `passed` | `later` | `evaluating`), `sortedSince` and `droppedSince` (YYYY-MM-DD), `mine` (only drops the requester dropped), `limit` (1-50). Each row: `dropId`, company, `status`, `droppedAt`, `sortedAt`, who sorted it (name), dropper ("you" or name), round, ask, and for Evaluating drops `memoId` and `memoUrl`. No email addresses.
->
-> **What Evaluate does in Molly.** It creates a draft memo shared with the team, owned by the person who dropped the deck (pending Joseph's decision), stage Evaluating, titled with the company, linked to the company as the drop was, with round and ask carried over, the summary as the opening text of the "Company overview" section and a deck citation pointing at the Slack link. All template sections are present and otherwise empty. Since the memo is the dropper's, your existing `memo_get` and `memo_update_section` work on it for them, with their Confirm as today. Pass and Later only file the drop; those decks never become memos. If someone undoes an Evaluate before anyone has written in the memo, the memo is hidden again and `drop_list` no longer returns its `memoUrl`.
->
-> **Questions for you.**
-> 1. Is one Confirm per section acceptable for the full draft (up to 12 on the current template)? If not, we could later add a tool that fills only the empty sections of a memo in one confirmed write. Not in this plan.
-> 2. Will you call `drop_list` on a schedule (for example after the Tuesday call) or only when someone asks?
-> 3. Is the Slack upload time what you'd send as `droppedAt`, and is the Slack file id a good basis for `idempotencyKey`?
-> 4. Anything you'd like added to or removed from the inputs above?
+> **Questions for you**
+> 1. How does Marge decide a dropped file is a pitch deck for a company not yet in the pipeline, as opposed to a portfolio company's board deck or any other document? Only those should call `drop_create`. Molly will still refuse portfolio and pipeline companies as a backstop.
+> 2. Is the Slack display name the right `droppedByName`?
+> 3. DM drops: we assume you don't call `drop_create` for them. Right?
+> 4. For `already_in_pipeline`, will you tell the dropper the stage (for example "Acme is in Later; raise it on Tuesday or move it in Molly")?
