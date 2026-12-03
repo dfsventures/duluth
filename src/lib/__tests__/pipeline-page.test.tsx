@@ -68,6 +68,13 @@ describe("the light card (WS181.4)", () => {
     expect(html).toMatch(/title="Acme · Added /);
   });
 
+  it("the meta line wraps without an orphan dot: each item leads with its own clipped 12px dot box", () => {
+    const html = card(row({ addedVia: "marge_drop", source: "Founder Intro", deckUrl: "https://example.slack.com/files/U000/F000/deck.pdf", decisionAt: ago(1) }));
+    expect(html).toContain('class="min-w-0 overflow-x-clip"><span class="-ml-3 flex flex-wrap items-baseline">');
+    const dots = html.match(/<span class="inline-flex items-baseline whitespace-nowrap"><span aria-hidden="true" class="inline-block w-3 shrink-0 text-center">·<\/span>/g) ?? [];
+    expect(dots).toHaveLength(3); // via, source, Deck: one each, the first always clipped
+  });
+
   it("a hand-added deck link has no Slack tooltip; hand-adds have no via line", () => {
     const html = card(row({ addedVia: "hand", deckUrl: "https://example.com/deck.pdf", decisionAt: ago(2) }));
     expect(html).not.toContain("Opens in Slack");

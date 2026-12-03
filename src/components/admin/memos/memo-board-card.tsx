@@ -61,7 +61,7 @@ function PipelineLines({ memo }: { memo: MemoRow }) {
         rel="noopener noreferrer"
         draggable={false}
         title={slack ? "Opens in Slack. Only members of the drop channel can open it." : undefined}
-        className="text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         Deck ↗
       </a>
@@ -70,14 +70,20 @@ function PipelineLines({ memo }: { memo: MemoRow }) {
     <div className="mt-1.5 space-y-0.5 text-xs text-muted-foreground v2:text-meta">
       {(bits.length > 0 || stageTime) && (
         <p className="flex items-baseline gap-2">
-          <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
-            {/* The dot travels with the item after it, so a wrapped line never ends on a dot. */}
-            {bits.map((b, i) => (
-              <span key={i} className="inline-flex items-baseline gap-x-1.5 whitespace-nowrap">
-                {i > 0 && <span aria-hidden="true">·</span>}
-                {b}
-              </span>
-            ))}
+          {/* Every item carries a leading dot in a fixed 12px box; the row is pulled 12px left and clipped,
+              so whichever item starts a line (the first, or one that wrapped) has its dot cut off. No line
+              ever begins or ends on a dot, at any width. */}
+          <span className="min-w-0 overflow-x-clip">
+            <span className="-ml-3 flex flex-wrap items-baseline">
+              {bits.map((b, i) => (
+                <span key={i} className="inline-flex items-baseline whitespace-nowrap">
+                  <span aria-hidden="true" className="inline-block w-3 shrink-0 text-center">
+                    ·
+                  </span>
+                  {b}
+                </span>
+              ))}
+            </span>
           </span>
           {stageTime && <span className="ml-auto shrink-0 whitespace-nowrap">{stageTime}</span>}
         </p>
