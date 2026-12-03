@@ -332,6 +332,15 @@ describe("the public page", () => {
     expect(select.memo.select).not.toHaveProperty("ownerId");
   });
 
+  it("WS180 (F203): never asks for the pipeline fields (notes, deck link, stage time, how added, brought by, last dropped)", async () => {
+    const link = await newLink();
+    await getPage(link.token);
+    const select = (vi.mocked(db.shareableLink.findUnique).mock.calls.at(-1)![0] as Row).select;
+    for (const k of ["notes", "deckUrl", "decisionAt", "addedVia", "broughtByName", "lastDroppedAt", "decision"]) {
+      expect(select.memo.select, k).not.toHaveProperty(k);
+    }
+  });
+
   it("neutralises script, raw HTML, handlers and javascript:/data: links in section text", async () => {
     state.memos[0].sections[1].markdown = [
       "<script>alert(1)</script>",

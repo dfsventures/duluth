@@ -1182,7 +1182,13 @@ model Memo {
   websiteUrl         String?
   round              String? // B-176: the round as written in the deck, 1-40 chars, one line (validateMemoRound)
   ask                String? // B-176: the ask as written in the deck, 1-80 chars, one line (validateMemoAsk)
-  introCalls         Json      @default("[]") // MemoIntroCall[] { label, date?, url? }
+  notes              String?   @db.Text // B-173 rev 3: plain text, up to 1,000 (JC-PL-G). Never on share links.
+  deckUrl            String? // https link; Slack permalink when dropped (JC-PL-H). Never on share links.
+  decisionAt         DateTime? // when `decision` last changed (F200); null = unknown
+  addedVia           String? // "hand" | "marge_drop"; null = made before rev 3 or from the New memo form
+  broughtByName      String? // dropper's display name when they are not a Molly user (Q165); never an email
+  lastDroppedAt      DateTime? // a later drop matched this entry (Q166)
+  introCalls        Json      @default("[]") // MemoIntroCall[] { label, date?, url? }
   templateVersion    Int?
   version            Int       @default(1) // metadata version, optimistic concurrency
   createKey          String?   @unique // sha256(ownerId:idempotencyKey); Marge creates only
@@ -1200,6 +1206,7 @@ model Memo {
   @@index([visibility])
   @@index([companyId])
   @@index([portfolioCompanyId])
+  @@index([decision])
   @@map("memos")
 }
 

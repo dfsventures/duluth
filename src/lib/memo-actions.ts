@@ -10,6 +10,7 @@ import type { Actor, Via } from "@/lib/board-actions";
 import { currentTemplate } from "@/lib/memo-template";
 import { mollyOrigin } from "@/lib/marge-tools/types";
 import type { NotionMemoDraft } from "@/lib/notion-memo-import";
+import { cleanNotes, validateDeckUrl } from "@/lib/pipeline";
 import {
   MEMO_ERRORS,
   MEMO_DECISIONS,
@@ -112,6 +113,33 @@ export async function loadLinkTargets(): Promise<{ companies: { id: string; name
 
 // ── create ────────────────────────────────────────────────────────────────────────────────
 
+/** The nested `sections.create` rows (each with its v1 revision), shared by createMemo and addToPipeline (WS180). */
+export function sectionCreateData(sections: MemoSectionInput[], shareDefault: Map<string, boolean>, editorId: string, via?: Via) {
+  return sections.map((s, i) => ({
+    key: s.key,
+    title: s.title,
+    markdown: s.markdown,
+    citations: s.citations as object[],
+    position: i,
+    includeInShare: shareDefault.get(s.key) ?? true,
+    updatedById: editorId,
+    updatedVia: via ? "marge" : null,
+    revisions: {
+      create: [
+        {
+          version: 1,
+          title: s.title,
+          markdown: s.markdown,
+          citations: s.citations as object[],
+          includeInShare: shareDefault.get(s.key) ?? true,
+          editedById: editorId,
+          via: via ? "marge" : null,
+        },
+      ],
+    },
+  }));
+}
+
 export interface CreatedMemo {
   id: string;
   version: number;
@@ -179,31 +207,7 @@ export async function createMemo(actor: Actor, body: Record<string, unknown>, vi
     ask: m.ask,
     templateVersion: template.version,
     createKey,
-    sections: {
-      create: sections.map((s, i) => ({
-        key: s.key,
-        title: s.title,
-        markdown: s.markdown,
-        citations: s.citations as object[],
-        position: i,
-        includeInShare: shareDefault.get(s.key) ?? true,
-        updatedById: actor.id,
-        updatedVia: via ? "marge" : null,
-        revisions: {
-          create: [
-            {
-              version: 1,
-              title: s.title,
-              markdown: s.markdown,
-              citations: s.citations as object[],
-              includeInShare: shareDefault.get(s.key) ?? true,
-              editedById: actor.id,
-              via: via ? "marge" : null,
-            },
-          ],
-        },
-      })),
-    },
+    sections: { create: sectionCreateData(sections, shareDefault, actor.id, via) },
   };
 
   let memo: { id: string; version: number };
@@ -271,6 +275,7 @@ export async function importMemo(actor: Actor, draft: NotionMemoDraft, opts: { s
     status: opts.status,
     visibility: "TEAM",
     decision: draft.decision,
+    decisionAt: null, // WS180: when Notion set the stage is unknown
     notionId: draft.notionId,
     draftedByMarge: false,
     source: m.source,
@@ -329,11 +334,11 @@ export async function importMemo(actor: Actor, draft: NotionMemoDraft, opts: { s
 
 // ── metadata, status, visibility, archive ─────────────────────────────────────────────────
 
-const META_KEYS = ["title", "source", "decision", "tags", "introDate", "websiteUrl", "introCalls", "companyNamePending", "round", "ask"] as const;
+const META_KEYS = ["title", "source", "decision", "tags", "introDate", "websiteUrl", "introCalls", "companyNamePending", "round", "ask", "notes", "deckUrl"] as const;
 export const isMetaBody = (b: Record<string, unknown>) => META_KEYS.some((k) => k in b);
 
 export async function updateMemoMeta(actor: Actor, id: string, body: Record<string, unknown>): Promise<MemoResult<{ id: string; version: number }>> {
-  const memo = await loadVisible(actor.id, id, { ...HEAD, companyId: true, portfolioCompanyId: true, source: true, version: true });
+  const memo = await loadVisible(actor.id, id, { ...HEAD, companyId: true, portfolioCompanyId: true, source: true, decision: true, version: true });
   if (!memo) return fail(404, MEMO_MESSAGES.notFound);
   if (!canEditMemo(memo as never, actor.id)) return fail(403, MEMO_MESSAGES.ownerOnly);
   if (!isVersion(body.version)) return fail(400, "version is required.");
@@ -354,6 +359,18 @@ export async function updateMemoMeta(actor: Actor, id: string, body: Record<stri
     if (body.decision === null || body.decision === "") data.decision = null;
     else if ((MEMO_DECISIONS as readonly unknown[]).includes(body.decision)) data.decision = body.decision;
     else return fail(400, MEMO_ERRORS.badDecision);
+    // WS180 (F200): the stage time moves only when the stage really changes.
+    if ((data.decision ?? null) !== (memo.decision ?? null)) data.decisionAt = new Date();
+  }
+  if ("notes" in body) {
+    const v = cleanNotes(body.notes);
+    if (!v.ok) return fail(400, v.error);
+    data.notes = v.value;
+  }
+  if ("deckUrl" in body) {
+    const v = validateDeckUrl(body.deckUrl);
+    if (!v.ok) return fail(400, v.error);
+    data.deckUrl = v.value;
   }
   if ("tags" in body) {
     const t = validateTags(body.tags);
@@ -492,7 +509,7 @@ export async function setMemoDecision(
   if (memo.decision === to) return { ok: true, value: { id, decision: to, version: memo.version } }; // no write, no audit
   const r = await db.memo.updateMany({
     where: { id, version: body.expectedVersion, updatedAt: memo.updatedAt },
-    data: { decision: to, updatedAt: memo.updatedAt, version: { increment: 1 } }, // Q137-B: drop updatedAt from both
+    data: { decision: to, decisionAt: new Date(), updatedAt: memo.updatedAt, version: { increment: 1 } }, // Q137-B: drop updatedAt from both
   });
   if (r.count === 0) return fail(409, MEMO_MESSAGES.staleMemo);
   const source = body.source === "page" ? "page" : "board"; // Part 44 (JC-MP-I): anything else audits as a board move

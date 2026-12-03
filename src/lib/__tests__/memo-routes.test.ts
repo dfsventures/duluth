@@ -888,6 +888,36 @@ describe("decision move (Part 43)", () => {
     expect(calls.map((c) => c[2].metadata.source)).toEqual(["page", "board", "board"]);
   });
 
+  it("WS180 (F200): a board move records decisionAt; the same stage does not", async () => {
+    find("team").decision = "MEMO";
+    await move("team", { decision: "MEMO", expectedVersion: 1 });
+    expect(find("team").decisionAt).toBeUndefined();
+    await move("team", { decision: "INVESTED", expectedVersion: 1 });
+    expect(find("team").decisionAt).toBeInstanceOf(Date);
+    expect(find("team").updatedAt).toBe(stamp); // Q137 still holds
+  });
+
+  it("WS180 (F200): a details save records decisionAt only when the stage changes", async () => {
+    const patch = (body: Row) => onePATCH(req("PATCH", body), ctx("team"));
+    find("team").decision = "MEMO";
+    expect((await patch({ decision: "MEMO", title: "Renamed", version: 1 })).status).toBe(200);
+    expect(find("team").decisionAt).toBeUndefined();
+    expect((await patch({ decision: "LATER", version: 2 })).status).toBe(200);
+    expect(find("team").decisionAt).toBeInstanceOf(Date);
+  });
+
+  it("WS180: notes and deck link are Details fields any team member edits; plain text and https only", async () => {
+    as(U2);
+    const patch = (body: Row) => onePATCH(req("PATCH", body), ctx("team"));
+    expect((await patch({ notes: "  Met at a demo day.\r\n\r\n\r\nStrong team. ", deckUrl: "https://example.com/deck.pdf", version: 1 })).status).toBe(200);
+    expect(find("team")).toMatchObject({ notes: "Met at a demo day.\n\nStrong team.", deckUrl: "https://example.com/deck.pdf", version: 2 });
+    expect((await patch({ deckUrl: "http://example.com/deck.pdf", version: 2 })).status).toBe(400);
+    expect((await patch({ notes: "x".repeat(1001), version: 2 })).status).toBe(400);
+    expect((await patch({ notes: "", deckUrl: null, version: 2 })).status).toBe(200);
+    expect(find("team")).toMatchObject({ notes: null, deckUrl: null });
+    expect(JSON.stringify(audit.logAdminAction.mock.calls)).not.toContain("demo day");
+  });
+
   it("the list rows carry canEdit; at the cap the response is cut with X-Memos-Truncated, below it there is no header", async () => {
     const list = async () => listGET(new Request("https://molly.dfs.vc/api/admin/memos"));
     const first = await list();
