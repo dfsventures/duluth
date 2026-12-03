@@ -154,6 +154,27 @@ describe("outcomes", () => {
     expect(r.ok && r.value.outcome).toEqual({ kind: "already_in_pipeline", memoId: "b", stage: "MEMO" });
   });
 
+  it("with an id, an unlinked shared entry whose name matches exactly is still caught (WS182 fix)", async () => {
+    state.memos.push(memo({ id: "hand", title: "Initech", companyNamePending: "Initech Ltd.", decision: "LATER", updatedAt: new Date("2026-03-01") }));
+    const r = await add({ companyName: "initech ltd", companyId: "c-dil" });
+    expect(r.ok && r.value.outcome).toEqual({ kind: "already_in_pipeline", memoId: "hand", stage: "LATER" });
+    // The target company's own name counts too, so a deck titled differently still finds the hand-add.
+    expect((await findPipelineMatch("Initech Payments deck", { companyId: "c-dil" })).outcome).toMatchObject({ memoId: "hand" });
+    expect(db.memo.create).not.toHaveBeenCalled();
+  });
+
+  it("with an id, a name match on a memo linked to ANOTHER company does not count; a private unlinked one never does", async () => {
+    state.memos.push(memo({ id: "other", title: "Initech", companyId: "c-active" }));
+    state.memos.push(memo({ id: "mine", title: "Initech", visibility: "PRIVATE", ownerId: "u1" }));
+    expect((await findPipelineMatch("Initech", { companyId: "c-dil" })).outcome.kind).toBe("created");
+  });
+
+  it("with an id, the newest of the linked entry and an unlinked name match wins", async () => {
+    state.memos.push(memo({ id: "linked", companyId: "c-dil", updatedAt: new Date("2026-01-01") }));
+    state.memos.push(memo({ id: "hand", title: "Initech", updatedAt: new Date("2026-02-01"), decision: "PASSED" }));
+    expect((await findPipelineMatch("Initech", { companyId: "c-dil" })).outcome).toEqual({ kind: "already_in_pipeline", memoId: "hand", stage: "PASSED" });
+  });
+
   it("private and archived memos never match: the team entry is created beside them", async () => {
     state.memos.push(memo({ id: "private", title: "Acme", visibility: "PRIVATE", ownerId: "u1" }));
     state.memos.push(memo({ id: "gone", title: "Acme", archivedAt: new Date() }));

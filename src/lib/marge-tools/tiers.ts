@@ -1,4 +1,5 @@
 import { PORTCO_TOOL_TIERS, COMPANY_TOOL_TIERS, MARGE_PORTCO_FLAG, MARGE_COMPANY_CREATE_FLAG, MARGE_METRIC_FILTER_FLAG } from "@/lib/marge-tools/portco-contract";
+import { DROP_TOOL_TIERS, MARGE_DROP_FLAG, type DropMode } from "@/lib/marge-tools/drop-contract";
 
 // Part 39 (WS121). The sensitivity tier of every Marge tool (Q108-A, locked 2026-10-16).
 //   team  = may answer a DM or a team channel
@@ -68,6 +69,18 @@ export function metricFilterApplies(raw: string | undefined, email: string | nul
 /** Read at call time, so changing the variable and redeploying is the whole switch. */
 export const margeMetricFilterEnabled = (email: string | null | undefined): boolean =>
   metricFilterApplies(process.env[MARGE_METRIC_FILTER_FLAG], email);
+
+// B-173 rev 3 (WS182, JC-PL-L). drop_create and drop_withdraw, registered only while MARGE_DROP_TOOLS is
+// "admins" or "everyone". Tiers come from the contract (drop-contract.ts), restated with `satisfies Tier`.
+export const MARGE_DROP_TOOLS = DROP_TOOL_TIERS satisfies Record<string, Tier>;
+export type MargeDropToolName = keyof typeof MARGE_DROP_TOOLS;
+/** Read at call time. Anything but "admins" or "everyone" (case and spaces ignored) is off. */
+export function margeDropToolsMode(): DropMode {
+  const v = (process.env[MARGE_DROP_FLAG] ?? "").trim().toLowerCase();
+  return v === "admins" || v === "everyone" ? v : "off";
+}
+export const isDropToolName = (name: unknown): name is MargeDropToolName =>
+  typeof name === "string" && Object.prototype.hasOwnProperty.call(MARGE_DROP_TOOLS, name);
 
 export const isPortcoToolName =(name: unknown): name is MargePortcoToolName =>
   typeof name === "string" && Object.prototype.hasOwnProperty.call(MARGE_PORTCO_TOOLS, name);

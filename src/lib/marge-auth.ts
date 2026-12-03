@@ -1,5 +1,6 @@
 // Part 39 (WS120). Marge acts as one person per call. Nothing here reads the database until the
 // signature, issuer, audience and expiry have verified (no DB load from unsigned traffic).
+import { createHash } from "crypto";
 import { createLocalJWKSet, jwtVerify } from "jose";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -90,5 +91,22 @@ export async function resolvePrincipal(c: MargeClaims): Promise<PrincipalResult>
   return { ok: true, user: { id: u.id, email: u.email, name: u.name } };
 }
 
-export const MARGE_LIMITS = { readPerHour: 300, writePerHour: 30, globalPerHour: 3000 } as const; // JC-MG-H
+/**
+ * B-173 rev 3 (WS182.2, Q165). The configured default owner for drops by people not in Molly: the env
+ * PIPELINE_DEFAULT_OWNER, a Molly admin's email (set in Vercel; never written in the repo). Re-checked on
+ * every call as an approved admin on the DFS domain, so a role or status change applies at once.
+ * null = unset, unknown, or no longer an approved admin.
+ */
+export async function resolvePipelineOwner(): Promise<Principal | null> {
+  const email = (process.env.PIPELINE_DEFAULT_OWNER ?? "").trim();
+  if (!email || !isAdminEmailDomain(email)) return null;
+  const u = await db.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } } });
+  if (!u || !u.roles.includes("ADMIN") || u.status !== "APPROVED") return null;
+  return { id: u.id, email: u.email, name: u.name };
+}
+
+/** WS182.2: who a relayed drop came from, as a hash (rate-limit bucket and createKey); the email itself is never stored. */
+export const relayEmailHash = (email: string): string => createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
+
+export const MARGE_LIMITS = {readPerHour: 300, writePerHour: 30, globalPerHour: 3000 } as const; // JC-MG-H
 export { argsHash, canonicalJson } from "@/lib/marge-hash";

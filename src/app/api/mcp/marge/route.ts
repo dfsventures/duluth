@@ -1,16 +1,19 @@
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-import { margeMcpMode, verifyAssertion, claimJti, resolvePrincipal } from "@/lib/marge-auth";
+import { margeMcpMode, verifyAssertion, claimJti, resolvePrincipal, resolvePipelineOwner, relayEmailHash } from "@/lib/marge-auth";
 import { margeHandler, auditDenied, MARGE_MEMO_MAX_BODY, type MargeCall } from "@/lib/marge-tools/server";
 import {
   MARGE_TOOLS,
   isMemoToolName,
   isPortcoToolName,
   isCompanyToolName,
+  isDropToolName,
+  margeDropToolsMode,
   margeMemoToolsEnabled,
   margePortcoToolsEnabled,
 } from "@/lib/marge-tools/tiers";
+import { DROP_SENTENCES } from "@/lib/marge-tools/drop-contract";
 
 // Part 39 (WS123). Public in route-access.ts for exactly this path; the signed assertion is the
 // real gate. Order matters: the kill switch, then the body size, then the signature, and only
@@ -31,10 +34,11 @@ const PRINCIPAL_MESSAGES = {
   domain: "You don't have admin access in Molly.",
 } as const;
 
-/** JSON-RPC form of a tool error, so Marge can show the sentence as-is. */
-function toolErrorResponse(body: unknown, text: string) {
+/** JSON-RPC form of a tool error, so Marge can show the sentence as-is. Drop tools (WS182) also get a code. */
+function toolErrorResponse(body: unknown, text: string, code?: string) {
   const id = (body as { id?: unknown })?.id ?? null;
-  return Response.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }], isError: true } });
+  const result = { content: [{ type: "text", text }], ...(code ? { structuredContent: { error: { code } } } : {}), isError: true };
+  return Response.json({ jsonrpc: "2.0", id, result });
 }
 
 export async function POST(req: Request) {
@@ -60,11 +64,26 @@ export async function POST(req: Request) {
     const who = await resolvePrincipal(v.claims);
     if (!who.ok) {
       const name = (body as { params?: { name?: unknown } })?.params?.name;
-      const tool = typeof name === "string" && (name in MARGE_TOOLS || isMemoToolName(name) || isPortcoToolName(name) || isCompanyToolName(name)) ? name : "unknown";
-      await auditDenied({ email: v.claims.email }, v.claims, tool, who.reason);
-      return toolErrorResponse(body, PRINCIPAL_MESSAGES[who.reason]);
+      const drop = isDropToolName(name);
+      const tool =
+        typeof name === "string" && (name in MARGE_TOOLS || isMemoToolName(name) || isPortcoToolName(name) || isCompanyToolName(name) || drop) ? name : "unknown";
+      // B-173 rev 3 (WS182.2, JC-PL-K): with MARGE_DROP_TOOLS=everyone, a drop by someone not in Molly, from
+      // the team channel, runs as a relayed call owned by the configured default owner. Every other tool,
+      // context or reason (identity_conflict included) is refused exactly as before.
+      if (drop && margeDropToolsMode() === "everyone" && v.claims.ctx === "team" && who.reason !== "identity_conflict") {
+        const owner = await resolvePipelineOwner();
+        if (!owner) {
+          await auditDenied({ email: v.claims.email }, v.claims, tool, "no_pipeline_owner");
+          return toolErrorResponse(body, DROP_SENTENCES.noPipelineOwner, "no_pipeline_owner");
+        }
+        extra = { claims: v.claims, principal: owner, relay: { emailHash: relayEmailHash(v.claims.email) } };
+      } else {
+        await auditDenied({ email: v.claims.email }, v.claims, tool, who.reason);
+        return toolErrorResponse(body, PRINCIPAL_MESSAGES[who.reason], drop ? who.reason : undefined);
+      }
+    } else {
+      extra = { claims: v.claims, principal: who.user };
     }
-    extra = { claims: v.claims, principal: who.user };
   }
 
   return margeHandler.fetch(new Request(req.url, { method: "POST", headers: req.headers, body: raw }), {

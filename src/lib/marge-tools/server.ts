@@ -16,12 +16,16 @@ import {
   MARGE_MEMO_TOOLS,
   MARGE_PORTCO_TOOLS,
   MARGE_COMPANY_TOOLS,
+  MARGE_DROP_TOOLS,
   isMemoToolName,
   isPortcoToolName,
   isCompanyToolName,
+  isDropToolName,
   margeMemoToolsEnabled,
   margePortcoToolsEnabled,
   margeCompanyCreateEnabled,
+  margeDropToolsMode,
+  type MargeDropToolName,
   type MargeMemoToolName,
   type MargePortcoToolName,
   type MargeCompanyToolName,
@@ -33,16 +37,24 @@ import * as read from "@/lib/marge-tools/read";
 import * as write from "@/lib/marge-tools/write";
 import * as memos from "@/lib/marge-tools/memos";
 import * as portco from "@/lib/marge-tools/portco";
+import * as drops from "@/lib/marge-tools/drops";
+import type { DropOpts, Relay } from "@/lib/marge-tools/drops";
 
 /** Set by the route (from the verified assertion) for tools/call; undefined for discover/list. */
 export type MargeCall = {
   claims: MargeClaims;
   principal: Principal;
+  /**
+   * WS182.2: a drop by someone not in Molly, relayed from the team channel. `principal` is then the
+   * configured default owner; `emailHash` identifies the dropper (rate limit, idempotency). Only ever
+   * set by the route for drop_create / drop_withdraw.
+   */
+  relay?: Relay;
 };
 
-type ToolFn = (input: any, p: Principal, opts: write.WriteOpts) => Promise<ToolOutput>;
+type ToolFn = (input: any, p: Principal, opts: DropOpts) => Promise<ToolOutput>;
 interface ToolDef {
-  name: MargeToolName | MargeMemoToolName | MargePortcoToolName | MargeCompanyToolName;
+  name: MargeToolName | MargeMemoToolName | MargePortcoToolName | MargeCompanyToolName | MargeDropToolName;
   description: string;
   inputSchema: z.ZodObject<any>;
   tier: Tier;
@@ -255,8 +267,33 @@ export const COMPANY_TOOL_DEFS: ToolDef[] = [
   },
 ];
 
+// B-173 rev 3 (WS182). Registered only while MARGE_DROP_TOOLS is "admins" or "everyone". The tools above are untouched.
+export const DROP_TOOL_DEFS: ToolDef[] = [
+  {
+    name: "drop_create",
+    description:
+      "Add the company of a pitch deck dropped in the team channel to Molly's Pipeline (Evaluating), shared with the team. Refuses, and says so, when the company is already in the pipeline (any stage) or in the portfolio. Pass companyId or ledgerId only from your own company records; otherwise the name alone. Needs an idempotencyKey. dryRun defaults to true; an apply needs a write token bound to the arguments.",
+    inputSchema: drops.dropCreateInput,
+    tier: MARGE_DROP_TOOLS.drop_create,
+    fn: w(drops.dropCreate),
+  },
+  {
+    name: "drop_withdraw",
+    description:
+      "Take back a company drop_create added to the Pipeline, by the same idempotencyKey, only while nobody has moved or edited the entry. dryRun defaults to true; an apply needs a write token bound to the arguments.",
+    inputSchema: drops.dropWithdrawInput,
+    tier: MARGE_DROP_TOOLS.drop_withdraw,
+    fn: w(drops.dropWithdraw),
+  },
+];
+
 type McpResult = { content: { type: "text"; text: string }[]; structuredContent?: Record<string, unknown>; isError?: boolean };
-const errorResult = (text: string): McpResult => ({ content: [{ type: "text", text }], isError: true });
+/** WS182: drop tools also carry `structuredContent: { error: { code } }` (drop-contract.ts); other tools return the text alone, as before. */
+const errorResult = (text: string, code?: string): McpResult => ({
+  content: [{ type: "text", text }],
+  ...(code ? { structuredContent: { error: { code } } } : {}),
+  isError: true,
+});
 
 export const DENIED = {
   off: "Molly isn't available right now.",
@@ -285,11 +322,14 @@ export async function auditDenied(
 /** The one gate every tool passes (plan WS123.1, in this order). */
 export async function runTool(def: ToolDef, input: Record<string, unknown>, call: MargeCall | undefined): Promise<McpResult> {
   // 1. The route must have verified the assertion and resolved the person.
-  if (!call) return errorResult(DENIED.noCall);
-  const { claims, principal } = call;
+  const isDrop = isDropToolName(def.name);
+  // WS182: drop tools carry an error code next to the text; every other tool's errors are unchanged.
+  const fail = (text: string, code: string) => errorResult(text, isDrop ? code : undefined);
+  if (!call) return fail(DENIED.noCall, "problem");
+  const { claims, principal, relay } = call;
   const deny = async (reason: string, text: string) => {
     await auditDenied(principal, claims, def.name, reason);
-    return errorResult(text);
+    return fail(text, reason); // off | read_only | not_confirmed | rate_limit (drop tools are never DM-only)
   };
 
   // 2. Kill switch, tier, and the write contract.
@@ -299,6 +339,10 @@ export async function runTool(def: ToolDef, input: Record<string, unknown>, call
   if (isMemoToolName(def.name) && !margeMemoToolsEnabled()) return deny("off", DENIED.off);
   if (isPortcoToolName(def.name) && !margePortcoToolsEnabled()) return deny("off", DENIED.off);
   if (isCompanyToolName(def.name) && !margeCompanyCreateEnabled()) return deny("off", DENIED.off);
+  if (isDrop && margeDropToolsMode() === "off") return deny("off", DENIED.off);
+  // A relayed call (someone not in Molly, acting through the default owner) may only ever run a drop tool,
+  // only with "everyone", and only from the team channel. The route enforces this; this is the second lock.
+  if (relay && (!isDrop || margeDropToolsMode() !== "everyone" || claims.ctx !== "team")) return deny("off", DENIED.off);
   if ((def.tier === "dm" || def.tier === "dm_write") && claims.ctx !== "private") return deny("tier", DENIED.dmOnly);
   const isApply = (def.tier === "write" || def.tier === "dm_write") && input.dryRun === false;
   if (isApply) {
@@ -310,23 +354,27 @@ export async function runTool(def: ToolDef, input: Record<string, unknown>, call
 
   // 3. Rate limits (fail open, like every other bucket; JC-MG-H).
   const withinGlobal = await checkRateLimit("marge", "global", MARGE_LIMITS.globalPerHour);
+  // WS182.2: a relayed drop counts against the dropper (relay:<emailHash>), not the default owner's bucket.
+  const bucket = relay ? `relay:${relay.emailHash}` : principal.id;
   const withinUser = isApply
-    ? await checkRateLimit("marge-write", principal.id, MARGE_LIMITS.writePerHour)
-    : await checkRateLimit("marge-read", principal.id, MARGE_LIMITS.readPerHour);
+    ? await checkRateLimit("marge-write", bucket, MARGE_LIMITS.writePerHour)
+    : await checkRateLimit("marge-read", bucket, MARGE_LIMITS.readPerHour);
   if (!withinGlobal || !withinUser) return deny("rate_limit", DENIED.rateLimit);
+  const relayed = relay ? { relayed: true } : {};
 
   // 4. Run. A ToolError is a user-facing sentence; anything else is logged by tool name only.
   try {
     const out = await def.fn(input, principal, {
       dryRun: !isApply,
       via: isApply ? { via: "marge", margeActionId: claims.act!.aid } : undefined,
+      ...(relay ? { relay } : {}),
     });
     // 5. Audit. An apply is audited inside the WS119 function under the existing action name (JC-MG-F).
     if (!isApply) {
       await logAdminAction(principal, "MARGE_READ", {
         targetType: "MargeTool",
         targetId: def.name,
-        metadata: { via: "marge", ctx: claims.ctx, count: out.count, dryRun: def.tier === "write" || def.tier === "dm_write" },
+        metadata: { via: "marge", ctx: claims.ctx, count: out.count, dryRun: def.tier === "write" || def.tier === "dm_write", ...relayed },
       });
     }
     return { content: [{ type: "text", text: out.text }], structuredContent: out.structured };
@@ -337,14 +385,14 @@ export async function runTool(def: ToolDef, input: Record<string, unknown>, call
         await logAdminAction(principal, "MARGE_READ", {
           targetType: "MargeTool",
           targetId: def.name,
-          metadata: { via: "marge", ctx: claims.ctx, count: 0, dryRun: def.tier === "write" || def.tier === "dm_write", refused: true },
+          metadata: { via: "marge", ctx: claims.ctx, count: 0, dryRun: def.tier === "write" || def.tier === "dm_write", refused: true, ...relayed },
         });
       }
-      return errorResult(err.message);
+      return fail(err.message, err.code ?? "invalid_input");
     }
     console.error(`marge tool ${def.name} failed`); // tool name only: error text can echo arguments
     if (isApply) await auditDenied(principal, claims, def.name, "apply_failed");
-    return errorResult(DENIED.problem);
+    return fail(DENIED.problem, "problem");
   }
 }
 
@@ -358,6 +406,7 @@ export const margeHandler = createMcpHandler(
       ...(margeMemoToolsEnabled() ? MEMO_TOOL_DEFS : []),
       ...(margePortcoToolsEnabled() ? PORTCO_TOOL_DEFS : []),
       ...(margeCompanyCreateEnabled() ? COMPANY_TOOL_DEFS : []),
+      ...(margeDropToolsMode() !== "off" ? DROP_TOOL_DEFS : []),
     ];
     for (const def of defs) {
       s.registerTool(def.name, { description: def.description, inputSchema: def.inputSchema }, async (input: Record<string, unknown>) =>

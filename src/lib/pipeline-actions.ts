@@ -3,6 +3,7 @@
 // A pipeline entry is a memo row: shared with the team, in Evaluating, no text (JC-PL-A, JC-PL-B).
 // Names are used only to REFUSE a duplicate, never to link a new entry (F204).
 // Audit metadata carries ids, flags and outcomes; NEVER a company name, notes or a link.
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { logAdminAction } from "@/lib/audit";
 import type { Actor, Via } from "@/lib/board-actions";
@@ -13,6 +14,7 @@ import {
   MEMO_SOURCES,
   matchMemoCompany,
   memoForCompanyWhere,
+  memoUnlinkedWhere,
   validateMemoAsk,
   validateMemoRound,
   type LinkCandidate,
@@ -89,22 +91,31 @@ export async function findPipelineMatch(name: string, ids: { companyId?: string;
 
   // 3. Already in the pipeline: a shared, live memo in any stage. Private memos never match.
   const select = { id: true, decision: true, updatedAt: true, title: true, companyNamePending: true } as const;
-  let found: { id: string; decision: string | null; updatedAt: Date } | null = null;
+  type Found = { id: string; decision: string | null; updatedAt: Date };
+  const live = { visibility: "TEAM", archivedAt: null } as const;
+  /** Shared memos (within `where`) whose normalised pending name or title equals one of `names`. */
+  const byName = async (names: string[], where: Prisma.MemoWhereInput): Promise<Found[]> => {
+    const wanted = new Set(names.map((n) => normalizeCompanyName(n)).filter(Boolean));
+    if (!wanted.size) return [];
+    const rows = await db.memo.findMany({ where: { ...live, ...where }, select, orderBy: { updatedAt: "desc" } });
+    return rows.filter((r) => wanted.has(normalizeCompanyName(r.companyNamePending ?? "")) || wanted.has(normalizeCompanyName(r.title)));
+  };
+  const newest = (rows: (Found | null)[]): Found | null =>
+    rows.filter((r): r is Found => !!r).sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0] ?? null;
+  let found: Found | null;
   if (target) {
-    found = await db.memo.findFirst({
-      where: { visibility: "TEAM", archivedAt: null, ...(target.kind === "company" ? memoForCompanyWhere(target.id) : { portfolioCompanyId: target.id }) },
+    const onTarget = await db.memo.findFirst({
+      where: { ...live, ...(target.kind === "company" ? memoForCompanyWhere(target.id) : { portfolioCompanyId: target.id }) },
       select,
       orderBy: { updatedAt: "desc" },
     });
+    // WS182 fix (gap noted in 4adac6f): an id-matched drop must also catch a shared entry with NO company
+    // link whose name matches exactly (a hand-add typed before the company was in Molly). Linked memos on
+    // other companies are not matched by name.
+    const unlinked = await byName([name, target.name], memoUnlinkedWhere);
+    found = newest([onTarget, ...unlinked]);
   } else {
-    const wanted = normalizeCompanyName(name);
-    if (wanted) {
-      const rows = await db.memo.findMany({ where: { visibility: "TEAM", archivedAt: null }, select, orderBy: { updatedAt: "desc" } });
-      found =
-        rows
-          .filter((r) => normalizeCompanyName(r.companyNamePending ?? "") === wanted || normalizeCompanyName(r.title) === wanted)
-          .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0] ?? null;
-    }
+    found = newest(await byName([name], {}));
   }
   if (found) {
     return {

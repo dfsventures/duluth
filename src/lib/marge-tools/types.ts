@@ -51,7 +51,9 @@ export interface MargePreview {
     | "Add update"
     | "Record metric"
     | "Create company"
-    | "Create company and add update";
+    | "Create company and add update"
+    | "Add to pipeline"
+    | "Take back drop";
   target?: string;
   fields: { label: string; before?: string; after: string }[];
   warnings: string[];
