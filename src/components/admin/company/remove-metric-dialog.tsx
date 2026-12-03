@@ -41,7 +41,7 @@ export function RemoveMetricDialog({
       hint: `Remembered for ${companyName ?? "this company"}.`,
     },
     ...(canSameAs
-      ? [{ key: "same_as" as const, label: "It's the same as …", hint: "Its figures move to the metric you pick, and the name is remembered." }]
+      ? [{ key: "same_as" as const, label: "It's the same as …", hint: "Figures sent under this name go to that metric from now on." }]
       : []),
     { key: "just_remove", label: "Just remove it" },
   ];
