@@ -1,8 +1,8 @@
-# One Pipeline for every company the team is talking to (WS180–WS183, F198–F204, Q165–Q167, 2026-12-03; board B-173)
+# One Pipeline for every company the team is talking to (WS180–WS183, F198–F204, Q165–Q168, 2026-12-03; board B-173)
 
 **Status: PLAN ONLY. Not approved for build.** Revision 3 (2026-12-03). Joseph reframed the idea: not a weekly memo funnel but one **pipeline** of every company the team is talking to (a chat, an intro, a deck in Marge Drop). Being on it commits nothing; the team talks it through at the Tuesday investment meeting; a company worth it moves to "Writing memo" and then follows the stages Molly already has.
 
-Revision 2 (aec88a8) built a separate `MemoDrop` table, a "To sort" list with Pass / Later / Evaluate, a 7-day window, and `drop_list`. **All of that is dropped.** Revision 3 keeps the workstream keys WS180–WS183 (so board cards B-279..B-282 are repurposed, not duplicated) and adds findings F198–F204 and decisions Q165–Q167. Rev 2's Q160–Q163 were answered (H-808) and are not reused. Next free after this plan: **WS184, F205, Q168**.
+Revision 2 (aec88a8) built a separate `MemoDrop` table, a "To sort" list with Pass / Later / Evaluate, a 7-day window, and `drop_list`. **All of that is dropped.** Revision 3 keeps the workstream keys WS180–WS183 (so board cards B-279..B-282 are repurposed, not duplicated) and adds findings F198–F204 and decisions Q165–Q168. Rev 2's Q160–Q163 were answered (H-808) and are not reused. Joseph answered Q165–Q167 on 2026-12-03 (recorded below); Q168 is open. Next free after this plan: **WS184, F205, Q169**.
 
 ## Joseph's decisions this plan builds on (2026-12-03)
 
@@ -16,7 +16,7 @@ Revision 2 (aec88a8) built a separate `MemoDrop` table, a "To sort" list with Pa
 |---|---|
 | No Confirm per drop; `drop_create` uses the ordinary `write` tier (H-808 Q160 A) | **Yes**, unchanged. |
 | `drop_withdraw` by `idempotencyKey`, only while untouched (H-831) | **Yes.** "Untouched" now means: still Evaluating and nobody has edited the entry (WS182.3). |
-| Entries from a drop are owned by the dropper (H-808 Q161 A) | **Yes** when the dropper is a Molly admin. For other droppers see Q165. |
+| Entries from a drop are owned by the dropper (H-808 Q161 A) | **Yes** when the dropper is a Molly admin. Other droppers: the configured default owner (`PIPELINE_DEFAULT_OWNER`), with "Brought by <name>" on the card (Q165, answered). |
 | Shared with the team (H-808 Q161 A) | **Yes.** Every pipeline entry is shared with the team. |
 | 7-day window (Q162 A) | **Moot** (decision 4). |
 | Later stays filed (Q163 A) | **Survives as a fact of the board:** Later is a column; nothing moves by itself. |
@@ -28,7 +28,7 @@ Revision 2 (aec88a8) built a separate `MemoDrop` table, a "To sort" list with Pa
 
 1. **A pipeline entry is a memo row** (same table, `Memo`) that is shared with the team and starts in Evaluating with no text. No new table.
 2. Memos get six optional fields: short **notes**, a **deck link**, **when it entered its stage**, **how it was added**, **brought by** (for droppers not in Molly), and **last dropped**. One db push.
-3. The **Memos page becomes "Pipeline"** (nav, title, back links); the board is the pipeline. A new **Add company** button makes a light entry; each card shows source, who brought it, deck, notes and time in stage. Memo sections appear on the entry's page from Writing memo on.
+3. The **Memos page becomes "Pipeline"** (nav, title, back links; Q167, answered); the board is the pipeline. A new **Add company** button makes a light entry; each card shows source, who brought it, deck, notes and time in stage. The owner can hand any entry to a teammate from the card's ⋯ menu or the entry page. Memo sections appear on the entry's page from Writing memo on.
 4. Marge's **`drop_create`** adds a dropped company to Evaluating, or tells Marge it is already in the pipeline or the portfolio. Never a duplicate.
 5. **`drop_withdraw`** takes back an untouched drop. **`memo_list`** gains a stage filter so Marge can find companies that moved to Writing memo.
 6. Nothing changes for founders, LPs or investor share links. No new service, no new cost line.
@@ -59,7 +59,7 @@ Revision 2 (aec88a8) built a separate `MemoDrop` table, a "To sort" list with Pa
 Rev 2's findings, re-checked: **F190** (Marge Drop writes nothing to Molly) still true. **F191** (Marge writes only memos its requester owns) still true; it is why a drop is owned by the dropper. **F192** (dropper is always an admin) is replaced by F198. **F193** (Molly can't see a human Confirm) still true. **F194** (Molly never calls Marge) still true; WS183 serves it. **F195** (one Confirm per section) is moot: Marge's lead bundles the draft into one Confirm (agreed 2026-11-30). **F196** (Slack deck link opens only for channel members) still true for drop links. **F197** (Undo can't use archive) is moot: no Evaluate step.
 
 ### F198 — Molly has no "investment team" role; the team is the approved admins (INFO, drives Q165)
-Roles are `FOUNDER | ADMIN` (`schema.prisma:12-15`); signing in with Google on the DFS domain creates an approved admin (`google-signin.ts:47-48`). So "a non-admin dropper" is either a DFS person who has never signed in to Molly (Marge already tells them to sign in once, `route.ts:27`), or a channel member outside the DFS domain (refused at `marge-auth.ts:80`). Neither has a Molly user, and `Memo.ownerId` is required (`schema.prisma:1175`), so their entries need a stand-in owner (Q165) and their name stored as text.
+Roles are `FOUNDER | ADMIN` (`schema.prisma:12-15`); signing in with Google on the DFS domain creates an approved admin (`google-signin.ts:47-48`). So "a non-admin dropper" is either a DFS person who has never signed in to Molly (Marge already tells them to sign in once, `route.ts:27`), or a channel member outside the DFS domain (refused at `marge-auth.ts:80`). Neither has a Molly user, and `Memo.ownerId` is required (`schema.prisma:1175`), so their entries need a stand-in owner (Q165: the configured default owner) and their name stored as text.
 
 ### F199 — The memo board already is the pipeline (INFO, drives the reuse choice)
 It has one column per stage, moves with Undo and audit, and the idle nudge (`memo-board.ts:8-68`, `memo-actions.ts:478-505`). Notion-imported memos already sit in its columns with their stages (`importMemo`, `:243-327`). A separate table would duplicate all of it and need a "promote" step that copies data into a memo.
@@ -100,22 +100,22 @@ Given a company name and, optionally, a Molly company id or a deal-ledger id (Ma
 
 1. **Target.** The id if given (a ledger row with a usable Company means that Company, JC-ML-B), else `matchMemoCompany(name, …).confident` (`memos.ts:464`). A `near` match never counts.
 2. **Portfolio.** The target is a Company with stage "ACTIVE", or a ledger row with at least one deal → **`in_portfolio`**. Nothing is created. (A portfolio company's board deck dropped by mistake stops here.)
-3. **Already in the pipeline.** A shared (TEAM), not archived memo, in any stage including Later and Passed, that is on the target (`memoForCompanyWhere` or `portfolioCompanyId`) or, with no target, whose normalised pending name or title equals the normalised name (`normalizeCompanyName`) → **`already_in_pipeline`** with its stage and id. Nothing is created; `lastDroppedAt` is set for a drop (Q166). Several matches: the most recently updated one. Private memos are never matched, so a private draft can't be revealed to a dropper; the team entry is created beside it.
+3. **Already in the pipeline.** A shared (TEAM), not archived memo, in any stage including Later and Passed, that is on the target (`memoForCompanyWhere` or `portfolioCompanyId`) or, with no target, whose normalised pending name or title equals the normalised name (`normalizeCompanyName`) → **`already_in_pipeline`** with its stage and id. Nothing is created and the stage does not change; `lastDroppedAt` is set for a drop, so the card shows "Dropped again <date>" (Q166, answered). Several matches: the most recently updated one. Private memos are never matched, so a private draft can't be revealed to a dropper; the team entry is created beside it.
 4. Otherwise → **`created`**: a new entry, linked only if an id was given (F204). `near` names are listed in the dry run so the person can pass an id instead.
 
-## Decisions for Joseph
+## Joseph's answers (2026-12-03)
 
-**Q165 — Who owns a pipeline entry dropped by someone who isn't in Molly?**
-- **A (recommended).** One team member you name (a setting). Their name is the owner; the card says "Brought by <dropper's name>". They can hand it on (WS181.5). Why: every memo needs an owner in Molly, and one known person is easy to reason about.
-- B. Refuse those drops and have Marge tell the person to sign in to Molly once. Goes against your decision 3, but note that anyone with a DFS Google account becomes a Molly admin just by signing in once (F198); only people outside DFS would really be left out.
+**Q165 — Who owns a pipeline entry dropped by someone who isn't in Molly? → A.** One team member Joseph has named owns them; the card shows "Brought by <dropper's name>". In code and docs this person is only ever **the configured default owner**: the env `PIPELINE_DEFAULT_OWNER` (a Molly admin email, set by Joseph in Vercel). Their name is never written in the repo (it is public). Joseph also asked to be able to change the owner later: the owner of any entry, the default owner included, can hand it to another team member from the Pipeline card's ⋯ menu or from the entry page, not only from Memo details (WS181.5).
 
-**Q166 — A deck arrives for a company already in Later or Passed. What happens?**
-- **A (recommended).** It stays where it is. The card shows "Dropped again 3 Dec", and Marge tells the dropper which stage it is in, so they can raise it on Tuesday or move it themselves. Why: matches your rule that companies move only when someone moves them.
-- B. It moves back to Evaluating by itself.
+**Q166 — A deck arrives for a company already in Later or Passed → A.** It stays where it is, the card shows "Dropped again <date>", and Marge tells the dropper which stage it is in.
 
-**Q167 — Rename the Memos page to "Pipeline"?**
-- **A (recommended).** Yes: the nav item, page title and back links say "Pipeline"; the web address stays `/admin/memos`, so bookmarks keep working; typing "memos" in the command palette still finds it. The memo page itself and its sections still say "memo". Why: the board becomes the whole pipeline, and most cards on it will have no memo yet.
-- B. Keep "Memos".
+**Q167 — Rename the Memos page to "Pipeline" → A, yes.** The nav item, page title and back links say "Pipeline"; the web address stays `/admin/memos`, so bookmarks keep working; typing "memos" in the command palette still finds it. The memo page itself and its sections still say "memo".
+
+## Open question for Joseph
+
+**Q168 — Who may hand a pipeline card to someone else?**
+- **A (recommended). Only its current owner.** Why: Marge drafts only for an entry's owner (F191), so the owner should be the one who decides to pass that on, and the default owner can already hand on every drop they receive.
+- B. Any team member, on any shared entry. Faster on Tuesdays (whoever is at the keyboard can assign), but someone can take a card away from its owner without asking; every change is still in the audit log.
 
 ## Technical judgment calls (flagged, each with a cheap reversal)
 
@@ -128,7 +128,7 @@ Given a company name and, optionally, a Molly company id or a deal-ledger id (Ma
 - **JC-PL-G — notes are plain text up to 1,000 characters**; a drop's summary (up to 600) becomes the notes. Shown as text, never markdown. Reversal: constants.
 - **JC-PL-H — a hand-added deck link is any `https:` link; a dropped one must be a Slack link** (rev 2 JC-FN-C). Reversal: one function.
 - **JC-PL-I — hand-adds follow the same matching and are refused with "Acme is already in the pipeline (Later). Open it."** Reversal: an "Add anyway" button.
-- **JC-PL-J — hand over (change owner) is owner-only**, like the other owner actions (Q117-A). It matters because Marge drafts only for the owner (F191). Reversal: allow any admin while the entry is untouched.
+- **JC-PL-J — hand over (change owner) is owner-only**, like the other owner actions (Q117-A), pending Q168. It matters because Marge drafts only for the owner (F191). Reversal (Q168 B): `transferMemoOwner` checks "approved admin and entry is TEAM" instead of "owner", and the menu item shows on every shared card.
 - **JC-PL-K — drops from people not in Molly are accepted only from the team channel** (assertion context "team"); admins' drops work from anywhere, as board-card writes do. Keeps the relaxed path narrow. Reversal: drop the context check.
 - **JC-PL-L — one switch, `MARGE_DROP_TOOLS` = off | admins | everyone.** "admins" turns on the tools for Molly admins only; "everyone" also accepts people not in Molly. Reversal: n/a.
 - **JC-PL-M — the idle nudge is unchanged** (14 days in Evaluating or Writing memo). With time in stage on every card it may feel noisy; easy to drop Evaluating from `IDLE_STAGES` later.
@@ -219,9 +219,10 @@ Apply: repeat `createKey` → the first entry, `duplicate: true`. Else `findPipe
 Acme                                                  (AB)
 via Marge Drop · Founder Intro · Deck ↗          3 wk in Evaluating
 One-line notes, clamped…
+Brought by Sam Example                  (only when broughtByName is set)
 Dropped again 3 Dec                     (only when lastDroppedAt is after decisionAt)
 ```
-- "Brought by": the owner chip as today; for `broughtByName` the chip tooltip reads "Brought by <name> · owner <owner>".
+- "Brought by" (Q165): a visible line "Brought by <broughtByName>" when set; the owner chip as today, its tooltip "Owner: <owner>". The line stays after a hand over.
 - Deck ↗ opens in a new tab, `rel="noopener noreferrer"`; for Slack links the tooltip "Opens in Slack. Only members of the drop channel can open it." (F196).
 - Time in stage from `timeInStage(decisionAt)`; nothing when null. Date added in the title's tooltip.
 - Memos without the new fields render exactly as today.
@@ -230,7 +231,10 @@ Dropped again 3 Dec                     (only when lastDroppedAt is after decisi
 - Top: the light card in full (source, via, brought by, deck, notes, added on, time in stage). Notes and deck link editable in Memo details by any team member.
 - Sections: hidden when the stage is not Writing memo or later and no section has text; "Start the memo" reveals them (JC-PL-C).
 - H-831 hint, moved: on an entry with `addedVia: "marge_drop"`, in Writing memo, with no section text: "Created from a Marge Drop deck. Ask Marge in a DM to draft it."
-- "Hand over…" in the owner's ⋯ menu: pick an approved admin; `transferMemoOwner(actor, id, { toUserId, expectedVersion })` owner-only (JC-PL-J), bumps version, audits `MEMO_OWNER_CHANGED { memoId, from, to }`.
+- **Hand over (Q165 follow-up).** One `transferMemoOwner(actor, id, { toUserId, expectedVersion })` in `memo-actions.ts`: owner-only (JC-PL-J, Q168), target must be an approved admin, bumps version, audits `MEMO_OWNER_CHANGED { memoId, from, to }` (ids only). Route `POST /api/admin/memos/[id]/owner` (`requireAdmin`, try/catch like its siblings). One dialog, `src/components/admin/memos/hand-over-dialog.tsx` (new): pick a teammate from approved admins, Save. It opens from **two places**, both shown only to the owner:
+  - the entry page: a "Hand over…" item in the ⋯ menu (`memo-dossier.tsx:236-243`, beside "Archive memo", under `memo.canManage`), and the "Owned by <name>" line (`:199`) becomes a button for the owner that opens the same dialog;
+  - the Pipeline board: a "Hand over…" item in the card's ⋯ menu (`memo-board-card.tsx:138-155`, after the "Move to" group, before "Open memo"), shown when `memo.owner.id === me` (`:43` already has `me`; `MemoRow` needs no new field for this). After Save the board reloads and the card's owner chip changes.
+  This covers the default owner handing on any drop they receive. Memo details (`meta-sheet.tsx`) does not gain an owner field.
 
 **WS181.6 Audit labels.** `ACTION_OVERRIDES` in `src/app/admin/audit/audit-table.tsx`: `PIPELINE_ADDED` "Added to pipeline", `PIPELINE_MATCHED` "Drop matched an existing company", `PIPELINE_WITHDRAWN` "Drop taken back", `MEMO_OWNER_CHANGED` "Memo handed over" (Nosa checks).
 
@@ -241,7 +245,7 @@ Dropped again 3 Dec                     (only when lastDroppedAt is after decisi
 - [ ] Add company makes an Evaluating card in one step; a duplicate or portfolio name is refused with a link.
 - [ ] Cards show via, source, deck, notes and time in stage; old memos look exactly as before.
 - [ ] An Evaluating entry's page shows the light card and no empty sections; a Notion memo with text looks as before.
-- [ ] Hand over moves ownership; only the owner sees it.
+- [ ] Hand over moves ownership from the card's ⋯ menu and from the entry page; only the owner sees it; the default owner can hand on a drop brought by someone not in Molly, and "Brought by" stays on the card.
 - [ ] `npm run shoot -- --pages memos,memos-add --viewports desktop,wide,phone` checked side by side with the current shots.
 
 **UX impact.** Visible and intended: the page is called Pipeline, opens on Team, has an Add company button, and cards gain small lines. Moves, Undo, List view, memo writing and share links work as before; founders, LPs and share-link readers see nothing new. **Cost impact.** None.
@@ -252,7 +256,7 @@ Dropped again 3 Dec                     (only when lastDroppedAt is after decisi
 
 **WS182.1 `src/lib/marge-tools/drop-contract.ts` (new; the contract file Marge's lead asked for).** `MARGE_DROP_FLAG = "MARGE_DROP_TOOLS"`, `DROP_TOOL_TIERS = { drop_create: "write", drop_withdraw: "write" }`, the input shapes and the refusal codes. **`tiers.ts`**: `MARGE_DROP_TOOLS`, `margeDropToolsMode(): "off" | "admins" | "everyone"`, `isDropToolName()`, mirroring `:44-53`. **`server.ts`**: `DROP_TOOL_DEFS`, the belt-and-braces refusal next to `:299-301`, the spread in `margeHandler` (`:356-361`). With the switch off, `tools/list` is exactly as today.
 
-**WS182.2 People not in Molly (route).** `src/app/api/mcp/marge/route.ts:60-66`: when `resolvePrincipal` fails, the tool is `drop_create` or `drop_withdraw`, the mode is "everyone", `claims.ctx === "team"` (JC-PL-K), and the reason is `unknown_user`, `domain`, `not_admin` or `not_approved`, the call goes on as a **relayed** call: principal = the pipeline owner from Q165 (env `PIPELINE_DEFAULT_OWNER`, a Molly admin email, re-checked as approved admin on every call; if unset or not an admin, refuse with code `no_pipeline_owner`), plus `relay: { emailHash }` on `MargeCall`. `runTool` rate-limits a relayed call on `relay:<emailHash>` (30 writes an hour) instead of the owner's bucket. Every other tool is refused exactly as today. `identity_conflict` is never relayed.
+**WS182.2 People not in Molly (route).** `src/app/api/mcp/marge/route.ts:60-66`: when `resolvePrincipal` fails, the tool is `drop_create` or `drop_withdraw`, the mode is "everyone", `claims.ctx === "team"` (JC-PL-K), and the reason is `unknown_user`, `domain`, `not_admin` or `not_approved`, the call goes on as a **relayed** call: principal = the configured default owner (Q165; env `PIPELINE_DEFAULT_OWNER`, a Molly admin email, never written in the repo, re-checked as approved admin on every call; if unset or not an admin, refuse with code `no_pipeline_owner`), plus `relay: { emailHash }` on `MargeCall`. `runTool` rate-limits a relayed call on `relay:<emailHash>` (30 writes an hour) instead of the owner's bucket. Every other tool is refused exactly as today. `identity_conflict` is never relayed.
 
 **WS182.3 `src/lib/marge-tools/drops.ts` (new).**
 ```ts
@@ -278,7 +282,8 @@ export const dropWithdrawInput = z.object({ idempotencyKey: z.string(), dryRun: 
 
 **Acceptance.**
 - [ ] With the switch off, Marge sees exactly today's tools; with "admins", a non-admin is refused as today.
-- [ ] A drop by an admin makes an entry owned by them; by someone not in Molly, owned by the pipeline owner with their name shown.
+- [ ] A drop by an admin makes an entry owned by them; by someone not in Molly, owned by the configured default owner with "Brought by <name>" shown.
+- [ ] A drop for a company in Later or Passed leaves it there, sets "Dropped again", and the reply names the stage.
 - [ ] A drop for a pipeline or portfolio company creates nothing and says so.
 - [ ] Withdraw works only on an untouched entry and gives a stable code otherwise.
 
@@ -294,7 +299,7 @@ export const dropWithdrawInput = z.object({ idempotencyKey: z.string(), dryRun: 
 
 ## Order and estimate
 
-1. Joseph answers Q165–Q167.
+1. Joseph answers Q168 (who may hand a card on); it changes one check in WS181, so it does not block WS180.
 2. Send the contract section below to Marge's lead; agree it before WS182 ships.
 3. WS180 → Joseph's db push → WS181 (usable on its own: hand-adds work without Marge) → WS182 → WS183 → Joseph sets the switch and the owner; Marge's lead turns on their side.
 
@@ -319,7 +324,7 @@ No. Marge Drop still takes any document and keeps it in Marge's memory as today.
 > **What changed from revision 2**
 > 1. No "to sort" list and no drop table. `drop_create` adds the company straight to the Pipeline in Evaluating, as a team memo with no text (owned by the dropper), or tells you it is already there.
 > 2. New result `outcome`: `created`, `already_in_pipeline` (with `memoId` and stage) or `in_portfolio` (with company). Dry run and apply both return it. Matching: your `companyId` / `ledgerId` if given, else one exact name match; Molly uses names only to refuse duplicates, never to link.
-> 3. `not_molly_admin` is gone. Drops by people not in Molly are accepted **from the team channel only**; send their display name as new input `droppedByName` (up to 100). The entry is owned by a team member Joseph names. New codes: `name_required`, `no_pipeline_owner`.
+> 3. `not_molly_admin` is gone. Drops by people not in Molly are accepted **from the team channel only**; send their display name as new input `droppedByName` (up to 100). The entry is owned by a configured default owner (`PIPELINE_DEFAULT_OWNER`, a Molly admin Joseph sets) and the card shows "Brought by <droppedByName>". That owner can hand the entry on later; Marge drafts for whoever owns it then. New codes: `name_required`, `no_pipeline_owner`.
 > 4. `drop_list` is gone. Use `memo_list` with new optional `stage` (`evaluating`, `writing_memo`, `invested`, `later`, `passed`) and `stageSince` (YYYY-MM-DD). `memo_list` and `memo_get` also return `stageSince`, `addedVia`, `broughtBy`, `notes`, `deckUrl`, `lastDroppedAt`.
 > 5. `droppedAt` is no longer an input (nothing uses it now). `summary` (plain text, up to 600) becomes the entry's notes; your "From the deck: " prefix is fine.
 > 6. `drop_withdraw { idempotencyKey }` stays: works only while the entry is untouched (still Evaluating, nobody has edited it). Codes: `nothing_to_withdraw`, `touched`.
@@ -329,4 +334,4 @@ No. Marge Drop still takes any document and keeps it in Marge's memory as today.
 > 1. How does Marge decide a dropped file is a pitch deck for a company not yet in the pipeline, as opposed to a portfolio company's board deck or any other document? Only those should call `drop_create`. Molly will still refuse portfolio and pipeline companies as a backstop.
 > 2. Is the Slack display name the right `droppedByName`?
 > 3. DM drops: we assume you don't call `drop_create` for them. Right?
-> 4. For `already_in_pipeline`, will you tell the dropper the stage (for example "Acme is in Later; raise it on Tuesday or move it in Molly")?
+> 4. Joseph decided that a deck for a company already in Later or Passed leaves it where it is (Molly marks it "Dropped again"), and that Marge tells the dropper which stage it is in, for example "Acme is in Later; raise it on Tuesday or move it in Molly". `already_in_pipeline` gives you `stage` for this. Can you add that reply?
