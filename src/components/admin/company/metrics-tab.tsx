@@ -226,13 +226,13 @@ export function MetricsTab({
                         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                           <span>Also called:</span>
                           {metric.alsoCalled.map((alias) => (
-                            <span key={alias.id} className="inline-flex items-center gap-0.5">
+                            <span key={alias.id}>
                               {alias.name}
                               <button
                                 type="button"
                                 onClick={() => handleForgetName(metric.id, alias.id)}
                                 disabled={forgettingRuleId === alias.id}
-                                className="rounded p-0.5 hover:text-foreground disabled:opacity-40"
+                                className="ml-0.5 inline-block rounded p-0.5 align-middle hover:text-foreground disabled:opacity-40"
                                 title="Forget this name"
                                 aria-label={`Forget “${alias.name}” as a name for ${metric.name}`}
                               >
@@ -243,9 +243,9 @@ export function MetricsTab({
                         </p>
                       )}
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex shrink-0 items-center gap-3">
                       {latestValue && (
-                        <span className="text-lg font-semibold">
+                        <span className="whitespace-nowrap text-lg font-semibold">
                           {latestValue.value}
                           {metric.unit ? ` ${metric.unit}` : ""}
                         </span>
