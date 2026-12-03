@@ -14,6 +14,8 @@ interface Props {
   /** Owner chips are hidden on the Mine tab. */
   showOwner: boolean;
   onMove: (id: string, to: ColumnKey) => void;
+  /** WS181.5: the owner's "Hand over…" from a card's ⋯ menu. */
+  onHandOver?: (id: string) => void;
   /** Set by the page after a move so the card plays the landing wash. */
   landedId?: string | null;
 }
@@ -22,7 +24,7 @@ const countLabel = (n: number) => `${n} ${n === 1 ? "memo" : "memos"}`;
 
 // Part 43 (WS142.4): columns by Memo Decision. Owns only view state: the drag in flight, the drop
 // target and which collapsed columns are open. Moves are the page's (optimistic, Undo, conflicts).
-export function MemoBoard({ rows, me, showOwner, onMove, landedId = null }: Props) {
+export function MemoBoard({ rows, me, showOwner, onMove, onHandOver, landedId = null }: Props) {
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropColumn, setDropColumn] = useState<ColumnKey | null>(null);
   const [expanded, setExpanded] = useState<Set<ColumnKey>>(() => new Set());
@@ -77,6 +79,7 @@ export function MemoBoard({ rows, me, showOwner, onMove, landedId = null }: Prop
         dragging={draggingId === m.id}
         landed={landedId === m.id}
         onMoveTo={(to) => onMove(m.id, to)}
+        onHandOver={onHandOver ? () => onHandOver(m.id) : undefined}
         onDragStart={
           desktop
             ? (e) => {

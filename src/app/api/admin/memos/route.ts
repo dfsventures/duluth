@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth-guard";
 import { createMemo } from "@/lib/memo-actions";
 import { memoResponse, memoSummarySelect, readObjectBody } from "@/lib/memo-route";
-import { MEMO_DECISIONS, MEMO_LIST_CAP, MEMO_STATUSES, canEditMemo, memoCompanyRef, memoForCompanyWhere, memoUnlinkedWhere, memoVisibleWhere } from "@/lib/memos";
+import { MEMO_DECISIONS, MEMO_STATUSES, memoListCap, canEditMemo, memoCompanyRef, memoForCompanyWhere, memoUnlinkedWhere, memoVisibleWhere } from "@/lib/memos";
 
 // GET: every memo the signed-in admin may read, with filters. POST: create from the template.
 export async function GET(request: Request) {
@@ -39,16 +39,17 @@ export async function GET(request: Request) {
       });
     }
 
+    const cap = memoListCap(sp.get("cap")); // WS181.2: the board asks for 500
     const found = await db.memo.findMany({
       where: { AND: and },
       select: memoSummarySelect,
       orderBy: { updatedAt: "desc" },
-      take: MEMO_LIST_CAP + 1,
+      take: cap + 1,
     });
-    const memos = found.slice(0, MEMO_LIST_CAP);
+    const memos = found.slice(0, cap);
     return NextResponse.json(
       memos.map((m) => ({ ...m, companyRef: memoCompanyRef(m), canEdit: canEditMemo({ ownerId: m.owner.id, visibility: m.visibility }, user!.id) })),
-      found.length > MEMO_LIST_CAP ? { headers: { "X-Memos-Truncated": "1" } } : undefined
+      found.length > cap ? { headers: { "X-Memos-Truncated": "1" } } : undefined
     );
   } catch (err) {
     console.error("GET /api/admin/memos error:", err);

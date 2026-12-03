@@ -114,6 +114,16 @@ export function decisionAtFromAudit(
   return best;
 }
 
+/** WS181.4: a memo shows the light card's lines only when it has a pipeline field, so older memos look as before. */
+export const hasPipelineFields = (m: {
+  addedVia: string | null;
+  notes: string | null;
+  deckUrl: string | null;
+  decisionAt: string | null;
+  broughtByName: string | null;
+  lastDroppedAt: string | null;
+}) => !!(m.addedVia || m.notes || m.deckUrl || m.decisionAt || m.broughtByName || m.lastDroppedAt);
+
 /** Q166: "Dropped again" shows only when the last drop came after the entry entered its stage (or the stage time is unknown). */
 export function droppedAgain(m: { lastDroppedAt: string | null; decisionAt: string | null }): boolean {
   if (!m.lastDroppedAt) return false;

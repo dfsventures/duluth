@@ -31,10 +31,19 @@ export interface MemoRow {
   tags: string[];
   version: number;
   updatedAt: string;
+  createdAt: string;
   company: { id: string; name: string } | null;
   companyRef: MemoCompanyRef;
   owner: { id: string; name: string | null; email: string };
   canEdit: boolean;
+  // B-173 rev 3 (WS181.2): pipeline fields; null on memos made before them.
+  source: string | null;
+  notes: string | null;
+  deckUrl: string | null;
+  decisionAt: string | null;
+  addedVia: string | null;
+  broughtByName: string | null;
+  lastDroppedAt: string | null;
 }
 
 export interface MemoSectionView {
@@ -64,6 +73,14 @@ export interface MemoView {
   websiteUrl: string | null;
   round: string | null; // B-176
   ask: string | null; // B-176
+  // B-173 rev 3 (WS181.5)
+  notes: string | null;
+  deckUrl: string | null;
+  decisionAt: string | null;
+  addedVia: string | null;
+  broughtByName: string | null;
+  lastDroppedAt: string | null;
+  createdAt: string;
   introCalls: MemoIntroCall[];
   version: number;
   updatedAt: string;
@@ -100,7 +117,25 @@ export function formatDateOnly(iso: string): string {
   });
 }
 
-export const ownerLabel = (o: { name: string | null; email: string }) => o.name?.trim() || o.email;
+/** A memo made before the pipeline fields (tests and fixtures). */
+export const NO_PIPELINE_FIELDS = {
+  source: null,
+  notes: null,
+  deckUrl: null,
+  decisionAt: null,
+  addedVia: null,
+  broughtByName: null,
+  lastDroppedAt: null,
+} as const;
+
+/** WS181.5: an approved admin a memo can be handed to. */
+export interface Teammate {
+  id: string;
+  name: string | null;
+  email: string;
+}
+
+export const ownerLabel =(o: { name: string | null; email: string }) => o.name?.trim() || o.email;
 
 /** Reads `{ error }` from a failed response; falls back to a plain sentence. */
 export async function readError(res: Response, fallback: string): Promise<string> {

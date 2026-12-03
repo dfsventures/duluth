@@ -537,6 +537,53 @@ export async function setMemoVisibility(actor: Actor, id: string, visibility: un
   return { ok: true, value: { id, visibility: to, version: memo.version + 1 } };
 }
 
+/** WS181.5: who a memo can be handed to. Approved admins, by name. */
+export async function loadTeammates(): Promise<{ id: string; name: string | null; email: string }[]> {
+  return db.user.findMany({
+    where: { status: "APPROVED", roles: { has: "ADMIN" } },
+    select: { id: true, name: true, email: true },
+    orderBy: [{ name: "asc" }, { email: "asc" }],
+  });
+}
+
+export const HAND_OVER_MESSAGES = {
+  chooseTeammate: "Choose a teammate.",
+  notTeammate: "That person isn't an approved admin in Molly.",
+} as const;
+
+/**
+ * B-173 rev 3 (WS181.5, Q168-A). Hand a memo to another team member. Owner only (JC-PL-J), the new
+ * owner must be an approved admin, version-checked on `expectedVersion`, bumps the version, audited
+ * MEMO_OWNER_CHANGED with ids only. "Brought by" stays as it was.
+ */
+export async function transferMemoOwner(
+  actor: Actor,
+  id: string,
+  body: { toUserId?: unknown; expectedVersion?: unknown }
+): Promise<MemoResult<{ id: string; ownerId: string; version: number }>> {
+  const memo = await loadVisible(actor.id, id, { ...HEAD, version: true });
+  if (!memo) return fail(404, MEMO_MESSAGES.notFound);
+  if (!canManageMemo(memo, actor.id)) return fail(403, MEMO_MESSAGES.ownerOnly);
+  if (!isVersion(body.expectedVersion)) return fail(400, MEMO_MESSAGES.expectedVersion);
+  if (typeof body.toUserId !== "string" || !body.toUserId) return fail(400, HAND_OVER_MESSAGES.chooseTeammate);
+  if (memo.version !== body.expectedVersion) return fail(409, MEMO_MESSAGES.staleMemo);
+  if (body.toUserId === memo.ownerId) return { ok: true, value: { id, ownerId: memo.ownerId, version: memo.version } };
+  const to = await db.user.findFirst({ where: { id: body.toUserId, status: "APPROVED", roles: { has: "ADMIN" } }, select: { id: true } });
+  if (!to) return fail(400, HAND_OVER_MESSAGES.notTeammate);
+  const r = await db.memo.updateMany({
+    where: { id, ownerId: actor.id, version: body.expectedVersion },
+    data: { ownerId: to.id, version: { increment: 1 } },
+  });
+  if (r.count === 0) return fail(409, MEMO_MESSAGES.staleMemo);
+  const version = body.expectedVersion + 1;
+  await logAdminAction(actor, "MEMO_OWNER_CHANGED", {
+    targetType: "Memo",
+    targetId: id,
+    metadata: { memoId: id, from: memo.ownerId, to: to.id, version },
+  });
+  return { ok: true, value: { id, ownerId: to.id, version } };
+}
+
 export async function archiveMemo(actor: Actor, id: string): Promise<MemoResult<{ id: string }>> {
   const memo = await loadVisible(actor.id, id, { ...HEAD });
   if (!memo) return fail(404, MEMO_MESSAGES.notFound);

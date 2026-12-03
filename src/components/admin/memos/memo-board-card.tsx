@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Link2Off, MoreHorizontal, NotebookText } from "lucide-react";
+import { Forward, Link2Off, MoreHorizontal, NotebookText } from "lucide-react";
+import { droppedAgain, hasPipelineFields, isSlackLink, timeInStage } from "@/lib/pipeline";
 import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
@@ -31,12 +32,69 @@ interface Props {
   /** Just moved: plays the landing wash. */
   landed?: boolean;
   onMoveTo: (to: ColumnKey) => void;
+  /** WS181.5: shown to the owner only. */
+  onHandOver?: () => void;
   onDragStart?: (e: React.DragEvent) => void;
   onDragEnd?: () => void;
 }
 
+/** "3 Dec" (year added when it is not this year). */
+function shortDate(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
+}
+
+
+/** WS181.4: via · source · Deck ↗ with the time in stage, then notes, Brought by and Dropped again. */
+function PipelineLines({ memo }: { memo: MemoRow }) {
+  const stageTime = timeInStage(memo.decisionAt, memo.decision);
+  const slack = !!memo.deckUrl && isSlackLink(memo.deckUrl);
+  const bits: React.ReactNode[] = [];
+  if (memo.addedVia === "marge_drop") bits.push(<span key="via">via Marge Drop</span>);
+  if (memo.source) bits.push(<span key="src">{memo.source}</span>);
+  if (memo.deckUrl)
+    bits.push(
+      <a
+        key="deck"
+        href={memo.deckUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        draggable={false}
+        title={slack ? "Opens in Slack. Only members of the drop channel can open it." : undefined}
+        className="text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        Deck ↗
+      </a>
+    );
+  return (
+    <div className="mt-1.5 space-y-0.5 text-xs text-muted-foreground v2:text-meta">
+      {(bits.length > 0 || stageTime) && (
+        <p className="flex items-baseline gap-2">
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+            {/* The dot travels with the item after it, so a wrapped line never ends on a dot. */}
+            {bits.map((b, i) => (
+              <span key={i} className="inline-flex items-baseline gap-x-1.5 whitespace-nowrap">
+                {i > 0 && <span aria-hidden="true">·</span>}
+                {b}
+              </span>
+            ))}
+          </span>
+          {stageTime && <span className="ml-auto shrink-0 whitespace-nowrap">{stageTime}</span>}
+        </p>
+      )}
+      {memo.notes && (
+        <p className="line-clamp-1 break-words text-secondary" title={memo.notes}>
+          {memo.notes}
+        </p>
+      )}
+      {memo.broughtByName && <p className="truncate">Brought by {memo.broughtByName}</p>}
+      {droppedAgain(memo) && memo.lastDroppedAt && <p className="text-tone-amber-ink">Dropped again {shortDate(memo.lastDroppedAt)}</p>}
+    </div>
+  );
+}
+
 // Part 43 (WS142.5): copies the team board card's markup and patterns (JC-MB-B), without its team-only features.
-export function MemoBoardCard({ memo, me, desktop, showOwner, dragging = false, landed = false, onMoveTo, onDragStart, onDragEnd }: Props) {
+export function MemoBoardCard({ memo, me, desktop, showOwner, dragging = false, landed = false, onMoveTo, onHandOver, onDragStart, onDragEnd }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
   const here = columnOf(memo.decision);
   const ownerName = ownerLabel(memo.owner);
@@ -57,6 +115,9 @@ export function MemoBoardCard({ memo, me, desktop, showOwner, dragging = false, 
   );
   const editable = memo.canEdit;
   const href = `/admin/memos/${memo.id}`;
+  // B-173 rev 3 (WS181.4): the light card's lines show only on memos that have a pipeline field, so older memos look as before.
+  const pipeline = hasPipelineFields(memo);
+  const isOwner = !!me && memo.owner.id === me;
 
   // Keyboard: `m` opens the menu, Alt+Left/Right moves to the neighbouring column.
   function onKeyDown(e: React.KeyboardEvent) {
@@ -100,7 +161,7 @@ export function MemoBoardCard({ memo, me, desktop, showOwner, dragging = false, 
           href={href}
           draggable={false}
           data-card-title
-          title={memo.title}
+          title={pipeline ? `${memo.title} · Added ${shortDate(memo.createdAt)}` : memo.title}
           className="line-clamp-2 min-w-0 flex-1 break-words text-left text-sm text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring v2:line-clamp-3 v2:text-row v2:hover:no-underline v2:focus-visible:ring-0"
         >
           {memo.title}
@@ -147,6 +208,12 @@ export function MemoBoardCard({ memo, me, desktop, showOwner, dragging = false, 
                 <DropdownMenuSeparator />
               </>
             )}
+            {isOwner && onHandOver && (
+              <DropdownMenuItem onSelect={onHandOver}>
+                <Forward aria-hidden="true" className="h-3.5 w-3.5" />
+                Hand over…
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem asChild>
               <Link href={href}>
                 <NotebookText aria-hidden="true" className="h-3.5 w-3.5" />
@@ -162,6 +229,8 @@ export function MemoBoardCard({ memo, me, desktop, showOwner, dragging = false, 
           <MemoCompanyLabel companyRef={memo.companyRef} noneLabel="No company" badge={false} />
         </p>
       )}
+
+      {pipeline && <PipelineLines memo={memo} />}
 
       <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground v2:mt-2 v2:gap-2 v2:text-meta">
         <span aria-hidden="true" className={cn("h-2 w-2 shrink-0", dot, "v2:rounded-full")} />

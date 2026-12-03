@@ -9,7 +9,7 @@ import { CitationChips } from "@/components/admin/memos/citation-chips";
 import { CitationsEditor } from "@/components/admin/memos/citations-editor";
 import { MemoBoardCard } from "@/components/admin/memos/memo-board-card";
 import { MemoBoard } from "@/components/admin/memos/memo-board";
-import type { MemoRow, MemoSectionView } from "@/components/admin/memos/types";
+import { NO_PIPELINE_FIELDS, type MemoRow, type MemoSectionView } from "@/components/admin/memos/types";
 
 const section = (over: Partial<MemoSectionView> = {}): MemoSectionView => ({
   key: "team",
@@ -98,6 +98,8 @@ const memoRow = (over: Partial<MemoRow> = {}): MemoRow => ({
   companyRef: { kind: "none" } as MemoRow["companyRef"],
   owner: { id: "u1", name: "Sam Example", email: "sam@example.com" },
   canEdit: true,
+  createdAt: "2026-09-01T10:00:00.000Z",
+  ...NO_PIPELINE_FIELDS,
   ...over,
 });
 const card = (m: MemoRow, desktop: boolean, showOwner = true) =>

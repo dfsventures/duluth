@@ -142,7 +142,15 @@ vi.mock("@/lib/db", () => {
         return l ? { companyId: null, ...l, _count: { deals: l.deals ?? 0, mentions: 0 } } : null;
       }),
       findMany: vi.fn(async () => state.ledger),
+      findFirst: vi.fn(async ({ where }: Row) => {
+        const l = state.ledger.find((x) => x.companyId === where.companyId);
+        return l ? { ...l, _count: { deals: l.deals ?? 0 } } : null;
+      }),
       delete: vi.fn(async ({ where }: Row) => void (state.ledger = state.ledger.filter((x) => x.id !== where.id))),
+    },
+    user: {
+      // WS181.5: approved admins are u1, u2 and u3; u4 is a founder.
+      findFirst: vi.fn(async ({ where }: Row) => (["u1", "u2", "u3"].includes(where.id) && where.status === "APPROVED" && where.roles?.has === "ADMIN" ? { id: where.id } : null)),
     },
     memoTemplate: {
       findFirst: vi.fn(async () => [...state.templates].sort((a, b) => b.version - a.version)[0] ?? null),
@@ -163,6 +171,8 @@ import { GET as revGET, POST as revPOST } from "@/app/api/admin/memos/[id]/secti
 import { GET as suggestGET } from "@/app/api/admin/memos/[id]/company-suggestion/route";
 import { DELETE as linkDELETE, POST as linkPOST } from "@/app/api/admin/memos/[id]/link-company/route";
 import { POST as decisionPOST } from "@/app/api/admin/memos/[id]/decision/route";
+import { POST as ownerPOST } from "@/app/api/admin/memos/[id]/owner/route";
+import { POST as pipelinePOST } from "@/app/api/admin/memos/pipeline/route";
 import { DELETE as ledgerDELETE } from "@/app/api/admin/portfolio-companies/[id]/route";
 import { POST as previewPOST } from "@/app/api/admin/memos/preview/route";
 import { GET as tplGET, PUT as tplPUT } from "@/app/api/admin/memos/template/route";
@@ -938,5 +948,99 @@ describe("decision move (Part 43)", () => {
     const at = await list(); // exactly 200: not truncated
     expect(((await json(at)) as Row[]).length).toBe(200);
     expect(at.headers.get("X-Memos-Truncated")).toBeNull();
+  });
+
+  it("WS181.2: the board's ?cap= is honoured up to 500 and keeps the truncation header", async () => {
+    for (let i = 0; i < 600; i++) state.memos.push({ id: `bulk${i}`, title: "Acme", ownerId: "u1", visibility: "TEAM", status: "DRAFT", version: 1, archivedAt: null, companyId: null, sections: [] });
+    const list = async (q: string) => listGET(new Request(`https://molly.dfs.vc/api/admin/memos${q}`));
+    const board = await list("?cap=500");
+    expect(((await json(board)) as Row[]).length).toBe(500);
+    expect(board.headers.get("X-Memos-Truncated")).toBe("1");
+    expect(((await json(await list("?cap=9999"))) as Row[]).length).toBe(500); // clamped
+    expect(((await json(await list("?cap=abc"))) as Row[]).length).toBe(200); // ignored
+    expect(((await json(await list(""))) as Row[]).length).toBe(200); // the list's default is unchanged
+  });
+});
+
+describe("Add company (WS181.3)", () => {
+  const add = (body: Row) => pipelinePOST(req("POST", body));
+
+  it("creates one shared Evaluating entry owned by the caller (201); smuggled fields are ignored", async () => {
+    as(U2);
+    const r = await add({ companyName: "Example Labs", source: "Founder Intro", notes: "Met at a demo day.", addedVia: "marge_drop", broughtByName: "Sam Example", ownerId: "u1", round: "Seed" });
+    expect(r.status).toBe(201);
+    const body = await json(r);
+    expect(body.outcome).toEqual({ kind: "created" });
+    expect(state.memos.find((m) => m.id === body.memoId)).toMatchObject({
+      title: "Example Labs", ownerId: "u2", visibility: "TEAM", decision: "IN_PROGRESS", addedVia: "hand", broughtByName: null, round: null, notes: "Met at a demo day.",
+    });
+    expect(audit.logAdminAction.mock.calls.at(-1)![1]).toBe("PIPELINE_ADDED");
+  });
+
+  it("a dry run writes nothing; a name already in the pipeline is refused with its id and stage (200)", async () => {
+    const before = state.memos.length;
+    const dry = await json(await add({ companyName: "Team memo", dryRun: true }));
+    expect(dry.outcome).toEqual({ kind: "already_in_pipeline", memoId: "team", stage: null });
+    const fresh = await add({ companyName: "Brand New Co", dryRun: true });
+    expect(fresh.status).toBe(200);
+    expect((await json(fresh)).outcome).toEqual({ kind: "created" });
+    expect(state.memos.length).toBe(before);
+    expect(audit.logAdminAction).not.toHaveBeenCalled();
+    const apply = await add({ companyName: "Team memo" });
+    expect(apply.status).toBe(200);
+    expect(state.memos.length).toBe(before);
+  });
+
+  it("validates the name and the deck link", async () => {
+    expect((await add({ companyName: "" })).status).toBe(400);
+    expect((await add({ companyName: "Acme Two", deckUrl: "http://example.com" })).status).toBe(400);
+    expect((await pipelinePOST(new Request("https://x", { method: "POST", body: "nope" }))).status).toBe(400);
+  });
+
+  it("refuses founders before any database access", async () => {
+    vi.mocked(requireAdmin).mockResolvedValue({ user: null, error: NextResponse.json({ error: "no" }, { status: 403 }) } as never);
+    state.calls = 0;
+    expect((await add({ companyName: "Acme" })).status).toBe(403);
+    expect((await ownerPOST(req("POST", { toUserId: "u2", expectedVersion: 1 }), ctx("team"))).status).toBe(403);
+    expect(state.calls).toBe(0);
+  });
+});
+
+describe("Hand over (WS181.5, Q168-A)", () => {
+  const find = (id: string) => state.memos.find((m) => m.id === id)!;
+  const hand = (id: string, body: Row) => ownerPOST(req("POST", body), ctx(id));
+
+  it("the owner hands a memo to an approved admin: version bumps, audit has ids only", async () => {
+    const r = await hand("team", { toUserId: "u3", expectedVersion: 1 });
+    expect(r.status).toBe(200);
+    expect(await json(r)).toEqual({ id: "team", ownerId: "u3", version: 2 });
+    expect(find("team")).toMatchObject({ ownerId: "u3", version: 2 });
+    const call = audit.logAdminAction.mock.calls.at(-1)!;
+    expect(call[1]).toBe("MEMO_OWNER_CHANGED");
+    expect(call[2].metadata).toEqual({ memoId: "team", from: "u1", to: "u3", version: 2 });
+    expect(JSON.stringify(call)).not.toContain("Team memo");
+  });
+
+  it("only the owner: another admin on a team memo gets 403; a private memo is 404", async () => {
+    as(U2);
+    expect((await hand("team", { toUserId: "u2", expectedVersion: 1 })).status).toBe(403);
+    expect((await hand("private", { toUserId: "u2", expectedVersion: 1 })).status).toBe(404);
+    expect(find("team").ownerId).toBe("u1");
+  });
+
+  it("the new owner must be an approved admin; a stale version is 409; no target is 400", async () => {
+    expect((await hand("team", { toUserId: "u4", expectedVersion: 1 })).status).toBe(400);
+    expect((await hand("team", { toUserId: "nobody", expectedVersion: 1 })).status).toBe(400);
+    expect((await hand("team", { expectedVersion: 1 })).status).toBe(400);
+    expect((await hand("team", { toUserId: "u2" })).status).toBe(400);
+    expect((await hand("team", { toUserId: "u2", expectedVersion: 7 })).status).toBe(409);
+    expect(find("team")).toMatchObject({ ownerId: "u1", version: 1 });
+    expect(audit.logAdminAction).not.toHaveBeenCalled();
+  });
+
+  it("brought by stays after a hand over", async () => {
+    find("team").broughtByName = "Sam Example";
+    await hand("team", { toUserId: "u2", expectedVersion: 1 });
+    expect(find("team")).toMatchObject({ ownerId: "u2", broughtByName: "Sam Example" });
   });
 });

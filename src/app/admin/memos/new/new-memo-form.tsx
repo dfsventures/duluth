@@ -51,7 +51,7 @@ export default function NewMemoForm({ targets }: { targets: LinkTargets }) {
     <AppShell width="narrow">
       {/* Page types v1, §4.3 form variant: the editor bar holds the way back and the actions. */}
       <ComposerTopBar
-        back={{ href: "/admin/memos", label: "Memos" }}
+        back={{ href: "/admin/memos", label: "Pipeline" }}
         draftLabel="Not saved yet"
         showPublish={false}
         secondaryActions={

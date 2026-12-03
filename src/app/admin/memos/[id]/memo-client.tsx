@@ -10,14 +10,16 @@ import { MetaSheet } from "@/components/admin/memos/meta-sheet";
 import { SharePanel } from "@/components/admin/memos/share-panel";
 import { LinkCompanyDialog } from "@/components/admin/memos/link-company-dialog";
 import { MemoDossier } from "@/components/admin/memos/memo-dossier";
-import { readError, refValue, type LinkTargets, type MemoView } from "@/components/admin/memos/types";
+import { HandOverDialog } from "@/components/admin/memos/hand-over-dialog";
+import { readError, refValue, type LinkTargets, type MemoView, type Teammate } from "@/components/admin/memos/types";
 
 type Suggestion = { id: string; name: string; kind?: "ledger" };
 
-export default function MemoClient({ memo, targets }: { memo: MemoView; targets: LinkTargets }) {
+export default function MemoClient({ memo, targets, teammates }: { memo: MemoView; targets: LinkTargets; teammates: Teammate[] }) {
   const router = useRouter();
   const confirm = useConfirm();
   const [showMeta, setShowMeta] = useState(false);
+  const [handingOver, setHandingOver] = useState(false);
   const [showShare, setShowShare] = useState(false);
   const [linking, setLinking] = useState(false);
   const [suggestion, setSuggestion] = useState<Suggestion | null>(null);
@@ -82,6 +84,18 @@ export default function MemoClient({ memo, targets }: { memo: MemoView; targets:
   const overlays = (
     <>
       {showMeta && <MetaSheet memo={memo} onClose={() => setShowMeta(false)} onSaved={refresh} />}
+      {handingOver && (
+        <HandOverDialog
+          memoId={memo.id}
+          title={memo.title}
+          version={memo.version}
+          ownerId={memo.owner.id}
+          teammates={teammates}
+          onClose={() => setHandingOver(false)}
+          // A private memo leaves the old owner's reach once handed over: go back to the Pipeline.
+          onDone={() => (memo.visibility === "TEAM" ? refresh() : router.push("/admin/memos"))}
+        />
+      )}
       {showShare && <SharePanel memo={memo} onClose={() => setShowShare(false)} onChanged={refresh} />}
       {linking && (
         <LinkCompanyDialog
@@ -110,6 +124,7 @@ export default function MemoClient({ memo, targets }: { memo: MemoView; targets:
           onChanged={refresh}
           onEditDetails={() => setShowMeta(true)}
           onChangeCompany={() => setLinking(true)}
+          onHandOver={memo.canManage ? () => setHandingOver(true) : undefined}
         />
       </div>
       {overlays}

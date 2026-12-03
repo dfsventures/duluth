@@ -7,7 +7,9 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { ModalSheet } from "@/components/ui/sheet";
 import { toast } from "@/lib/toast";
+import { Textarea } from "@/components/ui/textarea";
 import { MEMO_LIMITS, MEMO_SOURCES } from "@/lib/memos";
+import { PIPELINE_LIMITS } from "@/lib/pipeline";
 import { readError, type MemoIntroCall, type MemoView } from "./types";
 
 /** Edit the memo's details (title, source, round, ask, tags, intro date, website, intro calls). Carries the memo `version`; a 409 says so. */
@@ -20,6 +22,8 @@ export function MetaSheet({ memo, onClose, onSaved }: { memo: MemoView; onClose:
   const [round, setRound] = useState(memo.round ?? "");
   const [ask, setAsk] = useState(memo.ask ?? "");
   const [pending, setPending] = useState(memo.companyNamePending ?? "");
+  const [deckUrl, setDeckUrl] = useState(memo.deckUrl ?? ""); // B-173 rev 3 (WS180.3)
+  const [notes, setNotes] = useState(memo.notes ?? "");
   const [calls, setCalls] = useState<MemoIntroCall[]>(memo.introCalls);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -48,6 +52,8 @@ export function MetaSheet({ memo, onClose, onSaved }: { memo: MemoView; onClose:
         round: round.trim() || null,
         ask: ask.trim() || null,
         introCalls: calls.map((c) => ({ ...c, label: c.label.trim() })),
+        deckUrl: deckUrl.trim() || null,
+        notes: notes.trim() || null,
       };
       if (showPending) body.companyNamePending = pending;
       const res = await fetch(`/api/admin/memos/${memo.id}`, {
@@ -102,6 +108,8 @@ export function MetaSheet({ memo, onClose, onSaved }: { memo: MemoView; onClose:
           onChange={(e) => setWebsiteUrl(e.target.value)}
           placeholder="https://"
         />
+        <Input id="meta-deck" label="Deck link" value={deckUrl} maxLength={PIPELINE_LIMITS.url} onChange={(e) => setDeckUrl(e.target.value)} placeholder="https://" />
+        <Textarea id="meta-notes" label="Notes" value={notes} maxLength={PIPELINE_LIMITS.notes} rows={3} onChange={(e) => setNotes(e.target.value)} />
         <div className="space-y-2">
           <p className="label">Intro calls</p>
           {calls.map((c, i) => (

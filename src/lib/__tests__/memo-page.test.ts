@@ -19,6 +19,7 @@ const m = vi.hoisted(() => ({
   company: { findMany: vi.fn() },
   portfolioCompany: { findMany: vi.fn() },
   memoTemplate: { findFirst: vi.fn() },
+  user: { findMany: vi.fn(async () => []) }, // WS181.5: teammates for Hand over (owner only)
 }));
 vi.mock("@/lib/db", () => ({ db: m }));
 vi.mock("../../app/admin/memos/[id]/memo-client", () => ({ default: () => null }));
@@ -40,6 +41,7 @@ const memoRow = (over: Record<string, unknown> = {}) => ({
   introCalls: [{ label: "Call", url: "javascript:alert(1)" }],
   version: 1,
   updatedAt: new Date("2026-10-20T10:00:00.000Z"),
+  createdAt: new Date("2026-10-01T10:00:00.000Z"),
   companyNamePending: null,
   company: null,
   owner: { id: "u1", name: "Sam Partner", email: "admin@example.com" },
@@ -154,8 +156,9 @@ describe("the memo page", () => {
 });
 
 describe("navigation", () => {
-  it("has Memos under Company Operations with the g m shortcut", () => {
+  it("has Pipeline (was Memos) under Company Operations with the g m shortcut; \"memos\" still finds it", () => {
     const ops = ADMIN_NAV_GROUPS.find((g) => g.label === "Company Operations")!;
-    expect(ops.items).toContainEqual(expect.objectContaining({ label: "Memos", href: "/admin/memos", goto: "m" }));
+    expect(ops.items).toContainEqual(expect.objectContaining({ label: "Pipeline", href: "/admin/memos", goto: "m" }));
+    expect(ops.items.find((i) => i.href === "/admin/memos")!.keywords).toContain("memos");
   });
 });

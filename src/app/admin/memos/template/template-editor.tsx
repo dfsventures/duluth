@@ -71,7 +71,7 @@ export default function TemplateEditor({ version, sections }: { version: number;
     <AppShell width="narrow">
       {/* Page types v1, §4.3 form variant: the editor bar holds the way back and the action. */}
       <ComposerTopBar
-        back={{ href: "/admin/memos", label: "Memos" }}
+        back={{ href: "/admin/memos", label: "Pipeline" }}
         draftLabel={`Version ${version}`}
         showPublish={false}
         secondaryActions={

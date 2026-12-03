@@ -58,6 +58,11 @@ const PAGES: Record<string, string> = {
   "company-new": "/admin/companies/new",
   "memo-new": "/admin/memos/new",
   "memo-template": "/admin/memos/template",
+  // B-173 rev 3 (WS181.7): the Pipeline's Add company dialog (a name already in the pipeline typed in),
+  // the seeded "Acme" entry's page (an Evaluating card), and the Hand over dialog from that card's ⋯ menu.
+  "memos-add": "/admin/memos",
+  "memo-entry": "/admin/memos",
+  "memo-handover": "/admin/memos",
   "update-new": "/admin/companies", // the first company's new-update composer
   // Page types v1: the second tabs of Updates and Funds (the old /admin/templates and /admin/sync).
   templates: "/admin/updates?tab=templates",
@@ -721,6 +726,42 @@ async function main() {
         if (ok && vpKey === "phone" && process.argv.includes("--tall")) {
           await page.evaluate(TALL_JS).catch(() => {});
           await page.waitForTimeout(200);
+        }
+        // WS181.7: steps that happen before the picture.
+        if (ok && key === "memos-add") {
+          const add = page.getByRole("button", { name: "Add company" }).first();
+          if ((await add.count()) > 0) {
+            await add.click();
+            await page.locator("#add-company-name").waitFor({ timeout: 5000 }).catch(() => {});
+            await page.locator("#add-company-name").fill("Example Labs").catch(() => {});
+            await page.getByText("is already in the pipeline").waitFor({ timeout: 5000 }).catch(() => {});
+            await page.waitForTimeout(200);
+          } else {
+            console.warn("  no Add company button on the Pipeline page");
+          }
+        }
+        if (ok && (key === "memo-entry" || key === "memo-handover")) {
+          const title = page.locator("[data-card-title]:visible", { hasText: /^Acme$/ }).first();
+          await title.waitFor({ timeout: ROW_WAIT_MS }).catch(() => {});
+          if ((await title.count()) === 0) {
+            console.warn("  no Acme card on the Pipeline board (run setup.ts again?)");
+            ok = false;
+          } else if (key === "memo-entry") {
+            const href = await title.getAttribute("href");
+            ok = href ? await open(page, `${key} ${tag}`, href) : false;
+          } else {
+            await page.locator('button[aria-label="Actions for \\"Acme\\""]:visible').first().click({ force: true }).catch(() => {});
+            const item = page.getByRole("menuitem", { name: "Hand over…" });
+            await item.waitFor({ timeout: 5000 }).catch(() => {});
+            if ((await item.count()) > 0) {
+              await item.click();
+              await page.locator("#hand-over-to").waitFor({ timeout: 5000 }).catch(() => {});
+              await page.waitForTimeout(300);
+            } else {
+              console.warn("  no Hand over item in the Acme card's menu");
+              ok = false;
+            }
+          }
         }
         if (ok) await snap(page, `${key}__${tag}.png`);
         if (ok && withFocus && v.look === "new" && vpKey === viewportKeys[0]) await focusWalk(page, key, tag);

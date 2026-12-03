@@ -20,7 +20,7 @@ import { BoardColumn } from "@/components/admin/board/board-column";
 import { CardPane } from "@/components/admin/board/card-sheet";
 import { MemoBoardCard } from "@/components/admin/memos/memo-board-card";
 import type { BoardCardData } from "@/components/admin/board/types";
-import type { MemoRow } from "@/components/admin/memos/types";
+import { NO_PIPELINE_FIELDS, type MemoRow } from "@/components/admin/memos/types";
 
 const card = (over: Partial<BoardCardData> = {}): BoardCardData => ({
   id: "c1",
@@ -207,6 +207,8 @@ describe("Memo board tile", () => {
     companyRef: { kind: "none" },
     owner: { id: "u1", name: "Sample Person", email: "sample@example.com" },
     canEdit: true,
+    createdAt: "2020-01-01T00:00:00.000Z",
+    ...NO_PIPELINE_FIELDS,
   };
   const html = renderToStaticMarkup(
     <MemoBoardCard memo={memo} me="u1" desktop showOwner onMoveTo={noop} />

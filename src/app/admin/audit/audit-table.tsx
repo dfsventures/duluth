@@ -44,6 +44,11 @@ const ACTION_LABELS: Record<string, string> = {
 const ACTION_OVERRIDES: Record<string, string> = {
   MEMO_DECISION_CHANGED: "Memo stage changed",
   MEMO_ROUND_ASK_CHANGED: "Memo round or ask changed",
+  // B-173 rev 3 (WS181.6)
+  PIPELINE_ADDED: "Added to pipeline",
+  PIPELINE_MATCHED: "Drop matched an existing company",
+  PIPELINE_WITHDRAWN: "Drop taken back",
+  MEMO_OWNER_CHANGED: "Memo handed over",
   BROADCAST_PUBLISHED: "Broadcast sent",
   BROADCAST_RETRIED: "Broadcast retried for unsent contacts",
   BOARD_CARD_CREATED: "Board item created",

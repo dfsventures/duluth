@@ -46,6 +46,13 @@ export type CitationKind = (typeof CITATION_KINDS)[number];
 
 /** F140 (Part 43): the list returns at most this many memos and says so when it cut. */
 export const MEMO_LIST_CAP = 200;
+/** B-173 rev 3 (JC-PL-E, F201): the board may ask for up to this many (`?cap=`); the route clamps to it. */
+export const MEMO_BOARD_CAP = 500;
+/** The list cap for a `?cap=` value: a whole number, clamped to 1..MEMO_BOARD_CAP; anything else is MEMO_LIST_CAP. */
+export function memoListCap(raw: string | null): number {
+  const n = raw && /^\d+$/.test(raw) ? Number(raw) : NaN;
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, MEMO_BOARD_CAP) : MEMO_LIST_CAP;
+}
 
 // JC-MM-E
 export const MEMO_LIMITS = {

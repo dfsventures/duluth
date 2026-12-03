@@ -1,8 +1,8 @@
 # One Pipeline for every company the team is talking to (WS180–WS183, F198–F204, Q165–Q168, 2026-12-03; board B-173)
 
-**Status: PLAN ONLY. Not approved for build.** Revision 3 (2026-12-03). Joseph reframed the idea: not a weekly memo funnel but one **pipeline** of every company the team is talking to (a chat, an intro, a deck in Marge Drop). Being on it commits nothing; the team talks it through at the Tuesday investment meeting; a company worth it moves to "Writing memo" and then follows the stages Molly already has.
+**Joseph approved the build on 2026-12-03.** Revision 3 (2026-12-03). Joseph reframed the idea: not a weekly memo funnel but one **pipeline** of every company the team is talking to (a chat, an intro, a deck in Marge Drop). Being on it commits nothing; the team talks it through at the Tuesday investment meeting; a company worth it moves to "Writing memo" and then follows the stages Molly already has.
 
-Revision 2 (aec88a8) built a separate `MemoDrop` table, a "To sort" list with Pass / Later / Evaluate, a 7-day window, and `drop_list`. **All of that is dropped.** Revision 3 keeps the workstream keys WS180–WS183 (so board cards B-279..B-282 are repurposed, not duplicated) and adds findings F198–F204 and decisions Q165–Q168. Rev 2's Q160–Q163 were answered (H-808) and are not reused. Joseph answered Q165–Q167 on 2026-12-03 (recorded below); Q168 is open. Next free after this plan: **WS184, F205, Q169**.
+Revision 2 (aec88a8) built a separate `MemoDrop` table, a "To sort" list with Pass / Later / Evaluate, a 7-day window, and `drop_list`. **All of that is dropped.** Revision 3 keeps the workstream keys WS180–WS183 (so board cards B-279..B-282 are repurposed, not duplicated) and adds findings F198–F204 and decisions Q165–Q168. Rev 2's Q160–Q163 were answered (H-808) and are not reused. Joseph answered Q165–Q168 on 2026-12-03 (recorded below). Next free after this plan: **WS184, F205, Q169**.
 
 ## Joseph's decisions this plan builds on (2026-12-03)
 
@@ -111,11 +111,7 @@ Given a company name and, optionally, a Molly company id or a deal-ledger id (Ma
 
 **Q167 — Rename the Memos page to "Pipeline" → A, yes.** The nav item, page title and back links say "Pipeline"; the web address stays `/admin/memos`, so bookmarks keep working; typing "memos" in the command palette still finds it. The memo page itself and its sections still say "memo".
 
-## Open question for Joseph
-
-**Q168 — Who may hand a pipeline card to someone else?**
-- **A (recommended). Only its current owner.** Why: Marge drafts only for an entry's owner (F191), so the owner should be the one who decides to pass that on, and the default owner can already hand on every drop they receive.
-- B. Any team member, on any shared entry. Faster on Tuesdays (whoever is at the keyboard can assign), but someone can take a card away from its owner without asking; every change is still in the audit log.
+**Q168 — Who may hand a pipeline card to someone else? → A, only its current owner.** Marge drafts only for an entry's owner (F191), so the owner decides to pass that on; the default owner can hand on every drop they receive. Option B (any team member, on any shared entry) was not chosen. JC-PL-J stands as written.
 
 ## Technical judgment calls (flagged, each with a cheap reversal)
 
@@ -128,7 +124,7 @@ Given a company name and, optionally, a Molly company id or a deal-ledger id (Ma
 - **JC-PL-G — notes are plain text up to 1,000 characters**; a drop's summary (up to 600) becomes the notes. Shown as text, never markdown. Reversal: constants.
 - **JC-PL-H — a hand-added deck link is any `https:` link; a dropped one must be a Slack link** (rev 2 JC-FN-C). Reversal: one function.
 - **JC-PL-I — hand-adds follow the same matching and are refused with "Acme is already in the pipeline (Later). Open it."** Reversal: an "Add anyway" button.
-- **JC-PL-J — hand over (change owner) is owner-only**, like the other owner actions (Q117-A), pending Q168. It matters because Marge drafts only for the owner (F191). Reversal (Q168 B): `transferMemoOwner` checks "approved admin and entry is TEAM" instead of "owner", and the menu item shows on every shared card.
+- **JC-PL-J — hand over (change owner) is owner-only**, like the other owner actions (Q117-A); Joseph chose this (Q168 A). It matters because Marge drafts only for the owner (F191). Reversal (Q168 B): `transferMemoOwner` checks "approved admin and entry is TEAM" instead of "owner", and the menu item shows on every shared card.
 - **JC-PL-K — drops from people not in Molly are accepted only from the team channel** (assertion context "team"); admins' drops work from anywhere, as board-card writes do. Keeps the relaxed path narrow. Reversal: drop the context check.
 - **JC-PL-L — one switch, `MARGE_DROP_TOOLS` = off | admins | everyone.** "admins" turns on the tools for Molly admins only; "everyone" also accepts people not in Molly. Reversal: n/a.
 - **JC-PL-M — the idle nudge is unchanged** (14 days in Evaluating or Writing memo). With time in stage on every card it may feel noisy; easy to drop Evaluating from `IDLE_STAGES` later.
@@ -262,8 +258,8 @@ Dropped again 3 Dec                     (only when lastDroppedAt is after decisi
 ```ts
 export const dropCreateInput = z.object({
   companyName: z.string().max(200).describe("the company, as written in the deck"),
-  companyId: z.string().max(100).optional().describe("a Molly company id, if company_match found one"),
-  ledgerId: z.string().max(100).optional().describe("a deal-ledger id, if company_match found one"),
+  companyId: z.string().max(100).optional().describe("a Molly company id, only if Marge's own company record already holds one"),
+  ledgerId: z.string().max(100).optional().describe("a deal-ledger id, only if Marge's own company record already holds one"),
   summary: z.string().max(2000).optional().describe("plain text, up to 600 characters; stored as the entry's notes"),
   round: z.string().optional().describe("up to 40 characters"),
   ask: z.string().optional().describe("up to 80 characters"),
@@ -274,7 +270,7 @@ export const dropCreateInput = z.object({
 });
 export const dropWithdrawInput = z.object({ idempotencyKey: z.string(), dryRun: z.boolean().default(true) });
 ```
-- `drop_create`: validate; `createKey = sha256("drop:" + (relay ? "relay:" + emailHash : principal.id) + ":" + key)`. Dry run returns a `MargePreview` ("Add to pipeline": company, linked or not, outcome, `near` names) and `structured: { outcome, memoId?, stage?, company?, near }`. Apply → `addToPipeline(actor = principal, owner = principal, { …, addedVia: "marge_drop", notes: summary, broughtByName: relay ? droppedByName : null, createKey }, { dryRun: false, via })`. Text by outcome: "Added Acme to the pipeline (Evaluating)." / "Acme is already in the pipeline (Later). Nothing added." / "Acme is a portfolio company. Nothing added." Never an email.
+- `drop_create`: validate; `createKey = sha256("drop:" + (relay ? "relay:" + emailHash : principal.id) + ":" + key)`. Dry run returns a `MargePreview` ("Add to pipeline": company, linked or not, outcome, `near` names) and `structured: { outcome, memoId?, stage?, url?, company?, near }`. `stage` uses the same lower-case words as the `memo_list` filter (`evaluating | writing_memo | invested | later | passed`), never the stored `IN_PROGRESS`-style values. `url` is the absolute link to the entry (the app's base URL + `/memos/<id>`), on `created` (apply only) and `already_in_pipeline` (settled with Marge's lead 2026-12-03). company_match stays DM-only; drops run in the team channel, so Marge sends `companyId` / `ledgerId` only when its own records hold one, otherwise the name alone. Apply → `addToPipeline(actor = principal, owner = principal, { …, addedVia: "marge_drop", notes: summary, broughtByName: relay ? droppedByName : null, createKey }, { dryRun: false, via })`. Text by outcome: "Added Acme to the pipeline (Evaluating)." / "Acme is already in the pipeline (Later). Nothing added." / "Acme is a portfolio company. Nothing added." Never an email.
 - `drop_withdraw`: finds the entry by the same `createKey`. Allowed only when it is untouched: not archived, still Evaluating, `version === 1`, every section `version === 1`, no share link. Then archive it (`archivedAt`), audit `PIPELINE_WITHDRAWN`. Refusal codes: `nothing_to_withdraw` (no entry for that key, including a matched drop), `touched`.
 - Errors carry `structuredContent: { error: { code } }` next to the text (agreed 2026-11-30). Codes: `invalid_input`, `no_pipeline_owner`, `name_required` (relayed without `droppedByName`), `nothing_to_withdraw`, `touched`.
 
@@ -299,7 +295,7 @@ export const dropWithdrawInput = z.object({ idempotencyKey: z.string(), dryRun: 
 
 ## Order and estimate
 
-1. Joseph answers Q168 (who may hand a card on); it changes one check in WS181, so it does not block WS180.
+1. Q168 (who may hand a card on) is answered: owner only.
 2. Send the contract section below to Marge's lead; agree it before WS182 ships.
 3. WS180 → Joseph's db push → WS181 (usable on its own: hand-adds work without Marge) → WS182 → WS183 → Joseph sets the switch and the owner; Marge's lead turns on their side.
 
@@ -323,7 +319,7 @@ No. Marge Drop still takes any document and keeps it in Marge's memory as today.
 >
 > **What changed from revision 2**
 > 1. No "to sort" list and no drop table. `drop_create` adds the company straight to the Pipeline in Evaluating, as a team memo with no text (owned by the dropper), or tells you it is already there.
-> 2. New result `outcome`: `created`, `already_in_pipeline` (with `memoId` and stage) or `in_portfolio` (with company). Dry run and apply both return it. Matching: your `companyId` / `ledgerId` if given, else one exact name match; Molly uses names only to refuse duplicates, never to link.
+> 2. New result `outcome`: `created` (with `memoId` and `url`), `already_in_pipeline` (with `memoId`, `stage` and `url`) or `in_portfolio` (with company). `stage` is one of the `memo_list` filter words below. Dry run and apply both return it. Matching: your `companyId` / `ledgerId` if your own records hold one (company_match stays DM-only), else one exact name match; Molly uses names only to refuse duplicates, never to link.
 > 3. `not_molly_admin` is gone. Drops by people not in Molly are accepted **from the team channel only**; send their display name as new input `droppedByName` (up to 100). The entry is owned by a configured default owner (`PIPELINE_DEFAULT_OWNER`, a Molly admin Joseph sets) and the card shows "Brought by <droppedByName>". That owner can hand the entry on later; Marge drafts for whoever owns it then. New codes: `name_required`, `no_pipeline_owner`.
 > 4. `drop_list` is gone. Use `memo_list` with new optional `stage` (`evaluating`, `writing_memo`, `invested`, `later`, `passed`) and `stageSince` (YYYY-MM-DD). `memo_list` and `memo_get` also return `stageSince`, `addedVia`, `broughtBy`, `notes`, `deckUrl`, `lastDroppedAt`.
 > 5. `droppedAt` is no longer an input (nothing uses it now). `summary` (plain text, up to 600) becomes the entry's notes; your "From the deck: " prefix is fine.

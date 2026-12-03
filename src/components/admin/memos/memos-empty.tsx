@@ -22,7 +22,7 @@ export function MemosEmpty({ filtered, scope, onClear }: { filtered: boolean; sc
   return (
     <EmptyState
       icon={<NotebookText className="h-8 w-8" />}
-      eyebrow="Memos"
+      eyebrow="Pipeline"
       title={scope === "team" ? "Nothing shared yet" : "No memos yet"}
       description={
         scope === "team"

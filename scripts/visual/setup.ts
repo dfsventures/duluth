@@ -513,6 +513,34 @@ async function main() {
     await memo("Bluth Company follow-on pass", "FINAL", "PASSED", { portfolioCompanyId: portco["Bluth Company"] });
     await memo("Stark Grain Co. revisit later", "FINAL", "LATER", { companyNamePending: "Stark Grain Co." });
 
+    // B-173 rev 3 (WS181.7): pipeline entries. Team memos with no text, placeholders only.
+    const entry = (title: string, decision: string, daysInStage: number, extra: Record<string, unknown> = {}) =>
+      db.memo.create({
+        data: {
+          title, companyNamePending: title, decision, visibility: "TEAM", ownerId: sam.id,
+          decisionAt: ago(daysInStage), createdAt: ago(daysInStage + 2),
+          sections: {
+            create: [
+              { key: "summary", title: "Summary", markdown: "", position: 0 },
+              { key: "risks", title: "Risks", markdown: "", position: 1 },
+            ],
+          },
+          ...extra,
+        },
+      });
+    await entry("Acme", "IN_PROGRESS", 21, {
+      addedVia: "hand", source: "Founder Intro", deckUrl: "https://example.com/acme-deck.pdf",
+      notes: "Payments for small clinics. Met at a demo day.\n\nFollow up after the Tuesday meeting.",
+    });
+    await entry("Example Labs", "IN_PROGRESS", 3, {
+      addedVia: "marge_drop", draftedByMarge: true, deckUrl: "https://example.slack.com/files/U000/F000/deck.pdf",
+      notes: "From the deck: logistics software for regional carriers.",
+    });
+    await entry("Sample Co", "IN_PROGRESS", 1, {
+      addedVia: "marge_drop", draftedByMarge: true, broughtByName: "Sam Example", deckUrl: "https://example.slack.com/files/U000/F001/deck.pdf",
+    });
+    await entry("Demo Ltd", "PASSED", 60, { addedVia: "hand", source: "Cold Outreach", lastDroppedAt: ago(2) });
+
     // ── Team board ───────────────────────────────────────
     const samPerson = await db.boardPerson.create({ data: { displayName: "Sam Admin", userId: sam.id } });
     const rileyPerson = await db.boardPerson.create({ data: { displayName: "Riley Admin", userId: riley.id } });

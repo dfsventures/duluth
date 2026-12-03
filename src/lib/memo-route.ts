@@ -24,6 +24,13 @@ export const memoSummarySelect = {
   source: true,
   decision: true,
   tags: true,
+  // B-173 rev 3 (WS181.2): the light card's lines.
+  notes: true,
+  deckUrl: true,
+  decisionAt: true,
+  addedVia: true,
+  broughtByName: true,
+  lastDroppedAt: true,
   version: true,
   createdAt: true,
   updatedAt: true,

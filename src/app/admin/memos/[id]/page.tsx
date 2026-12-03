@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { loadLinkTargets } from "@/lib/memo-actions";
+import { loadLinkTargets, loadTeammates } from "@/lib/memo-actions";
 import { currentTemplate } from "@/lib/memo-template";
 import { renderMemoMarkdown } from "@/lib/memo-render";
 import { canEditMemo, canManageMemo, memoCompanyRef, memoVisibleWhere, readCitations, readIntroCalls } from "@/lib/memos";
@@ -30,7 +30,11 @@ export default async function MemoPage({ params }: { params: Promise<{ id: strin
   });
   if (!memo) notFound();
 
-  const [template, targets] = await Promise.all([currentTemplate(), loadLinkTargets()]);
+  const [template, targets, teammates] = await Promise.all([
+    currentTemplate(),
+    loadLinkTargets(),
+    canManageMemo(memo, userId) ? loadTeammates() : Promise.resolve([]), // WS181.5: only the owner hands over
+  ]);
   const guidance = new Map(template.sections.map((s) => [s.key, s.guidance]));
 
   const view: MemoView = {
@@ -47,6 +51,13 @@ export default async function MemoPage({ params }: { params: Promise<{ id: strin
     websiteUrl: memo.websiteUrl,
     round: memo.round,
     ask: memo.ask,
+    notes: memo.notes,
+    deckUrl: memo.deckUrl,
+    decisionAt: memo.decisionAt ? memo.decisionAt.toISOString() : null,
+    addedVia: memo.addedVia,
+    broughtByName: memo.broughtByName,
+    lastDroppedAt: memo.lastDroppedAt ? memo.lastDroppedAt.toISOString() : null,
+    createdAt: memo.createdAt.toISOString(),
     introCalls: readIntroCalls(memo.introCalls),
     version: memo.version,
     updatedAt: memo.updatedAt.toISOString(),
@@ -68,5 +79,5 @@ export default async function MemoPage({ params }: { params: Promise<{ id: strin
     })),
   };
 
-  return <MemoClient memo={view} targets={targets} />;
+  return <MemoClient memo={view} targets={targets} teammates={teammates} />;
 }

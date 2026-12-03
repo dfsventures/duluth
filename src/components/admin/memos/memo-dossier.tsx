@@ -2,7 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Archive, ChevronDown, ChevronLeft, ExternalLink, Link2, Lock, Pencil, Printer, Share2, Users } from "lucide-react";
+import { Archive, ChevronDown, ChevronLeft, ExternalLink, Forward, Link2, Lock, NotebookText, Pencil, Printer, Share2, Users } from "lucide-react";
+import { droppedAgain, hasPipelineFields, isSlackLink, timeInStage } from "@/lib/pipeline";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { CondensedBar } from "@/components/layout/condensed-bar";
@@ -30,7 +31,12 @@ interface Props {
   onChanged: () => void;
   onEditDetails: () => void;
   onChangeCompany: () => void;
+  /** WS181.5: opens the Hand over dialog. Owner only. */
+  onHandOver?: () => void;
 }
+
+/** JC-PL-C: stages where an entry with no text shows the light card instead of empty sections. */
+const LIGHT_STAGES: readonly (MemoDecision | null)[] = ["IN_PROGRESS", "LATER", "PASSED"];
 
 /**
  * The memo page in the new look, direction B "Dossier" (B-175): a 720px reading column with a
@@ -38,11 +44,19 @@ interface Props {
  * calls, then the contents). Folds are local and not remembered. Geometry and the hover/fold rules
  * live in globals.css under `.memo-dossier`.
  */
-export function MemoDossier({ memo, linked, banner, onOpenShare, onArchive, onChanged, onEditDetails, onChangeCompany }: Props) {
+export function MemoDossier({ memo, linked, banner, onOpenShare, onArchive, onChanged, onEditDetails, onChangeCompany, onHandOver }: Props) {
   const [folded, setFolded] = useState<Record<string, boolean>>({});
   const { stage, savingStage, savingStatus, changeStage, changeStatus } = useMemoControls(memo, onChanged);
 
-  const navSections = memo.sections.map((s) => ({ key: s.key, title: s.title, hidden: !s.includeInShare }));
+  // B-173 rev 3 (WS181.5, JC-PL-C): before Writing memo, an entry with no text shows the light card; "Start the memo" reveals the sections.
+  const [started, setStarted] = useState(false);
+  const hasText = memo.sections.some((s) => s.markdown.trim() !== "");
+  const lightOnly = !hasText && LIGHT_STAGES.includes(stage.decision) && !started;
+  const showPipelineCard = hasPipelineFields(memo);
+  const showDropHint = memo.addedVia === "marge_drop" && stage.decision === "MEMO" && !hasText;
+  const canHandOver = memo.canManage && !!onHandOver;
+
+  const navSections = lightOnly ? [] : memo.sections.map((s) => ({ key: s.key, title: s.title, hidden: !s.includeInShare }));
   const { active, jump } = useActiveSection(navSections, (key) => setFolded((f) => (f[key] ? { ...f, [key]: false } : f)));
 
   const ref = memo.companyRef;
@@ -168,7 +182,7 @@ export function MemoDossier({ memo, linked, banner, onOpenShare, onArchive, onCh
     <div className="memo-dossier">
       {/* Page types v1, Detail: the shared header's geometry (back above the title, the actions on the
           title row, the status lines under it), drawn here because the memo's title block has print rules. */}
-      <CondensedBar headId="memo-head" title={memo.title} back={{ href: "/admin/memos", label: "Memos" }} action={shareButton} />
+      <CondensedBar headId="memo-head" title={memo.title} back={{ href: "/admin/memos", label: "Pipeline" }} action={shareButton} />
       <div id="memo-head" data-page-head="" data-type="detail" className="page-head mb-8 flex flex-wrap items-start justify-between gap-x-4">
         <div className="page-back-row memo-no-print">
           <Link
@@ -177,7 +191,7 @@ export function MemoDossier({ memo, linked, banner, onOpenShare, onArchive, onCh
             className="page-back focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ChevronLeft aria-hidden="true" className="h-4 w-4" />
-            Memos
+            Pipeline
           </Link>
         </div>
       {/* Phones (§6): the title and status take the row; the actions get their own row under them. */}
@@ -196,7 +210,18 @@ export function MemoDossier({ memo, linked, banner, onOpenShare, onArchive, onCh
           {`${MEMO_DECISION_NOUN}: ${stageLabel} · ${MEMO_STATUS_NOUN}: ${MEMO_STATUS_LABELS[memo.status]}`}
         </p>
         <p data-align={!sameAsTitle && companyLine ? undefined : "desc"} className="mt-1 flex flex-wrap gap-x-2 text-row text-secondary">
-          <span>Owned by {ownerLabel(memo.owner)}</span>
+          {canHandOver ? (
+            <button
+              type="button"
+              onClick={onHandOver}
+              title="Hand over…"
+              className="memo-no-print rounded-ctl text-left underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Owned by {ownerLabel(memo.owner)}
+            </button>
+          ) : (
+            <span>Owned by {ownerLabel(memo.owner)}</span>
+          )}
           <span aria-hidden="true" className="text-muted-foreground">·</span>
           <span>Updated {updated}</span>
           {memo.importedFromNotion && (
@@ -236,6 +261,12 @@ export function MemoDossier({ memo, linked, banner, onOpenShare, onArchive, onCh
             {memo.canManage && (
               <>
                 <DropdownMenuSeparator />
+                {canHandOver && (
+                  <DropdownMenuItem onSelect={onHandOver}>
+                    <Forward aria-hidden className="h-3.5 w-3.5" />
+                    Hand over…
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onSelect={onArchive} className="text-destructive">
                   <Archive aria-hidden className="h-3.5 w-3.5" />
                   Archive memo
@@ -314,15 +345,29 @@ export function MemoDossier({ memo, linked, banner, onOpenShare, onArchive, onCh
             </dl>
             {calls}
           </div>
-          <div className="memo-contents mt-6">
-            <DossierContents sections={navSections} active={active} onJump={jump} />
-          </div>
+          {navSections.length > 0 && (
+            <div className="memo-contents mt-6">
+              <DossierContents sections={navSections} active={active} onJump={jump} />
+            </div>
+          )}
         </aside>
 
         <div className="memo-reading min-w-0">
-          <JumpTo sections={navSections} active={active} onJump={jump} />
+          {showPipelineCard && <PipelineCard memo={memo} decision={stage.decision} />}
+          {showDropHint && (
+            <p className="memo-no-print mb-6 rounded-lg bg-card p-4 text-row text-secondary">Created from a Marge Drop deck. Ask Marge in a DM to draft it.</p>
+          )}
+          {!lightOnly && <JumpTo sections={navSections} active={active} onJump={jump} />}
+          {lightOnly && memo.canEdit && (
+            <div className="memo-no-print mb-6">
+              <Button variant="secondary" onClick={() => setStarted(true)}>
+                <NotebookText className="h-4 w-4" />
+                Start the memo
+              </Button>
+            </div>
+          )}
           <div className="space-y-8">
-            {memo.sections.map((s) => (
+            {!lightOnly && memo.sections.map((s) => (
               <SectionCard
                 key={s.key}
                 memoId={memo.id}
@@ -347,6 +392,54 @@ export function MemoDossier({ memo, linked, banner, onOpenShare, onArchive, onCh
         </div>
       </div>
     </div>
+  );
+}
+
+/** WS181.5: the light card in full at the top of an entry's page. Plain text only; notes keep their line breaks. */
+function PipelineCard({ memo, decision }: { memo: MemoView; decision: MemoDecision | null }) {
+  const stageTime = timeInStage(memo.decisionAt, decision);
+  const added = new Date(memo.createdAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+  const slack = !!memo.deckUrl && isSlackLink(memo.deckUrl);
+  const bits: ReactNode[] = [];
+  if (memo.addedVia === "marge_drop") bits.push("via Marge Drop");
+  if (memo.source) bits.push(memo.source);
+  if (memo.deckUrl)
+    bits.push(
+      <a
+        href={memo.deckUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={slack ? "Opens in Slack. Only members of the drop channel can open it." : undefined}
+        className="text-primary underline-offset-4 hover:underline"
+      >
+        Deck ↗
+      </a>
+    );
+  bits.push(`Added ${added}`);
+  if (stageTime) bits.push(stageTime);
+  return (
+    <section aria-label="Pipeline card" className="mb-6 rounded-lg bg-muted/60 p-4 text-row v2:bg-card">
+      <p className="flex flex-wrap items-baseline gap-x-2 text-secondary">
+        {/* The dot travels with the item after it, so a wrapped line never ends on a dot. */}
+        {bits.map((b, i) => (
+          <span key={i} className="inline-flex items-baseline gap-x-2 whitespace-nowrap">
+            {i > 0 && (
+              <span aria-hidden="true" className="text-muted-foreground">
+                ·
+              </span>
+            )}
+            <span>{b}</span>
+          </span>
+        ))}
+      </p>
+      {memo.notes && <p className="mt-2 whitespace-pre-line break-words text-foreground">{memo.notes}</p>}
+      {memo.broughtByName && <p className="mt-2 text-secondary">Brought by {memo.broughtByName}</p>}
+      {droppedAgain(memo) && memo.lastDroppedAt && (
+        <p className="mt-1 text-tone-amber-ink">
+          Dropped again {new Date(memo.lastDroppedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+        </p>
+      )}
+    </section>
   );
 }
 
