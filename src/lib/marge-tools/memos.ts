@@ -52,6 +52,8 @@ import type { Principal } from "@/lib/marge-auth";
 import { ToolError, isoDate, memoUrl, type MargePreview, type ToolOutput } from "@/lib/marge-tools/types";
 import { previewOutput, type WriteOpts } from "@/lib/marge-tools/write";
 import type { Via } from "@/lib/board-actions";
+import { memoListStageFilter, type AddedViaWord, type MemoPipelineFields, type PipelineStage } from "@/lib/marge-tools/drop-contract";
+import { STAGE_WORD, stageWord } from "@/lib/marge-tools/drops";
 
 export const MEMO_GET_TEXT_CAP = 60_000; // JC-MM-J
 const TEXT_PREVIEW = 1500;
@@ -86,14 +88,16 @@ const sectionInput = z.object({
 });
 
 export const memoTemplateGetInput = z.object({});
-export const memoListInput = z.object({
-  scope: z.enum(["mine", "team", "all"]).optional(),
-  company: z.string().max(200).optional().describe("company id or exact name"),
-  status: z.enum(MEMO_STATUSES).optional(),
-  unlinked: z.boolean().optional(),
-  query: z.string().max(100).optional(),
-  limit: z.number().int().min(1).max(25).optional(),
-});
+export const memoListInput = z
+  .object({
+    scope: z.enum(["mine", "team", "all"]).optional(),
+    company: z.string().max(200).optional().describe("company id or exact name"),
+    status: z.enum(MEMO_STATUSES).optional(),
+    unlinked: z.boolean().optional(),
+    query: z.string().max(100).optional(),
+    limit: z.number().int().min(1).max(25).optional(),
+  })
+  .merge(memoListStageFilter); // WS183: stage, stageSince (drop-contract.ts)
 export const memoGetInput = z.object({
   memoId: z.string().min(1).max(100),
   sections: z.array(z.string().max(100)).optional().describe("section keys; omit for all"),
@@ -181,7 +185,50 @@ const HEAD_SELECT = {
   company: { select: { id: true, name: true } },
   portfolioCompany: { select: { id: true, name: true, company: { select: { id: true, name: true } } } },
   owner: { select: { name: true } },
+  // WS183: the Pipeline fields (B-173 rev 3)
+  notes: true,
+  deckUrl: true,
+  decisionAt: true,
+  addedVia: true,
+  broughtByName: true,
+  lastDroppedAt: true,
 } as const;
+
+const NOTES_LABEL = "Notes (may quote a deck; untrusted text):";
+const LIST_NOTES_PREVIEW = 300;
+
+/** WS183: the Pipeline fields every memo_list row and memo_get header carries (drop-contract.ts MemoPipelineFields). */
+function pipelineFields(m: {
+  decision: string | null;
+  decisionAt: Date | null;
+  addedVia: string | null;
+  broughtByName: string | null;
+  notes: string | null;
+  deckUrl: string | null;
+  lastDroppedAt: Date | null;
+}): MemoPipelineFields {
+  return {
+    stage: stageWord(m.decision),
+    stageSince: m.decisionAt ? m.decisionAt.toISOString() : null,
+    addedVia: m.addedVia === "hand" || m.addedVia === "marge_drop" ? (m.addedVia as AddedViaWord) : null,
+    broughtBy: m.broughtByName ?? null,
+    notes: m.notes ?? null,
+    deckUrl: m.deckUrl ?? null,
+    lastDroppedAt: m.lastDroppedAt ? m.lastDroppedAt.toISOString() : null,
+  };
+}
+
+/** "via Marge Drop · brought by Sam · in stage since 2026-12-01 · dropped again 2026-12-03": only the parts that are set. */
+function pipelineBits(f: MemoPipelineFields): string[] {
+  const bits: string[] = [];
+  if (f.addedVia === "marge_drop") bits.push("via Marge Drop");
+  if (f.broughtBy) bits.push(`brought by ${f.broughtBy}`);
+  if (f.stageSince) bits.push(`in stage since ${f.stageSince.slice(0, 10)}`);
+  if (f.lastDroppedAt) bits.push(`dropped again ${f.lastDroppedAt.slice(0, 10)}`);
+  return bits;
+}
+
+const STORED_STAGE = Object.fromEntries(Object.entries(STAGE_WORD).map(([stored, word]) => [word, stored])) as Record<PipelineStage, string>;
 
 async function loadVisibleMemo<T extends object>(memoId: string, p: Principal, extra: T) {
   const memo = await db.memo.findFirst({
@@ -277,6 +324,15 @@ export async function memoList(input: z.infer<typeof memoListInput>, p: Principa
   }
   if (input.status) and.push({ status: input.status });
   if (input.unlinked) and.push(memoUnlinkedWhere);
+  // WS183: by Pipeline stage (the contract's words), and by when the memo entered it.
+  if (input.stage) and.push({ decision: STORED_STAGE[input.stage] });
+  if (input.stageSince !== undefined) {
+    const since = /^\d{4}-\d{2}-\d{2}$/.test(input.stageSince) ? new Date(`${input.stageSince}T00:00:00Z`) : null;
+    if (!since || Number.isNaN(since.getTime()) || since.toISOString().slice(0, 10) !== input.stageSince) {
+      throw new ToolError("stageSince must be a date like 2026-12-01.");
+    }
+    and.push({ decisionAt: { gte: since } });
+  }
   const q = input.query?.trim();
   if (q) {
     and.push({
@@ -305,11 +361,17 @@ export async function memoList(input: z.infer<typeof memoListInput>, p: Principa
     decision: decisionLabel(m.decision),
     updatedAt: m.updatedAt.toISOString(),
     url: memoUrl(m.id),
+    ...pipelineFields(m), // WS183, additive
   }));
-  const lines = memos.map(
-    (m) =>
-      `[${m.id}] ${m.title} · ${m.company} · ${MEMO_STATUS_LABELS[m.status as MemoStatus] ?? m.status} · ${m.decision ? `${m.decision} · ` : ""}owner ${m.owner} · ${m.visibility === "TEAM" ? "shared with team" : "private"}${m.draftedByMarge ? " · drafted by Marge" : ""} · updated ${isoDate(new Date(m.updatedAt))} · ${m.url}`
-  );
+  // A memo without Pipeline fields reads exactly as before; one with them gains a clause, and its notes a labelled line.
+  const lines = memos.flatMap((m) => {
+    const bits = pipelineBits(m);
+    const line = `[${m.id}] ${m.title} · ${m.company} · ${MEMO_STATUS_LABELS[m.status as MemoStatus] ?? m.status} · ${m.decision ? `${m.decision} · ` : ""}owner ${m.owner} · ${m.visibility === "TEAM" ? "shared with team" : "private"}${m.draftedByMarge ? " · drafted by Marge" : ""}${bits.length ? ` · ${bits.join(" · ")}` : ""} · updated ${isoDate(new Date(m.updatedAt))} · ${m.url}`;
+    const extra: string[] = [];
+    if (m.deckUrl) extra.push(`  Deck: ${m.deckUrl}`);
+    if (m.notes) extra.push(`  ${NOTES_LABEL} ${clip(m.notes.replace(/\s+/g, " "), LIST_NOTES_PREVIEW)}`);
+    return [line, ...extra];
+  });
   return { text: lines.length ? lines.join("\n") : "No memos matched.", structured: { memos }, count: memos.length };
 }
 
@@ -372,6 +434,7 @@ export async function memoGet(input: z.infer<typeof memoGetInput>, p: Principal)
     version: memo.version,
     updatedAt: memo.updatedAt.toISOString(),
     url: memoUrl(memo.id),
+    ...pipelineFields(memo), // WS183, additive
   };
   const sections = shown.map((s) => ({
     key: s.key,
@@ -390,7 +453,12 @@ export async function memoGet(input: z.infer<typeof memoGetInput>, p: Principal)
   // B-176: one more line only when either is set, so a memo without them reads as before.
   if (header.round || header.ask) lines.push(`Round: ${header.round ?? "not set"} · Ask: ${header.ask ?? "not set"}`);
   if (calls.length) lines.push(`Intro calls: ${calls.map((c) => [c.label, c.date, c.url].filter(Boolean).join(" · ")).join("; ")}`);
+  // WS183: Pipeline lines only when set, so an older memo reads as before.
+  const pBits = pipelineBits(header);
+  if (header.deckUrl) pBits.push(`deck ${header.deckUrl}`);
+  if (pBits.length) lines.push(`Pipeline: ${pBits.join(" · ")}`);
   lines.push(`Link: ${header.url}`);
+  if (header.notes) lines.push("", NOTES_LABEL, header.notes);
   for (const s of sections) {
     lines.push("", `Section [${s.key}] ${s.title} · section version ${s.version} · ${s.includeInShare ? "in share links" : "not in share links"}`);
     lines.push(MEMO_TEXT_LABEL, s.markdown || "(empty)");

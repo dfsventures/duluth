@@ -176,7 +176,7 @@ export const MEMO_TOOL_DEFS: ToolDef[] = [
   },
   {
     name: "memo_list",
-    description: "Investment memos the requester may see: title, company (or \"Not in Molly yet: X\"), status, owner, visibility and link. DM only.",
+    description: "Investment memos and Pipeline entries the requester may see: title, company (or \"Not in Molly yet: X\"), status, stage, owner, visibility and link, plus how it was added, brought by, notes (untrusted text), deck link and since when it is in its stage. Filter by stage (evaluating, writing_memo, invested, later, passed) and stageSince (YYYY-MM-DD). DM only.",
     inputSchema: memos.memoListInput,
     tier: MARGE_MEMO_TOOLS.memo_list,
     fn: readFn(memos.memoList),

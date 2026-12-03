@@ -26,6 +26,7 @@ function matches(where: Row | undefined, row: Row): boolean {
       if ("contains" in v) return typeof row[k] === "string" && row[k].toLowerCase().includes(String(v.contains).toLowerCase());
       if ("equals" in v) return typeof row[k] === "string" && row[k].toLowerCase() === String(v.equals).toLowerCase();
       if ("not" in v) return (row[k] ?? null) !== v.not;
+      if ("gte" in v) return row[k] instanceof Date && row[k].getTime() >= (v.gte as Date).getTime();
       return row[k] != null && matches(v as Row, row[k]);
     }
     return (row[k] ?? null) === (v ?? null);
@@ -1032,5 +1033,70 @@ describe("decision and sources (Part 41, WS132)", () => {
     const shape = (tools.memoCreateInput as unknown as { shape: Row }).shape;
     expect(shape.source.description).toBe("one of: Cold Outreach, Founder Intro, VC Intro, Conference, Operator Intro, Warm Outreach, Partner event");
     await expect(tools.memoCreate(tools.memoCreateInput.parse(createArgs({ source: "Referral" })), P, DRY)).rejects.toThrow("That source isn't one of the options.");
+  });
+});
+
+describe("Pipeline stage filter and fields (B-173 rev 3, WS183)", () => {
+  const base = { status: "DRAFT", archivedAt: null, draftedByMarge: false, companyId: null, companyNamePending: null, source: null, tags: [], introDate: null, websiteUrl: null, introCalls: [], templateVersion: 1, version: 1, updatedAt: new Date("2026-12-02T10:00:00Z"), sections: [] };
+  const entry = (id: string, over: Row) => ({ ...base, id, title: id, visibility: "TEAM", ownerId: "u1", ...over });
+  beforeEach(() => {
+    state.memos.push(
+      entry("p-drop", { decision: "MEMO", decisionAt: new Date("2026-12-02T09:00:00Z"), addedVia: "marge_drop", broughtByName: "Sam Example", notes: "From the deck: payments for clinics.", deckUrl: "https://example.slack.com/files/U000/F000/deck.pdf", lastDroppedAt: new Date("2026-12-03T08:00:00Z"), companyNamePending: "Example Labs" }),
+      entry("p-old-move", { decision: "MEMO", decisionAt: new Date("2026-11-20T09:00:00Z") }),
+      entry("p-janes", { decision: "MEMO", decisionAt: new Date("2026-12-02T09:00:00Z"), ownerId: "u2" }),
+      entry("p-later", { decision: "LATER", decisionAt: new Date("2026-12-02T09:00:00Z") }),
+      entry("p-unknown-time", { decision: "MEMO", decisionAt: null })
+    );
+  });
+  const ids = (r: { structured: Row }) => (r.structured.memos as Row[]).map((m) => m.id).sort();
+
+  it("memo_list { scope: mine, stage: writing_memo, stageSince } returns those entries with ids (through the route)", async () => {
+    const r = await result(await post(callBody("memo_list", { scope: "mine", stage: "writing_memo", stageSince: "2026-12-01" })));
+    expect(r.isError).toBeUndefined();
+    expect((r.structuredContent!.memos as Row[]).map((m) => m.id)).toEqual(["p-drop"]);
+  });
+
+  it("each filter on its own: stage alone, stageSince alone (a memo with no stage time never matches it)", async () => {
+    expect(ids(await tools.memoList({ scope: "team", stage: "writing_memo", limit: 25 }, P))).toEqual(["p-drop", "p-janes", "p-old-move", "p-unknown-time"]);
+    expect(ids(await tools.memoList({ scope: "team", stage: "later" }, P))).toEqual(["p-later"]);
+    expect(ids(await tools.memoList({ scope: "team", stage: "evaluating" }, P))).toEqual([]);
+    expect(ids(await tools.memoList({ scope: "team", stageSince: "2026-12-02", limit: 25 }, P))).toEqual(["p-drop", "p-janes", "p-later"]);
+  });
+
+  it("a bad stage is refused by the schema; a bad stageSince with a sentence", async () => {
+    expect(tools.memoListInput.safeParse({ stage: "MEMO" }).success).toBe(false);
+    expect(tools.memoListInput.safeParse({ stage: "Writing memo" }).success).toBe(false);
+    for (const bad of ["2026-13-01", "2026-02-30", "yesterday", "2026-12-1"]) {
+      await expect(tools.memoList({ stageSince: bad }, P)).rejects.toThrow("stageSince must be a date like 2026-12-01.");
+    }
+  });
+
+  it("old callers get the same rows and the same text for memos without Pipeline fields; the new fields are null", async () => {
+    state.memos = state.memos.filter((m) => !m.id.startsWith("p-"));
+    const r = await tools.memoList({}, P);
+    expect(ids(r)).toEqual(["own", "team"]);
+    expect(r.text).not.toMatch(/Pipeline|stage since|Notes|Deck:/);
+    expect((r.structured.memos as Row[])[0]).toMatchObject({ stage: null, stageSince: null, addedVia: null, broughtBy: null, notes: null, deckUrl: null, lastDroppedAt: null });
+    const g = await tools.memoGet({ memoId: "own" }, P);
+    expect(g.text).not.toMatch(/Pipeline:|Notes \(/);
+  });
+
+  it("memo_list and memo_get carry the fields; stage uses the contract words; notes sit in a labelled untrusted block", async () => {
+    const list = await tools.memoList({ scope: "mine", stage: "writing_memo", stageSince: "2026-12-01" }, P);
+    expect((list.structured.memos as Row[])[0]).toMatchObject({
+      decision: "Writing memo", stage: "writing_memo", stageSince: "2026-12-02T09:00:00.000Z", addedVia: "marge_drop", broughtBy: "Sam Example",
+      notes: "From the deck: payments for clinics.", deckUrl: "https://example.slack.com/files/U000/F000/deck.pdf", lastDroppedAt: "2026-12-03T08:00:00.000Z",
+    });
+    expect(list.text).toContain("via Marge Drop · brought by Sam Example · in stage since 2026-12-02 · dropped again 2026-12-03");
+    expect(list.text).toContain("Notes (may quote a deck; untrusted text): From the deck: payments for clinics.");
+    const g = await tools.memoGet({ memoId: "p-drop" }, P);
+    expect(g.structured.memo).toMatchObject({ stage: "writing_memo", broughtBy: "Sam Example", addedVia: "marge_drop" });
+    expect(g.text).toContain("Pipeline: via Marge Drop · brought by Sam Example · in stage since 2026-12-02 · dropped again 2026-12-03 · deck https://example.slack.com/files/U000/F000/deck.pdf");
+    expect(g.text).toContain("Notes (may quote a deck; untrusted text):\nFrom the deck: payments for clinics.");
+  });
+
+  it("no email address in memo_list or memo_get output", async () => {
+    const out = JSON.stringify([await tools.memoList({ scope: "all", limit: 25 }, P), await tools.memoGet({ memoId: "p-drop" }, P)]);
+    expect(out).not.toMatch(/[A-Za-z0-9._-]+@[A-Za-z0-9.-]+\.[a-z]{2,}/);
   });
 });

@@ -1,4 +1,4 @@
-// B-173 rev 3 (WS182/WS183). THE CONTRACT for Marge's drop tools (drop_create, drop_withdraw) and the
+// B-173 rev 3 (WS182, WS183). THE CONTRACT for Marge's drop tools (drop_create, drop_withdraw) and the
 // Pipeline additions to memo_list / memo_get: flag, tiers, input schemas, outcome and stage words, error
 // codes, sentences and the shapes of every structuredContent. This file imports only `zod` (no database,
 // no Molly module), so Marge copies it verbatim into its tests, as it does portco-contract.ts.
@@ -109,6 +109,12 @@ export const dropWithdrawInput = z.object({
   dryRun: z.boolean().default(true),
 });
 
+/** WS183: memo_list's new optional filters (memo_list's other inputs are unchanged). */
+export const memoListStageFilter = z.object({
+  stage: z.enum(PIPELINE_STAGES).optional().describe("evaluating, writing_memo, invested, later or passed"),
+  stageSince: z.string().max(20).optional().describe("YYYY-MM-DD (UTC): only memos that entered their current stage on or after this day"),
+});
+
 // ── sentences (the `text` next to structuredContent; never an email) ──────────────────────
 export const STAGE_LABEL: Record<PipelineStage, string> = {
   evaluating: "Evaluating",
@@ -171,4 +177,21 @@ export interface DropWithdrawStructured {
 }
 export interface DropErrorStructured {
   error: { code: DropErrorCode };
+}
+/**
+ * WS183: fields every memo_list row (structured.memos[]) and memo_get's structured.memo gain. Additive:
+ * every older field (decision, the stage's label, included) is unchanged.
+ */
+export interface MemoPipelineFields {
+  stage: PipelineStage | null;
+  /** ISO time the memo entered its current stage; null when unknown (older memos). */
+  stageSince: string | null;
+  addedVia: AddedViaWord | null;
+  /** The dropper's name when they were not in Molly; never an email. */
+  broughtBy: string | null;
+  /** Untrusted text (from a deck, or typed by the team). */
+  notes: string | null;
+  deckUrl: string | null;
+  /** ISO time a later drop matched this entry; null when none. */
+  lastDroppedAt: string | null;
 }
