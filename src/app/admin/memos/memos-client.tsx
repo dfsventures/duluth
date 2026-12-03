@@ -297,7 +297,7 @@ function MemosInner({ targets, teammates }: { targets: LinkTargets; teammates: T
   const countsLine =
     !(loading && rows.length === 0) && !error && boardRows.length > 0 ? (
       <p className="mb-3 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground v2:mb-0 v2:ml-auto v2:text-meta">
-        <span>{`${counts.total} ${counts.total === 1 ? "memo" : "memos"}`}</span>
+        <span>{`${counts.total} ${counts.total === 1 ? "company" : "companies"}`}</span>
         {(counts.inReview > 0 || status === "IN_REVIEW") && (
           <>
             <span aria-hidden="true">·</span>
@@ -331,7 +331,7 @@ function MemosInner({ targets, teammates }: { targets: LinkTargets; teammates: T
     <AppShell width="wide">
       <PageHeader
         title="Pipeline"
-        description="Your team's deal pipeline and investment memos. New memos are private until the owner shares them."
+        description="Every company the team is talking to, from first conversation to investment memo."
         action={
           <div className="flex items-center gap-3">
             {/* Phones: Memo template moves into the ⋯ menu (as PageHeaderMenu does), so the row fits. */}
@@ -435,13 +435,13 @@ function MemosInner({ targets, teammates }: { targets: LinkTargets; teammates: T
             leading={
               <FilterSearch
                 id="memo-board-search"
-                label="Search memos"
+                label="Search companies"
                 value={qInput}
                 onChange={setQInput}
                 onKeyDown={(e) => {
                   if (e.key === "Escape" && qInput) setQInput("");
                 }}
-                placeholder="Search memos"
+                placeholder="Search companies"
                 hint={false}
               />
             }
@@ -492,7 +492,7 @@ function MemosInner({ targets, teammates }: { targets: LinkTargets; teammates: T
           rowHref={(m) => `/admin/memos/${m.id}`}
           defaultSort={{ key: "updated", dir: "desc" }}
           searchText={(m) => [m.title, m.companyRef.kind === "none" ? null : m.companyRef.name]}
-          searchPlaceholder="Search memos"
+          searchPlaceholder="Search companies"
           loading={loading || view === null}
           error={error}
           onRetry={load}
