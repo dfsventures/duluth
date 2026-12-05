@@ -2,6 +2,8 @@ export const SETTINGS_TABS = [
   { value: "email", label: "Email & digest" },
   { value: "storage", label: "Storage" },
   { value: "integrations", label: "Integrations" },
+  // Part 46 (WS177)
+  { value: "metrics", label: "Not tracked as metrics" },
 ] as const;
 
 export type SettingsTab = (typeof SETTINGS_TABS)[number]["value"];

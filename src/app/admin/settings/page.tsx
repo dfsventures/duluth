@@ -14,6 +14,7 @@ import { SettingsTabs } from "./settings-tabs";
 import { normalizeSettingsTab } from "./settings-tabs-util";
 import { SettingsStatusStrip } from "./settings-status-strip";
 import { EmailsSentList } from "./emails-sent-list";
+import { MetricNameRulesPanel } from "./metric-name-rules-panel";
 import { margeMcpMode } from "@/lib/marge-auth";
 import { margeMemoToolsEnabled } from "@/lib/marge-tools/tiers";
 import { relativeTime } from "@/lib/relative-time";
@@ -214,6 +215,17 @@ export default async function SettingsPage({ searchParams }: { searchParams: { t
             </p>
           </section>
         </>
+      )}
+
+      {tab === "metrics" && (
+        <section className={SECTION}>
+          {/* Modest on purpose while MARGE_METRIC_FILTER is on for one person only (like the remove dialog's hint). */}
+          <SectionHeading
+            title="Not tracked as metrics"
+            description="Names Molly doesn't track as metrics, at any company. A company that already tracks one keeps it."
+          />
+          <MetricNameRulesPanel />
+        </section>
       )}
       </div>
       </div>

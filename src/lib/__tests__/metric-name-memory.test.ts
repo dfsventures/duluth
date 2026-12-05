@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { nameMemoryFor, LEARNED_MIN_COMPANIES, type NameRuleRow } from "@/lib/metric-name-memory";
+import {
+  nameMemoryFor,
+  learnedPortfolioEntries,
+  portfolioNameList,
+  LEARNED_MIN_COMPANIES,
+  type NameRuleRow,
+  type PortfolioRuleRow,
+} from "@/lib/metric-name-memory";
 
 // Part 46 (WS175): the pure name memory behind metrics_list. Synthetic names only.
 const at = new Date("2026-11-30T00:00:00Z");
@@ -62,5 +69,54 @@ describe("nameMemoryFor", () => {
   it("sorts company entries first, each group by name", () => {
     const m = nameMemoryFor("co1", [row({ key: "z", name: "Zed" }), row({ key: "a", name: "Alpha" }), row({ companyId: null, key: "b", name: "Beta" })], []);
     expect(m.notTracked.map((e) => e.name)).toEqual(["Alpha", "Zed", "Beta"]);
+  });
+});
+
+// Part 46 (WS177): the Settings list ("Not tracked as metrics").
+const prow = (over: Partial<PortfolioRuleRow>): PortfolioRuleRow => ({ ...row({}), id: "r", createdById: null, ...over });
+
+describe("learnedPortfolioEntries (WS177.1)", () => {
+  it("counts distinct companies, shows the newest name and date, and drops dismissed keys", () => {
+    const later = new Date("2026-12-01T00:00:00Z");
+    const rows = [
+      row({ companyId: "co1", key: "p", name: "Pipeline" }),
+      row({ companyId: "co2", key: "p", name: "pipeline (USD)", createdAt: later }),
+      row({ companyId: "co3", key: "p", name: "Pipeline" }),
+      row({ companyId: "co1", key: "q", name: "Q" }),
+      row({ companyId: "co2", key: "s", name: "S", kind: "SAME_AS", definitionId: "d1" }),
+      row({ companyId: "co3", key: "s", name: "S", kind: "SAME_AS", definitionId: "d2" }),
+    ];
+    expect(learnedPortfolioEntries(rows)).toEqual([{ key: "p", name: "pipeline (USD)", companyCount: 3, lastAt: later }]);
+    expect(learnedPortfolioEntries([...rows, row({ companyId: null, key: "p", kind: "TRACKED", reason: "manual" })])).toEqual([]);
+  });
+});
+
+describe("portfolioNameList (WS177.2)", () => {
+  it("returns an empty list with no rows", () => {
+    expect(portfolioNameList([])).toEqual([]);
+  });
+
+  it("lists portfolio rows, then learned entries without a portfolio row, each by name; TRACKED rows are not listed", () => {
+    const list = portfolioNameList([
+      prow({ id: "p1", companyId: null, key: "zz", name: "Zed", reason: "manual", createdById: "u1" }),
+      prow({ id: "p2", companyId: null, key: "aa", name: "Alpha", reason: "manual" }),
+      prow({ id: "c1", companyId: "co1", key: "aa", name: "Alpha" }),
+      prow({ id: "c2", companyId: "co2", key: "aa", name: "Alpha" }),
+      prow({ id: "c3", companyId: "co1", key: "mm", name: "Mid" }),
+      prow({ id: "c4", companyId: "co2", key: "mm", name: "Mid" }),
+      prow({ id: "c5", companyId: "co1", key: "one", name: "Only once" }),
+      prow({ id: "t1", companyId: null, key: "tt", name: "Tracked", kind: "TRACKED", reason: "manual" }),
+    ]);
+    expect(list).toEqual([
+      { id: "p2", key: "aa", name: "Alpha", scope: "portfolio", companyCount: null, createdById: null, createdAt: at },
+      { id: "p1", key: "zz", name: "Zed", scope: "portfolio", companyCount: null, createdById: "u1", createdAt: at },
+      { id: null, key: "mm", name: "Mid", scope: "learned", companyCount: 2, createdById: null, createdAt: at },
+    ]);
+  });
+
+  it("after 'Track it again' the learned entry leaves the list", () => {
+    const rows = [prow({ companyId: "co1", key: "mm", name: "Mid" }), prow({ companyId: "co2", key: "mm", name: "Mid" })];
+    expect(portfolioNameList(rows)).toHaveLength(1);
+    expect(portfolioNameList([...rows, prow({ companyId: null, key: "mm", name: "Mid", kind: "TRACKED", reason: "manual" })])).toEqual([]);
   });
 });

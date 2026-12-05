@@ -9,7 +9,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { MetricChart } from "@/components/ui/metric-chart";
 import { formatDate } from "@/lib/utils";
 import type { FlashMessage } from "@/lib/use-flash-message";
-import { removeRequestBody, type RemoveChoice } from "@/lib/metric-names";
+import { isFundraisingName, removeRequestBody, type RemoveChoice } from "@/lib/metric-names";
 import { RemoveMetricDialog } from "./remove-metric-dialog";
 import type { MetricDefinition } from "./types";
 
@@ -221,6 +221,12 @@ export function MetricsTab({
                             ({metric.unit})
                           </span>
                         )}
+                        {isFundraisingName(metric.name) && (
+                          // Part 46 (WS177.3): a hint only; nothing changes until an admin removes it.
+                          <span className="ml-2 inline-block whitespace-nowrap rounded-full border border-border px-2 py-0.5 align-middle text-xs font-normal text-muted-foreground">
+                            Looks like fundraising
+                          </span>
+                        )}
                       </CardTitle>
                       {metric.alsoCalled && metric.alsoCalled.length > 0 && (
                         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -308,6 +314,7 @@ export function MetricsTab({
           otherMetrics={metrics.filter((m) => m.id !== removing.id)}
           companyName={companyName}
           busy={deletingMetricId === removing.id}
+          initialChoice={isFundraisingName(removing.name) ? "not_tracked" : undefined}
           onCancel={() => setRemoving(null)}
           onConfirm={(choice, sameAsId) => handleDeleteMetric(removing.id, choice, sameAsId)}
         />

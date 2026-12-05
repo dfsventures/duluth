@@ -78,17 +78,44 @@ export function nameMemoryFor(
     }
   }
 
-  const dismissed = new Set<string>();
-  for (const r of rows) {
-    if (r.companyId === null && r.key && r.kind === RULE_KINDS.TRACKED) dismissed.add(r.key);
-  }
   for (const r of rows) {
     if (r.companyId !== null || !r.key || r.kind !== RULE_KINDS.NOT_TRACKED || taken.has(r.key)) continue;
     portfolio.push({ key: r.key, name: r.name, scope: "portfolio", reason: "not_tracked_portfolio", note: N.portfolio(noteDate(r.createdAt)) });
     taken.add(r.key);
   }
 
-  // Learned: distinct companies per key; the newest row's name is shown.
+  for (const e of learnedPortfolioEntries(rows)) {
+    if (taken.has(e.key)) continue;
+    portfolio.push({ key: e.key, name: e.name, scope: "portfolio", reason: "not_tracked_portfolio", note: N.learned });
+    taken.add(e.key);
+  }
+
+  return { notTracked: [...company.sort(byName), ...portfolio.sort(byName)], sameAs: sameAs.sort(byName) };
+}
+
+export interface LearnedEntry {
+  key: string;
+  /** The newest company row's name. */
+  name: string;
+  /** Distinct companies that removed it as "not a metric". */
+  companyCount: number;
+  /** When the newest of those rows was written. */
+  lastAt: Date;
+}
+
+/**
+ * Part 46 (WS177.1, Q150 A). Names removed as "not a metric" at
+ * LEARNED_MIN_COMPANIES or more companies, minus keys an admin dismissed with
+ * "Track it again" (a portfolio TRACKED row). Computed on read; nothing is
+ * copied. Shared by nameMemoryFor (so metrics_list and the filter agree) and
+ * the Settings list.
+ */
+export function learnedPortfolioEntries(rows: readonly NameRuleRow[]): LearnedEntry[] {
+  const dismissed = new Set<string>();
+  for (const r of rows) {
+    if (r.companyId === null && r.key && r.kind === RULE_KINDS.TRACKED) dismissed.add(r.key);
+  }
+  // Distinct companies per key; the newest row's name is shown.
   const learned = new Map<string, { companies: Set<string>; name: string; at: number }>();
   for (const r of rows) {
     if (r.companyId === null || !r.key || r.kind !== RULE_KINDS.NOT_TRACKED) continue;
@@ -103,11 +130,49 @@ export function nameMemoryFor(
       }
     }
   }
+  const out: LearnedEntry[] = [];
   for (const [key, e] of learned) {
-    if (e.companies.size < LEARNED_MIN_COMPANIES || taken.has(key) || dismissed.has(key)) continue;
-    portfolio.push({ key, name: e.name, scope: "portfolio", reason: "not_tracked_portfolio", note: N.learned });
-    taken.add(key);
+    if (e.companies.size < LEARNED_MIN_COMPANIES || dismissed.has(key)) continue;
+    out.push({ key, name: e.name, companyCount: e.companies.size, lastAt: new Date(e.at) });
   }
+  return out;
+}
 
-  return { notTracked: [...company.sort(byName), ...portfolio.sort(byName)], sameAs: sameAs.sort(byName) };
+/** A MetricNameRule row as the Settings list reads it. */
+export interface PortfolioRuleRow extends NameRuleRow {
+  id: string;
+  createdById: string | null;
+}
+
+/** One row on Settings → "Not tracked as metrics". */
+export interface PortfolioListEntry {
+  /** The portfolio row's id; null for a learned entry (nothing is stored for it). */
+  id: string | null;
+  key: string;
+  name: string;
+  scope: "portfolio" | "learned";
+  /** Learned entries only. */
+  companyCount: number | null;
+  createdById: string | null;
+  createdAt: Date;
+}
+
+/**
+ * Part 46 (WS177.2). Everything Molly won't track at every company: portfolio
+ * NOT_TRACKED rows, then learned entries with no portfolio row of their own,
+ * each group sorted by name. `rows` must hold the portfolio rows and every
+ * company's NOT_TRACKED rows.
+ */
+export function portfolioNameList(rows: readonly PortfolioRuleRow[]): PortfolioListEntry[] {
+  const portfolio: PortfolioListEntry[] = [];
+  const taken = new Set<string>();
+  for (const r of rows) {
+    if (r.companyId !== null || !r.key || r.kind !== RULE_KINDS.NOT_TRACKED || taken.has(r.key)) continue;
+    portfolio.push({ id: r.id, key: r.key, name: r.name, scope: "portfolio", companyCount: null, createdById: r.createdById, createdAt: new Date(r.createdAt) });
+    taken.add(r.key);
+  }
+  const learned: PortfolioListEntry[] = learnedPortfolioEntries(rows)
+    .filter((e) => !taken.has(e.key))
+    .map((e) => ({ id: null, key: e.key, name: e.name, scope: "learned", companyCount: e.companyCount, createdById: null, createdAt: e.lastAt }));
+  return [...portfolio.sort(byName), ...learned.sort(byName)];
 }

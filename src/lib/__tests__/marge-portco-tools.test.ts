@@ -803,6 +803,24 @@ describe("metric filter (Part 46, WS174): MARGE_METRIC_FILTER", () => {
     expect(ncApply.structuredContent).toMatchObject({ companyCreated: true, metricsWritten: 1, metricsSkipped: [{ name: "Amount raised", reason: "fundraising" }, { name: "Headcount target", reason: "not_tracked_portfolio" }] });
   });
 
+  it("WS177: 'Track it again' (a portfolio TRACKED row) stops a learned name, in the dry run and in metrics_list alike", async () => {
+    process.env.MARGE_METRIC_FILTER = "on";
+    const at = new Date("2026-11-02");
+    state.metricNameRule.push(
+      { companyId: "coX", key: "pipeline", name: "Pipeline", kind: "NOT_TRACKED", definitionId: null, reason: "removed", createdAt: at },
+      { companyId: "coY", key: "pipeline", name: "Pipeline", kind: "NOT_TRACKED", definitionId: null, reason: "removed", createdAt: at }
+    );
+    const fig = { name: "Pipeline", value: 1, date: "2025-09-30", quote: "q" };
+    const before = await result(await post(callBody("update_create", updateArgs({ metrics: [fig] }))));
+    expect((before.structuredContent as any).metricChecks).toEqual([{ name: "Pipeline", action: "not_tracked", notTracked: { reason: "not_tracked_portfolio" } }]);
+
+    state.metricNameRule.push({ companyId: null, key: "pipeline", name: "Pipeline", kind: "TRACKED", definitionId: null, reason: "manual", createdAt: at });
+    const after = await result(await post(callBody("update_create", updateArgs({ metrics: [fig] }))));
+    expect((after.structuredContent as any).metricChecks).toEqual([{ name: "Pipeline", action: "new_metric" }]);
+    const list = (await result(await post(callBody("metrics_list", { company: "co1", values: 0 })))).structuredContent as unknown as C.MetricsListStructured;
+    expect(list.notTracked).toEqual([]);
+  });
+
   it("metric_value_set: the dry run shows not_tracked and a note; the apply refuses with one sentence and writes nothing", async () => {
     process.env.MARGE_METRIC_FILTER = "on";
     const dry = await result(await post(callBody("metric_value_set", setArgs)));

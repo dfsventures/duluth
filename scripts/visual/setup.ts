@@ -265,6 +265,18 @@ async function main() {
         });
       }
     }
+    // Part 46 (WS177): an old Marge-created fundraising figure, for the "Looks like fundraising" chip.
+    await addMetrics("Acme Robotics", { name: "Amount raised", unit: "USD" }, [500000], { quote: "We closed 500k of our round.", origin: "email" });
+    // Part 46 (WS177): Settings → "Not tracked as metrics": one name for every company, and one
+    // learned from two companies' clean-ups.
+    await db.metricNameRule.create({
+      data: { companyId: null, key: "headcount target", name: "Headcount target", kind: "NOT_TRACKED", reason: "manual", createdById: sam.id },
+    });
+    for (const company of ["Globex Energy", "Initech Systems"]) {
+      await db.metricNameRule.create({
+        data: { companyId: companyIds[company], key: "pipeline value", name: "Pipeline value", kind: "NOT_TRACKED", reason: "removed", createdById: sam.id },
+      });
+    }
     const initechMrr = await addMetrics("Initech Systems", { name: "MRR", unit: "USD" }, [7900, 12000, 11800, 11500]);
     await addMetrics("Soylent Foods", { name: "Revenue", unit: "USD" }, [220000, 205000, 190000, 180000, 170000]);
     await addMetrics("Wonka Payments", { name: "Monthly volume", unit: "USD" }, [1500000, 1400000, 1250000, 1100000], {

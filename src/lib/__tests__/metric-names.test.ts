@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { metricNameKey, isRememberChoice, defaultRemoveChoice, removeRequestBody, isFundraisingName, FUNDRAISING_PATTERNS } from "@/lib/metric-names";
+import { metricNameKey, isRememberChoice, defaultRemoveChoice, removeRequestBody, isFundraisingName, FUNDRAISING_PATTERNS, FUNDRAISING_EXAMPLES } from "@/lib/metric-names";
 import { readFileSync } from "fs";
 import { join } from "path";
 
@@ -109,6 +109,12 @@ describe("isFundraisingName (WS174.1)", () => {
     expect(FUNDRAISING_PATTERNS.length).toBeGreaterThan(0);
     expect(isFundraisingName("ROUND-SIZE")).toBe(true);
     expect(isFundraisingName("Round size (USD m)")).toBe(true);
+  });
+  it("WS177: the Settings 'Built in' examples stay in step with the patterns, one each, in order", () => {
+    expect(FUNDRAISING_EXAMPLES).toHaveLength(FUNDRAISING_PATTERNS.length);
+    FUNDRAISING_EXAMPLES.forEach((x, i) => {
+      expect(FUNDRAISING_PATTERNS[i].test(metricNameKey(x)), `${x} → pattern ${i}`).toBe(true);
+    });
   });
 });
 

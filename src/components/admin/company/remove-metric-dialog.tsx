@@ -16,6 +16,7 @@ export function RemoveMetricDialog({
   otherMetrics,
   companyName,
   busy,
+  initialChoice,
   onCancel,
   onConfirm,
 }: {
@@ -23,10 +24,12 @@ export function RemoveMetricDialog({
   otherMetrics: MetricDefinition[];
   companyName: string | null;
   busy: boolean;
+  /** Part 46 (WS177.3): the "Looks like fundraising" chip opens with "not tracked" selected. */
+  initialChoice?: RemoveChoice;
   onCancel: () => void;
   onConfirm: (choice: RemoveChoice, sameAsId: string | null) => void;
 }) {
-  const [choice, setChoice] = useState<RemoveChoice>(() => defaultRemoveChoice(metric.values ?? []));
+  const [choice, setChoice] = useState<RemoveChoice>(() => initialChoice ?? defaultRemoveChoice(metric.values ?? []));
   const [sameAsId, setSameAsId] = useState<string>("");
   const count = metric.values?.length ?? 0;
   const figures = count === 1 ? "its 1 figure" : `its ${count} figures`;

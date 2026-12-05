@@ -48,6 +48,7 @@ const PAGES: Record<string, string> = {
   settings: "/admin/settings", // WS171: the Email tab
   "settings-storage": "/admin/settings?tab=storage",
   "settings-integrations": "/admin/settings?tab=integrations",
+  "settings-metrics": "/admin/settings?tab=metrics", // Part 46 (WS177): "Not tracked as metrics"
   // WS172: editors (each opens its list, then the first row; ids are random) and the create forms.
   "digest-detail": "/admin/digest",
   "broadcast-detail": "/admin/broadcasts",
@@ -121,7 +122,7 @@ const PAGE_TYPE: Record<string, "list" | "detail" | "editor"> = {
   lps: "list", audit: "list", contacts: "list", "contacts-links": "list", providers: "list", links: "list",
   diligence: "list",
   fund: "detail", company: "detail", deal: "detail", memo: "detail", update: "detail", settings: "detail",
-  "settings-storage": "detail", "settings-integrations": "detail", "digest-detail": "detail", "broadcast-sent": "detail",
+  "settings-storage": "detail", "settings-integrations": "detail", "settings-metrics": "detail", "digest-detail": "detail", "broadcast-sent": "detail",
   "broadcast-detail": "editor", "report-detail": "editor", "report-preview": "editor", "digest-new": "editor",
   "company-new": "editor", "memo-new": "editor", "memo-template": "editor", "update-new": "editor",
 };
@@ -819,6 +820,17 @@ async function main() {
               await page.getByRole("dialog").waitFor({ timeout: 5000 }).catch(() => {});
               await page.waitForTimeout(300);
               await snap(page, `company-metric-remove__${tag}.png`, false);
+              // WS177: the seeded "Amount raised" shows "Looks like fundraising"; its dialog opens with
+              // "It isn't a metric we track" selected.
+              await page.keyboard.press("Escape");
+              await page.waitForTimeout(300);
+              const fundraising = page.locator('button[aria-label="Remove Amount raised"]').first();
+              if ((await fundraising.count()) > 0) {
+                await fundraising.click();
+                await page.getByRole("dialog").waitFor({ timeout: 5000 }).catch(() => {});
+                await page.waitForTimeout(300);
+                await snap(page, `company-metric-remove-fundraising__${tag}.png`, false);
+              }
             } else {
               console.warn("  no metric to remove on the company's Metrics tab");
             }

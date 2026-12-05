@@ -79,6 +79,28 @@ export const FUNDRAISING_PATTERNS: readonly RegExp[] = [
   /\bfunding\s+(raised|round|secured|to date)\b/,
 ];
 
+/**
+ * Part 46 (WS177.2). One plain example per pattern above, same order, for the
+ * read-only "Built in" list in Settings. A test keeps the two in step.
+ */
+export const FUNDRAISING_EXAMPLES: readonly string[] = [
+  "Amount raised",
+  "Raised to date",
+  "Fundraising",
+  "Round size",
+  "Post-money",
+  "Valuation",
+  "Investment commitments",
+  "Committed capital",
+  "Soft commitments",
+  "Term sheets",
+  "SAFE notes",
+  "Convertible notes",
+  "Seed round",
+  "Total funding",
+  "Funding secured",
+];
+
 /** True when a metric name looks like fundraising rather than a startup metric. */
 export const isFundraisingName = (name: string): boolean => {
   const key = metricNameKey(name);
