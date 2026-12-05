@@ -826,6 +826,9 @@ async function main() {
               await page.waitForTimeout(300);
               const fundraising = page.locator('button[aria-label="Remove Amount raised"]').first();
               if ((await fundraising.count()) > 0) {
+                await fundraising.scrollIntoViewIfNeeded();
+                await page.waitForTimeout(200);
+                await snap(page, `company-metric-fundraising__${tag}.png`, false);
                 await fundraising.click();
                 await page.getByRole("dialog").waitFor({ timeout: 5000 }).catch(() => {});
                 await page.waitForTimeout(300);
