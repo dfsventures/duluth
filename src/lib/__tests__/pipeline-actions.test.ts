@@ -235,6 +235,176 @@ describe("drops", () => {
   });
 });
 
+describe("exact names ignore spaces, punctuation and accents (WS184, Q173 A)", () => {
+  it("AcmeX / Acme X / Acme-X and accented spellings are already_in_pipeline, with or without closeCheck, and never close", async () => {
+    state.memos.push(memo({ id: "ax", title: "Acme X", decision: "LATER" }));
+    state.memos.push(memo({ id: "cafe", title: "Café Example", decision: "PASSED" }));
+    for (const companyName of ["AcmeX", "Acme-X", "acme.x", "ACME X Ltd"]) {
+      for (const closeCheck of [false, true]) {
+        const r = await add({ companyName, closeCheck }, true);
+        expect(r.ok && r.value.outcome, `${companyName} ${closeCheck}`).toEqual({ kind: "already_in_pipeline", memoId: "ax", stage: "LATER" });
+      }
+    }
+    for (const companyName of ["Cafe Example", "CAFÉ-EXAMPLE", "Café Example"]) {
+      const r = await add({ companyName });
+      expect(r.ok && r.value.outcome, companyName).toEqual({ kind: "already_in_pipeline", memoId: "cafe", stage: "PASSED" });
+    }
+    expect(db.memo.create).not.toHaveBeenCalled();
+  });
+
+  it("an exact match can't be overridden by notSameAs", async () => {
+    state.memos.push(memo({ id: "ax", title: "Acme X" }));
+    const r = await add({ companyName: "AcmeX", closeCheck: true, notSameAs: ["ax"] });
+    expect(r.ok && r.value.outcome.kind).toBe("already_in_pipeline");
+  });
+
+  it("with an id, an unlinked entry spelled without the space is still caught", async () => {
+    state.memos.push(memo({ id: "hand", title: "Ini Tech" }));
+    expect((await findPipelineMatch("Initech", { companyId: "c-dil" })).outcome).toMatchObject({ kind: "already_in_pipeline", memoId: "hand" });
+  });
+});
+
+describe("close names (WS184)", () => {
+  const at = (d: string) => new Date(`2026-${d}T00:00:00Z`);
+  const close = (input: Row, dryRun = true) => add({ closeCheck: true, ...input }, dryRun);
+
+  it("only with closeCheck: without it a close name is created exactly as before", async () => {
+    state.memos.push(memo({ id: "acme", title: "Acme", decision: "LATER" }));
+    const r = await add({ companyName: "Acme Protocol" });
+    expect(r.ok && r.value.outcome).toEqual({ kind: "created" });
+    expect(state.memos).toHaveLength(2);
+  });
+
+  it("with closeCheck: possible_match with the entry's name and stage; nothing written on dry run or apply", async () => {
+    state.memos.push(memo({ id: "acme", title: "Acme", decision: "LATER" }));
+    const dry = await close({ companyName: "Acme Protocol" });
+    expect(dry.ok && dry.value).toEqual({
+      outcome: { kind: "possible_match", matches: [{ memoId: "acme", name: "Acme", stage: "LATER" }] },
+      memoId: null,
+      duplicate: false,
+      near: [],
+    });
+    const applied = await close({ companyName: "Acme Protocol" }, false);
+    expect(applied.ok && applied.value.outcome.kind).toBe("possible_match");
+    expect(db.memo.create).not.toHaveBeenCalled();
+    expect(db.memo.update).not.toHaveBeenCalled();
+    expect(state.memos).toHaveLength(1);
+  });
+
+  it("exact still wins over close", async () => {
+    state.memos.push(memo({ id: "labs", title: "Acme Labs", updatedAt: at("05-01") }));
+    state.memos.push(memo({ id: "exact", title: "Acme Protocol", updatedAt: at("01-01") }));
+    const r = await close({ companyName: "Acme Protocol" });
+    expect(r.ok && r.value.outcome).toEqual({ kind: "already_in_pipeline", memoId: "exact", stage: "IN_PROGRESS" });
+  });
+
+  it("notSameAs covering every close entry creates; covering some returns the rest", async () => {
+    state.memos.push(memo({ id: "a", title: "Acme", updatedAt: at("01-01") }));
+    state.memos.push(memo({ id: "b", title: "Acme Labs", updatedAt: at("02-01") }));
+    const some = await close({ companyName: "Acme Protocol", notSameAs: ["b"] });
+    expect(some.ok && some.value.outcome).toEqual({ kind: "possible_match", matches: [{ memoId: "a", name: "Acme", stage: "IN_PROGRESS" }] });
+    const all = await close({ companyName: "Acme Protocol", notSameAs: ["a", "b"] }, false);
+    expect(all.ok && all.value.outcome).toEqual({ kind: "created" });
+    expect(state.memos).toHaveLength(3);
+    const added = audit.logAdminAction.mock.calls.find((c) => c[1] === "PIPELINE_ADDED")!;
+    expect(added[2].metadata).toMatchObject({ dismissedClose: 2 });
+  });
+
+  it("archived memos and other people's private memos are never returned; Later and Passed are", async () => {
+    state.memos.push(memo({ id: "gone", title: "Acme", archivedAt: new Date() }));
+    state.memos.push(memo({ id: "theirs", title: "Acme", visibility: "PRIVATE", ownerId: "u2" }));
+    state.memos.push(memo({ id: "passed", title: "Acme Labs", decision: "PASSED" }));
+    const r = await close({ companyName: "Acme Protocol", ownPrivateFor: "u1" });
+    expect(r.ok && r.value.outcome).toEqual({ kind: "possible_match", matches: [{ memoId: "passed", name: "Acme Labs", stage: "PASSED" }] });
+  });
+
+  it("own private memos only with ownPrivateFor, marked private, never already_in_pipeline (an equal name included)", async () => {
+    state.memos.push(memo({ id: "mine", title: "Acme Protocol", visibility: "PRIVATE", ownerId: "u1", decision: null }));
+    const without = await close({ companyName: "Acme Protocol" });
+    expect(without.ok && without.value.outcome).toEqual({ kind: "created" });
+    const r = await close({ companyName: "Acme Protocol", ownPrivateFor: "u1" });
+    expect(r.ok && r.value.outcome).toEqual({ kind: "possible_match", matches: [{ memoId: "mine", name: "Acme Protocol", stage: null, private: true }] });
+    expect(r.ok && r.value.memoId).toBeNull();
+    const closeOne = await close({ companyName: "Acme", ownPrivateFor: "u1" });
+    expect(closeOne.ok && closeOne.value.outcome).toMatchObject({ kind: "possible_match", matches: [{ memoId: "mine", private: true }] });
+  });
+
+  it("at most 5, newest first", async () => {
+    for (let i = 1; i <= 7; i++) state.memos.push(memo({ id: `m${i}`, title: `Acme ${["Labs", "AI", "Pay", "Protocol", "HQ", "Tech", "Cloud"][i - 1]}`, updatedAt: at(`0${i}-01`) }));
+    const r = await close({ companyName: "Acme" });
+    expect(r.ok && r.value.outcome.kind === "possible_match" && r.value.outcome.matches.map((m) => m.memoId)).toEqual(["m7", "m6", "m5", "m4", "m3"]);
+  });
+
+  it("with an id, a close name on a memo linked to another company does not count", async () => {
+    state.memos.push(memo({ id: "other", title: "Initech Labs", companyId: "c-active" }));
+    state.memos.push(memo({ id: "hand", title: "Initech Pay" }));
+    const r = await findPipelineMatch("Initech", { companyId: "c-dil" }, { closeCheck: true });
+    expect(r.outcome).toEqual({ kind: "possible_match", matches: [{ memoId: "hand", name: "Initech Pay", stage: "IN_PROGRESS" }] });
+  });
+
+  it("audit for possible_match: outcome and count, never a name", async () => {
+    state.memos.push(memo({ id: "acme", title: "Acme Secretname" }));
+    await close({ companyName: "Acme Protocol" }, false);
+    const [call] = audit.logAdminAction.mock.calls;
+    expect(call[1]).toBe("PIPELINE_MATCHED");
+    expect(call[2].metadata).toEqual({ memoId: null, outcome: "possible_match", count: 1, addedVia: "hand" });
+    expect(JSON.stringify(audit.logAdminAction.mock.calls)).not.toMatch(/Acme|Secretname|Protocol/);
+  });
+
+  it("bad inputs are a 400: notSameAs over 10 or not ids, sameAs not an id, closeCheck not a boolean", async () => {
+    for (const input of [
+      { notSameAs: Array.from({ length: 11 }, (_, i) => `id${i}`) },
+      { notSameAs: [""] },
+      { notSameAs: ["x".repeat(101)] },
+      { notSameAs: "abc" },
+      { sameAs: "x".repeat(101) },
+      { sameAs: 7 },
+      { closeCheck: "yes" },
+    ]) {
+      expect(await add({ companyName: "Acme", ...input }), JSON.stringify(input).slice(0, 40)).toMatchObject({ ok: false, status: 400 });
+    }
+    expect(await add({ companyName: "Acme", notSameAs: Array.from({ length: 10 }, (_, i) => `id${i}`) })).toMatchObject({ ok: true });
+  });
+});
+
+describe("sameAs (WS184, JC-PL-P)", () => {
+  const drop = (input: Row, dryRun = false) =>
+    addToPipeline(U1, OWNER, { addedVia: "marge_drop", ...input } as never, { dryRun, via: { via: "marge", margeActionId: "act1" } });
+
+  it("on a shared entry: already_in_pipeline on it, lastDroppedAt set, updatedAt and version kept, audited as confirmed", async () => {
+    state.memos.push(memo({ id: "acme", title: "Acme", decision: "LATER", version: 3 }));
+    const dry = await drop({ companyName: "Acme Protocol", sameAs: "acme" }, true);
+    expect(dry.ok && dry.value.outcome).toEqual({ kind: "already_in_pipeline", memoId: "acme", stage: "LATER" });
+    expect(state.memos[0].lastDroppedAt).toBeUndefined();
+    const r = await drop({ companyName: "Acme Protocol", sameAs: "acme" });
+    expect(r.ok && r.value).toMatchObject({ outcome: { kind: "already_in_pipeline", memoId: "acme" }, memoId: "acme" });
+    expect(state.memos[0].lastDroppedAt).toBeInstanceOf(Date);
+    expect(state.memos[0]).toMatchObject({ updatedAt: old, version: 3, decision: "LATER" });
+    expect(state.memos).toHaveLength(1);
+    expect(audit.logAdminAction.mock.calls[0][2].metadata).toMatchObject({ memoId: "acme", outcome: "already_in_pipeline", confirmedSame: true });
+  });
+
+  it("on a private, archived or unknown entry: 400 That Pipeline entry isn't available., nothing written", async () => {
+    state.memos.push(memo({ id: "mine", title: "Acme", visibility: "PRIVATE", ownerId: "u9" }));
+    state.memos.push(memo({ id: "gone", title: "Acme", archivedAt: new Date() }));
+    for (const sameAs of ["mine", "gone", "nope"]) {
+      expect(await drop({ companyName: "Acme Protocol", sameAs })).toEqual({ ok: false, status: 400, error: "That Pipeline entry isn't available." });
+    }
+    expect(db.memo.update).not.toHaveBeenCalled();
+    expect(db.memo.create).not.toHaveBeenCalled();
+  });
+
+  it("a retry of a key that already created an entry returns that entry, before any close check", async () => {
+    state.memos.push(memo({ id: "acme", title: "Acme", decision: "LATER" }));
+    const key = crypto.createHash("sha256").update("drop:u9:drop-F000").digest("hex");
+    const first = await drop({ companyName: "Acme Protocol", createKey: key, closeCheck: true, notSameAs: ["acme"] });
+    expect(first.ok && first.value.outcome).toEqual({ kind: "created" });
+    const retry = await drop({ companyName: "Acme Protocol", createKey: key, closeCheck: true });
+    expect(retry.ok && retry.value).toEqual({ outcome: { kind: "created" }, memoId: first.ok ? first.value.memoId : "", duplicate: true, near: [] });
+    expect(state.memos).toHaveLength(2);
+  });
+});
+
 describe("audit", () => {
   it("carries ids, flags and outcomes; never the name, notes or link", async () => {
     await add({ companyName: "Acme Secretco", notes: "Confidential note", deckUrl: "https://example.com/secret.pdf" });

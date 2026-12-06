@@ -13,10 +13,56 @@ export const PIPELINE_ERRORS = {
   bothCompanies: "Give a company id or a deal-ledger id, not both.",
 } as const;
 
+/** WS184: a Pipeline entry whose name is close to (or, for the hand-add caller's own private memo, equal to) the new name. */
+export type PossibleMatch = { memoId: string; name: string; stage: MemoDecision | null; private?: true };
+
 export type PipelineOutcome =
   | { kind: "created" }
   | { kind: "already_in_pipeline"; memoId: string; stage: MemoDecision | null }
-  | { kind: "in_portfolio"; company: { id: string; name: string } };
+  | { kind: "in_portfolio"; company: { id: string; name: string } }
+  | { kind: "possible_match"; matches: PossibleMatch[] };
+
+/** WS184 (JC-PL-O, JC-PL-R): `notSameAs` holds at most this many entry ids; at most this many close entries are returned. */
+export const PIPELINE_CLOSE_LIMITS = { notSameAs: 10, matches: 5, id: 100 } as const;
+
+const foldMarks = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "");
+
+/**
+ * WS184 (Q173 A). The exact-match comparison key: the normalised name (normalizeCompanyName: lower case,
+ * punctuation gone, one legal suffix dropped), then NFKD with combining marks stripped, lower case, and
+ * everything that isn't a letter or digit removed. So "Acme X", "AcmeX" and "Acme-X" are one company, and an
+ * accented spelling equals the plain one. Empty for a name with no letters or digits.
+ */
+export function companyNameKey(normalised: string): string {
+  return foldMarks(normalised).toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+/** Q169 A. Descriptor words that never make two names "the same company" on their own (JC-PL-Q). */
+export const PIPELINE_COMMON_WORDS = new Set([
+  "the", "a", "an", "and", "of", "my", "go", "get", "open", "smart", "first", "one", "new", "true",
+  "protocol", "labs", "lab", "ai", "app", "apps", "hq", "io", "tech", "technologies", "technology",
+  "finance", "financial", "fintech", "capital", "pay", "payments", "money", "bank", "credit",
+  "group", "holdings", "network", "networks", "systems", "solutions", "digital", "global", "health",
+  "africa", "markets", "ventures", "studio", "platform", "data", "cloud",
+]);
+const distinctive = (w: string) => w.length >= 3 && !PIPELINE_COMMON_WORDS.has(w);
+
+/**
+ * Close, not equal: Q169 A. Both inputs are already normalizeCompanyName'd. (1) the same apart from common
+ * descriptor words ("acme protocol" / "acme"), or (2) the same distinctive first word ("acme protocol" /
+ * "acme labs"). Names that differ only in spaces, punctuation or accents are EXACT (Q173 A), so never close.
+ */
+export function namesClose(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  const ka = companyNameKey(a);
+  if (!ka || ka === companyNameKey(b)) return false;
+  const A = foldMarks(a).split(" ").filter(Boolean);
+  const B = foldMarks(b).split(" ").filter(Boolean);
+  const core = (ws: string[]) => ws.filter((w) => !PIPELINE_COMMON_WORDS.has(w)).join(" ");
+  const coreA = core(A);
+  if (coreA && coreA === core(B)) return true; // 1. descriptors
+  return !!A[0] && distinctive(A[0]) && A[0] === B[0]; // 2. distinctive first word
+}
 
 const bad = (error: string): { ok: false; error: string } => ({ ok: false, error });
 

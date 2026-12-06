@@ -1,8 +1,12 @@
 import { describe, it, expect } from "vitest";
+import { normalizeCompanyName } from "@/lib/portco-match";
 import {
+  PIPELINE_COMMON_WORDS,
   PIPELINE_ERRORS,
   PIPELINE_LIMITS,
   cleanNotes,
+  companyNameKey,
+  namesClose,
   decisionAtFromAudit,
   droppedAgain,
   isSlackLink,
@@ -92,5 +96,53 @@ describe("dropped again and the backfill rule", () => {
     expect(decisionAtFromAudit({ id: "m1", decision: "LATER" }, rows)).toEqual(new Date("2026-03-01"));
     expect(decisionAtFromAudit({ id: "m1", decision: "PASSED" }, rows)).toBeNull();
     expect(decisionAtFromAudit({ id: "m1", decision: null }, rows)).toBeNull();
+  });
+});
+
+describe("close names (WS184, Q169 A)", () => {
+  const n = normalizeCompanyName;
+  it.each([
+    ["acme protocol", "acme"],
+    ["acme labs", "acme ai"],
+    ["acme protocol", "acme labs"],
+    ["acme", "acme pay"],
+    ["Acmé Protocol", "acme"],
+  ])("close: %s / %s", (a, b) => {
+    expect(namesClose(n(a), n(b))).toBe(true);
+    expect(namesClose(n(b), n(a))).toBe(true);
+  });
+
+  it.each([
+    ["acme", "acme"], // equal
+    ["acmepay", "acme pay"], // spaces only: exact, not close (Q173 A)
+    ["acme-x", "acmex"], // punctuation only: exact
+    ["acmé", "acme"], // accents only: exact
+    ["open labs", "open protocol"],
+    ["the acme", "the example"],
+    ["ai", "ai labs"],
+    ["acme", "example acme"], // no anywhere-rule
+    ["ab one", "ab two"], // a first word under 3 letters is never distinctive
+    ["", "acme"],
+  ])("not close: %s / %s", (a, b) => {
+    expect(namesClose(n(a), n(b))).toBe(false);
+  });
+
+  it("the common-word list holds the plan's descriptors and first words", () => {
+    for (const w of ["protocol", "labs", "ai", "open", "the", "smart", "pay"]) expect(PIPELINE_COMMON_WORDS.has(w)).toBe(true);
+    expect(PIPELINE_COMMON_WORDS.has("acme")).toBe(false);
+  });
+});
+
+describe("the exact-match key (WS184, Q173 A)", () => {
+  const key = (s: string) => companyNameKey(normalizeCompanyName(s));
+  it("ignores spaces, hyphens, punctuation, accents and case; keeps the legal-suffix rule", () => {
+    for (const s of ["Acme X", "AcmeX", "Acme-X", "acme.x", "ACME  x", "Acme X Inc."]) expect(key(s), s).toBe("acmex");
+    expect(key("Café Example")).toBe(key("Cafe Example"));
+    expect(key("Café Example")).toBe(key("Café Example")); // decomposed accent
+    expect(key("Ｅｘａｍｐｌｅ")).toBe("example"); // full-width letters (NFKD)
+  });
+  it("different names stay different; no letters or digits is empty", () => {
+    expect(key("Acme X")).not.toBe(key("Acme Y"));
+    expect(key("!!!")).toBe("");
   });
 });

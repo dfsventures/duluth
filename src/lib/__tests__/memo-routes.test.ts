@@ -997,6 +997,32 @@ describe("Add company (WS181.3)", () => {
     expect((await pipelinePOST(new Request("https://x", { method: "POST", body: "nope" }))).status).toBe(400);
   });
 
+  it("WS184: a close name answers possible_match (200, nothing written); notSameAs from the note then creates (201)", async () => {
+    as(U2);
+    const before = state.memos.length;
+    const dry = await json(await add({ companyName: "Team Labs", dryRun: true }));
+    expect(dry).toMatchObject({ outcome: { kind: "possible_match", matches: [{ memoId: "team", name: "Team memo", stage: null }] }, memoId: null });
+    const ask = await add({ companyName: "Team Labs" });
+    expect(ask.status).toBe(200);
+    expect(state.memos.length).toBe(before);
+    const created = await add({ companyName: "Team Labs", notSameAs: ["team"] });
+    expect(created.status).toBe(201);
+    expect(state.memos.length).toBe(before + 1);
+    expect((await add({ companyName: "Team Two", notSameAs: Array.from({ length: 11 }, (_, i) => `id${i}`) })).status).toBe(400);
+    expect((await add({ companyName: "Team Two", notSameAs: "team" })).status).toBe(400);
+  });
+
+  it("WS184 (Q170 B): only the caller's own private memos are named, marked private; sameAs is not a web input", async () => {
+    as(U1);
+    const mine = await json(await add({ companyName: "Acme", dryRun: true }));
+    expect(mine.outcome).toEqual({ kind: "possible_match", matches: [{ memoId: "private", name: "Private memo", stage: null, private: true }] });
+    as(U2);
+    const theirs = await json(await add({ companyName: "Acme", dryRun: true }));
+    expect(theirs.outcome).toEqual({ kind: "created" });
+    const smuggled = await json(await add({ companyName: "Team Labs", sameAs: "team", dryRun: true }));
+    expect(smuggled.outcome.kind).toBe("possible_match");
+  });
+
   it("refuses founders before any database access", async () => {
     vi.mocked(requireAdmin).mockResolvedValue({ user: null, error: NextResponse.json({ error: "no" }, { status: 403 }) } as never);
     state.calls = 0;

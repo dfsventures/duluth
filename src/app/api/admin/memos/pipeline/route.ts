@@ -7,9 +7,11 @@ import { memoResponse, readObjectBody } from "@/lib/memo-route";
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 const strOrNull = (v: unknown) => (typeof v === "string" ? v : v === null ? null : undefined);
 
-// B-173 rev 3 (WS181.3): Add company. { companyName, companyId? | ledgerId?, source?, deckUrl?, notes?, dryRun? }.
+// B-173 rev 3 (WS181.3): Add company. { companyName, companyId? | ledgerId?, source?, deckUrl?, notes?, notSameAs?, dryRun? }.
 // Any approved admin; the caller owns the entry. A dry run reads only (the dialog's duplicate check).
 // Answers 201 when an entry was created, 200 otherwise, with { outcome, memoId, duplicate, near }.
+// WS184: always checks close names (possible_match), including the caller's own private memos (Q170 B);
+// notSameAs lists the entries the dialog showed, so Add after the note means "a different company".
 export async function POST(request: Request) {
   try {
     const { user, error } = await requireAdmin();
@@ -28,7 +30,10 @@ export async function POST(request: Request) {
         source: strOrNull(body.source),
         deckUrl: strOrNull(body.deckUrl),
         notes: strOrNull(body.notes),
+        notSameAs: body.notSameAs === undefined || body.notSameAs === null ? undefined : (body.notSameAs as string[]),
         addedVia: "hand",
+        closeCheck: true,
+        ownPrivateFor: user!.id,
       },
       { dryRun }
     );

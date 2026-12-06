@@ -14,6 +14,7 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+import { CloseNote, dialogCheckState, type Check } from "@/components/admin/memos/add-company-dialog";
 import { MemoBoardCard } from "@/components/admin/memos/memo-board-card";
 import { MemoDossier } from "@/components/admin/memos/memo-dossier";
 import { NO_PIPELINE_FIELDS, type MemoRow, type MemoView } from "@/components/admin/memos/types";
@@ -170,5 +171,50 @@ describe("the entry page (WS181.5)", () => {
     expect(page(view(), noop)).toMatch(/<button[^>]*title="Hand over…"[^>]*>Owned by Sam Example/);
     expect(page(view({ canManage: false }), noop)).not.toContain('title="Hand over…"');
     expect(page(view())).not.toContain('title="Hand over…"');
+  });
+});
+
+describe("the Add company dialog's close-name note (WS184, Q172 A)", () => {
+  const close: Check = {
+    name: "Acme Protocol",
+    outcome: {
+      kind: "possible_match",
+      matches: [
+        { memoId: "m1", name: "Acme", stage: "LATER" },
+        { memoId: "m2", name: "Acme Labs", stage: null, private: true },
+      ],
+    },
+  };
+  const none = { name: "", ids: [] };
+
+  it("the note names each entry with an Open it link, (private) after your own, and the closing line", () => {
+    const s = dialogCheckState(close, "Acme Protocol ", none);
+    const html = renderToStaticMarkup(<CloseNote close={s.close!} />);
+    expect(html).toContain("Is this Acme (Later)? ");
+    expect(html).toContain('<a href="/admin/memos/m1"');
+    expect(html).toContain("Is this Acme Labs (private)? ");
+    expect(html).toContain('<a href="/admin/memos/m2"');
+    expect(html.match(/Open it\./g)).toHaveLength(2);
+    expect(html).toContain("If it&#x27;s a different company, add it.");
+  });
+
+  it("a close name does not refuse (Add stays enabled) and Add sends every entry the note named as notSameAs", () => {
+    const s = dialogCheckState(close, "Acme Protocol", none);
+    expect(s.refused).toBeNull();
+    expect(s.notSameAs).toEqual(["m1", "m2"]);
+    // A second note for the same name (a new close entry appeared): Add sends the earlier ids too.
+    const again: Check = { name: "Acme Protocol", outcome: { kind: "possible_match", matches: [{ memoId: "m3", name: "Acme AI", stage: "IN_PROGRESS" }] } };
+    expect(dialogCheckState(again, "Acme Protocol", { name: "Acme Protocol", ids: ["m1", "m2"] }).notSameAs).toEqual(["m1", "m2", "m3"]);
+    // ...but not after the name changed.
+    expect(dialogCheckState(null, "Acme Pay", { name: "Acme Protocol", ids: ["m1"] }).notSameAs).toEqual([]);
+  });
+
+  it("an exact match or a portfolio company still refuses (Add disabled); a stale check counts for nothing", () => {
+    const exact: Check = { name: "Acme", outcome: { kind: "already_in_pipeline", memoId: "m1", stage: "LATER" } };
+    expect(dialogCheckState(exact, "Acme", none).refused).toBe(exact);
+    expect(dialogCheckState(exact, "Acme", none).close).toBeNull();
+    const portfolio: Check = { name: "Globex", outcome: { kind: "in_portfolio", company: { id: "c1", name: "Globex" } } };
+    expect(dialogCheckState(portfolio, "Globex", none).refused).toBe(portfolio);
+    expect(dialogCheckState(close, "Acme Protocols", none)).toEqual({ close: null, refused: null, notSameAs: [] });
   });
 });

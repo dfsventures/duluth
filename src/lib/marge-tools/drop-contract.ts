@@ -40,8 +40,11 @@ export const DROP_LIMITS = {
 } as const;
 
 // ── words ─────────────────────────────────────────────────────────────────────────────────
-/** drop_create's result. */
-export const DROP_OUTCOMES = ["created", "already_in_pipeline", "in_portfolio"] as const;
+/**
+ * drop_create's result. possible_match (WS184) is returned only when the call sends closeCheck: true, and
+ * never names a private memo; the follow-up call sends sameAs or notSameAs under the same idempotencyKey.
+ */
+export const DROP_OUTCOMES = ["created", "already_in_pipeline", "in_portfolio", "possible_match"] as const;
 export type DropOutcome = (typeof DROP_OUTCOMES)[number];
 /**
  * Pipeline stages as Marge sees them: memo_list's `stage` filter, `stage` in drop_create results and
@@ -102,6 +105,9 @@ export const dropCreateInput = z.object({
   deckUrl: z.string().max(2000).optional().describe("the Slack permalink of the dropped file (https://…slack.com/…)"),
   droppedByName: z.string().max(200).optional().describe("the dropper's display name, up to 100 characters, never an email; required when they are not in Molly"),
   idempotencyKey: z.string().max(200).describe("8-100 letters, digits, - or _; one per dropped file (\"drop-\" plus the Slack file id); reuse it when retrying"),
+  closeCheck: z.boolean().optional().describe("true = when a close (not exact) name is already in the pipeline, return possible_match and add nothing"),
+  sameAs: z.string().max(100).optional().describe("a memoId from possibleMatches that the dropper said is this company; treated as already_in_pipeline on it"),
+  notSameAs: z.array(z.string().max(100)).max(10).optional().describe("memoIds from possibleMatches that the dropper said are a different company; up to 10"),
   dryRun: z.boolean().default(true),
 });
 export const dropWithdrawInput = z.object({
@@ -136,6 +142,9 @@ export const DROP_SENTENCES = {
   nameRequired: "Say who dropped the deck (droppedByName): they aren't in Molly.",
   noPipelineOwner: "Molly has no pipeline owner set for drops by people who aren't in Molly. Nothing was added.",
   badIdempotency: "idempotencyKey must be 8-100 letters, digits, - or _.",
+  possibleMatch: (name: string, others: string) =>
+    `${name} may already be in the pipeline as ${others}. Nothing added: ask the dropper if it's the same company.`,
+  // `others` = "Acme (Later)" or "Acme (Later), Acme Labs (Evaluating)"
 } as const;
 
 // ── structuredContent shapes (TypeScript only; erased at runtime) ─────────────────────────
@@ -167,6 +176,17 @@ export interface DropCreateStructured {
   duplicate?: boolean;
   /** Close (not exact) company names in Molly; pass an id instead if one is right. Never used to link. */
   near: string[];
+  /** possible_match only: 1-5 shared entries with a close name, newest first. Nothing was added. */
+  possibleMatches?: DropPossibleMatch[];
+}
+/** possible_match only. */
+export interface DropPossibleMatch {
+  memoId: string;
+  /** The entry's name in Molly (a shared entry, so the team can already see it). */
+  name: string;
+  stage: PipelineStage | null;
+  /** Absolute link to the entry in Molly. */
+  url: string;
 }
 export interface DropWithdrawStructured {
   /** Dry run only. */

@@ -362,6 +362,121 @@ describe("drops by people not in Molly (relayed)", () => {
   });
 });
 
+describe("close names (WS184)", () => {
+  const acme = () => memo({ id: "acme", title: "Acme", decision: "LATER", version: 2 });
+  const proto = (over: Row = {}) => drop({ companyName: "Acme Protocol", ...over });
+
+  it("without closeCheck an old Marge is unchanged: Acme Protocol beside Acme is created", async () => {
+    state.memos.push(acme());
+    const r = await apply("drop_create", proto());
+    expect(r.structuredContent).toMatchObject({ outcome: "created", memoId: "new2" });
+    expect(r.structuredContent?.possibleMatches).toBeUndefined();
+    expect(state.memos).toHaveLength(2);
+  });
+
+  it("with closeCheck: possible_match with Acme's stage and link, nothing added, no top-level memoId or url", async () => {
+    state.memos.push(acme());
+    const dry = await call("drop_create", proto({ closeCheck: true }));
+    const ds = dry.structuredContent as C.DropCreateStructured;
+    expect(ds.outcome).toBe("possible_match");
+    expect(ds.possibleMatches).toEqual([{ memoId: "acme", name: "Acme", stage: "later", url: "https://molly.dfs.vc/admin/memos/acme" }]);
+    expect(ds.preview!.fields).toContainEqual({ label: "Result", after: C.DROP_SENTENCES.possibleMatch("Acme Protocol", "Acme (Later)") });
+    expect(ds.preview!.warnings.join(" ")).toContain("Acme (Later)");
+    const r = await apply("drop_create", proto({ closeCheck: true }));
+    const s = r.structuredContent as C.DropCreateStructured;
+    expect(s).toMatchObject({ outcome: "possible_match", possibleMatches: [{ memoId: "acme", name: "Acme", stage: "later" }], duplicate: false });
+    expect(s.memoId).toBeUndefined();
+    expect(s.url).toBeUndefined();
+    expect(r.content[0].text).toBe("Acme Protocol may already be in the pipeline as Acme (Later). Nothing added: ask the dropper if it's the same company.");
+    expect(state.memos).toHaveLength(1);
+    expect(state.writes).toBe(0);
+  });
+
+  it("follow-up with notSameAs adds Acme Protocol to Evaluating; with sameAs adds nothing and marks Acme dropped again", async () => {
+    state.memos.push(acme());
+    const created = await apply("drop_create", proto({ closeCheck: true, notSameAs: ["acme"] }));
+    expect(created.structuredContent).toMatchObject({ outcome: "created", memoId: "new2" });
+    expect(state.memos[1]).toMatchObject({ title: "Acme Protocol", decision: "IN_PROGRESS", visibility: "TEAM" });
+
+    state.memos = [acme()];
+    const same = await apply("drop_create", proto({ closeCheck: true, sameAs: "acme", idempotencyKey: "drop-F000BBB" }));
+    expect(same.structuredContent).toMatchObject({ outcome: "already_in_pipeline", memoId: "acme", stage: "later", url: "https://molly.dfs.vc/admin/memos/acme" });
+    expect(state.memos).toHaveLength(1);
+    expect(state.memos[0].lastDroppedAt).toBeInstanceOf(Date);
+    expect(state.memos[0]).toMatchObject({ version: 2, updatedAt: old });
+  });
+
+  it("an exact name (spaces, hyphens, accents ignored) is already_in_pipeline with or without closeCheck", async () => {
+    state.memos.push(memo({ id: "ax", title: "Acme X", decision: "PASSED" }));
+    for (const [companyName, closeCheck] of [["AcmeX", undefined], ["Acme-X", true], ["ACMÉ X", true]] as const) {
+      const r = await call("drop_create", drop({ companyName, ...(closeCheck ? { closeCheck } : {}) }));
+      expect(r.structuredContent, companyName).toMatchObject({ outcome: "already_in_pipeline", memoId: "ax", stage: "passed" });
+    }
+  });
+
+  it("a retry of a key that already created an entry returns it, never as a possible match", async () => {
+    state.memos.push(acme());
+    const first = await apply("drop_create", proto({ closeCheck: true, notSameAs: ["acme"] }));
+    expect(first.structuredContent).toMatchObject({ outcome: "created", memoId: "new2" });
+    const retry = await apply("drop_create", proto({ closeCheck: true }));
+    expect(retry.structuredContent).toMatchObject({ outcome: "created", memoId: "new2", duplicate: true });
+    expect(retry.structuredContent?.possibleMatches).toBeUndefined();
+    expect(state.memos).toHaveLength(2);
+  });
+
+  it("never a private memo, relayed or not", async () => {
+    state.memos.push(memo({ id: "mine", title: "Acme", visibility: "PRIVATE", ownerId: "u1" }));
+    state.memos.push(memo({ id: "owners", title: "Acme Labs", visibility: "PRIVATE", ownerId: "u9" }));
+    for (const who of [{}, GUEST]) {
+      const r = await call("drop_create", proto({ closeCheck: true, droppedByName: "Sam Example" }), who);
+      expect(r.structuredContent, JSON.stringify(who)).toMatchObject({ outcome: "created" });
+      expect(JSON.stringify(r)).not.toMatch(/"mine"|"owners"/);
+    }
+  });
+
+  it("relayed droppers: possible_match, sameAs and notSameAs work under the relay rules and the dropper's rate limit", async () => {
+    state.memos.push(acme());
+    const ask = await apply("drop_create", proto({ closeCheck: true, droppedByName: "Sam Example" }), GUEST);
+    expect(ask.structuredContent).toMatchObject({ outcome: "possible_match", possibleMatches: [{ memoId: "acme" }] });
+    const same = await apply("drop_create", proto({ closeCheck: true, sameAs: "acme", droppedByName: "Sam Example" }), GUEST);
+    expect(same.structuredContent).toMatchObject({ outcome: "already_in_pipeline", memoId: "acme" });
+    expect(state.memos[0].lastDroppedAt).toBeInstanceOf(Date);
+    const different = await apply("drop_create", proto({ closeCheck: true, notSameAs: ["acme"], droppedByName: "Sam Example", idempotencyKey: "drop-F000CCC" }), GUEST);
+    expect(different.structuredContent).toMatchObject({ outcome: "created" });
+    expect(state.memos[1]).toMatchObject({ ownerId: "u9", broughtByName: "Sam Example", title: "Acme Protocol" });
+    expect(limiter.checkRateLimit).toHaveBeenCalledWith("marge-write", `relay:${GUEST_HASH}`, 30);
+    expect(limiter.checkRateLimit).not.toHaveBeenCalledWith("marge-write", "u9", 30);
+    // Still only from the team channel, and still needs droppedByName.
+    expect(code(await apply("drop_create", proto({ closeCheck: true, sameAs: "acme" }), GUEST))).toBe("name_required");
+    const dm = await call("drop_create", proto({ closeCheck: true, sameAs: "acme", droppedByName: "Sam Example" }), { ...GUEST, ctx: "private" });
+    expect(code(dm)).toBe("unknown_user");
+  });
+
+  it("a bad sameAs is invalid_input with the plan's sentence; notSameAs is capped at 10", async () => {
+    state.memos.push(memo({ id: "mine", title: "Acme", visibility: "PRIVATE", ownerId: "u1" }));
+    const bad = await call("drop_create", proto({ sameAs: "mine" }));
+    expect(code(bad)).toBe("invalid_input");
+    expect(bad.content[0].text).toBe("That Pipeline entry isn't available.");
+    const ten = await call("drop_create", proto({ closeCheck: true, notSameAs: Array.from({ length: 10 }, (_, i) => `id${i}`) }));
+    expect(ten.isError).toBeUndefined();
+    expect(C.dropCreateInput.safeParse(proto({ notSameAs: Array.from({ length: 11 }, (_, i) => `id${i}`) })).success).toBe(false);
+    const eleven = await post(rpc("tools/call", { name: "drop_create", arguments: proto({ notSameAs: Array.from({ length: 11 }, (_, i) => `id${i}`) }) }));
+    // Refused by the MCP layer's schema check before Molly's code runs: an error result with the SDK's text,
+    // and (today) no structuredContent error code. Molly's own validator also refuses 11 (pipeline-actions tests).
+    expect(eleven.result?.isError).toBe(true);
+    expect(eleven.result?.content[0].text).toContain("notSameAs");
+    expect(state.writes).toBe(0);
+  });
+
+  it("no email in any close-name response", async () => {
+    state.memos.push(acme());
+    await call("drop_create", proto({ closeCheck: true, droppedByName: "Sam Example" }), GUEST);
+    await apply("drop_create", proto({ closeCheck: true, droppedByName: "Sam Example" }), GUEST);
+    await apply("drop_create", proto({ closeCheck: true, sameAs: "acme" }));
+    for (const raw of responses) expect(raw).not.toMatch(/[A-Za-z0-9._-]+@[A-Za-z0-9.-]+\.[a-z]{2,}/);
+  });
+});
+
 describe("drop_withdraw", () => {
   const key = { idempotencyKey: "drop-F000AAA" };
   const created = async () => {
@@ -423,6 +538,10 @@ describe("guards", () => {
     for (const banned of ["createMemo", "setMemoDecision", "setMemoVisibility", "importMemo", "transferMemoOwner"]) {
       expect(src, banned).not.toMatch(new RegExp(`\\b${banned}\\b`));
     }
+  });
+
+  it("the outcome words are pinned, in order, so Marge's mirror can be compared (WS184)", () => {
+    expect(C.DROP_OUTCOMES).toEqual(["created", "already_in_pipeline", "in_portfolio", "possible_match"]);
   });
 
   it("the contract file imports only zod, so Marge can copy it", async () => {

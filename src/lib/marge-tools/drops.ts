@@ -81,6 +81,10 @@ export async function dropCreate(input: z.infer<typeof dropCreateInput>, p: Prin
       addedVia: "marge_drop",
       broughtByName: opts.relay ? droppedBy : null,
       createKey,
+      // WS184. Never ownPrivateFor: drops never consider private memos (Q170).
+      closeCheck: input.closeCheck,
+      sameAs: input.sameAs ?? null,
+      notSameAs: input.notSameAs,
     },
     { dryRun: opts.dryRun, via: opts.via }
   );
@@ -89,6 +93,7 @@ export async function dropCreate(input: z.infer<typeof dropCreateInput>, p: Prin
 
   const structured: DropCreateStructured = { outcome: outcome.kind, near };
   let text: string;
+  let others = "";
   if (outcome.kind === "already_in_pipeline") {
     const stage = stageWord(outcome.stage);
     Object.assign(structured, { memoId: outcome.memoId, stage, url: memoUrl(outcome.memoId) });
@@ -96,6 +101,12 @@ export async function dropCreate(input: z.infer<typeof dropCreateInput>, p: Prin
   } else if (outcome.kind === "in_portfolio") {
     structured.company = { id: outcome.company.id, name: outcome.company.name };
     text = DROP_SENTENCES.inPortfolio(outcome.company.name);
+  } else if (outcome.kind === "possible_match") {
+    // WS184. Shared entries only (drops never pass ownPrivateFor); the filter is a second lock.
+    const shared = outcome.matches.filter((m) => !m.private);
+    structured.possibleMatches = shared.map((m) => ({ memoId: m.memoId, name: m.name, stage: stageWord(m.stage), url: memoUrl(m.memoId) }));
+    others = structured.possibleMatches.map((m) => `${m.name} (${m.stage ? STAGE_LABEL[m.stage] : "no stage"})`).join(", ");
+    text = DROP_SENTENCES.possibleMatch(companyName, others);
   } else if (memoId) {
     // created on apply, or (dry run or apply) this key already created it
     Object.assign(structured, { memoId, url: memoUrl(memoId) });
@@ -116,6 +127,8 @@ export async function dropCreate(input: z.infer<typeof dropCreateInput>, p: Prin
       if (opts.relay) fields.push({ label: "Brought by", after: droppedBy });
     }
     const warnings = near.length && !linked ? [`Close names in Molly: ${near.join(", ")}. Pass its id if one of them is this company.`] : [];
+    // WS184. Placeholder wording (not in the plan), pending Joseph's OK.
+    if (outcome.kind === "possible_match") warnings.push(`Close names in the pipeline: ${others}. Nothing is added until the dropper answers.`);
     const out = previewOutput({ action: DROP_PREVIEW_ACTIONS.addToPipeline, target: companyName, fields, warnings });
     return { ...out, structured: { ...structured, preview: out.structured.preview } };
   }

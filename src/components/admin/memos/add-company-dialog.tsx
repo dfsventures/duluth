@@ -12,7 +12,40 @@ import { PIPELINE_LIMITS } from "@/lib/pipeline";
 import type { PipelineOutcome } from "@/lib/pipeline";
 import { readError, type CompanyOption, type LinkTargets } from "./types";
 
-type Check = { name: string; outcome: PipelineOutcome } | null;
+export type Check = { name: string; outcome: PipelineOutcome } | null;
+type RuledOut = { name: string; ids: string[] };
+type CloseOutcome = Extract<PipelineOutcome, { kind: "possible_match" }>;
+
+/**
+ * WS184. What the latest check means for the typed name: `refused` (exact match or portfolio, Add disabled),
+ * `close` (a note, Add stays enabled, Q172 A), and the `notSameAs` an Add would send: every entry the note
+ * names, plus any named by an earlier note for this same name (JC-PL-O).
+ */
+export function dialogCheckState(check: Check, typed: string, ruledOut: RuledOut) {
+  const name = typed.trim();
+  const current = check && check.name === name ? check.outcome : null;
+  const close: CloseOutcome | null = current?.kind === "possible_match" ? current : null;
+  const refused = check && current && current.kind !== "created" && current.kind !== "possible_match" ? check : null;
+  const notSameAs = [...new Set([...(ruledOut.name === name ? ruledOut.ids : []), ...(close?.matches.map((m) => m.memoId) ?? [])])];
+  return { close, refused, notSameAs };
+}
+
+/** WS184 (Q172 A). Draft wording from the plan, pending Joseph's OK (and a Nosa pass). */
+export function CloseNote({ close }: { close: CloseOutcome }) {
+  return (
+    <p role="status" className="mt-2 text-sm text-tone-amber-ink">
+      {close.matches.map((m) => (
+        <span key={m.memoId}>
+          {`Is this ${m.name}${m.stage ? ` (${MEMO_DECISION_LABELS[m.stage]})` : ""}${m.private ? " (private)" : ""}? `}
+          <Link href={`/admin/memos/${m.memoId}`} className="font-medium underline underline-offset-4">
+            Open it.
+          </Link>{" "}
+        </span>
+      ))}
+      {"If it's a different company, add it."}
+    </p>
+  );
+}
 
 /** A typed name that is exactly one Molly company or deal-ledger row (case-insensitive) gives its id; anything else stays free text. */
 function pickTarget(name: string, targets: LinkTargets): CompanyOption | null {
@@ -25,7 +58,8 @@ function pickTarget(name: string, targets: LinkTargets): CompanyOption | null {
 /**
  * B-173 rev 3 (WS181.3). Add a company to the pipeline in one step: it lands in Evaluating, shared
  * with the team, owned by the person adding it. As the name settles a dry run says whether the
- * company is already in the pipeline or the portfolio, and Add is disabled (JC-PL-I).
+ * company is already in the pipeline or the portfolio, and Add is disabled (JC-PL-I). A close name
+ * (WS184) shows a note linking to the entry; Add stays enabled and means "a different company".
  */
 export function AddCompanyDialog({ targets, onClose, onAdded }: { targets: LinkTargets; onClose: () => void; onAdded: (memoId: string) => void }) {
   const [name, setName] = useState("");
@@ -36,6 +70,7 @@ export function AddCompanyDialog({ targets, onClose, onAdded }: { targets: LinkT
   const [checking, setChecking] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [ruledOut, setRuledOut] = useState<{ name: string; ids: string[] }>({ name: "", ids: [] });
   const target = useMemo(() => pickTarget(name, targets), [name, targets]);
   const seq = useRef(0);
 
@@ -69,7 +104,8 @@ export function AddCompanyDialog({ targets, onClose, onAdded }: { targets: LinkT
     return () => clearTimeout(t);
   }, [name, target]);
 
-  const refused = check && check.name === name.trim() && check.outcome.kind !== "created" ? check : null;
+  // WS184 (Q172 A): a close name is a note, not a refusal; Add stays enabled.
+  const { close, refused, notSameAs } = dialogCheckState(check, name, ruledOut);
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
@@ -85,12 +121,15 @@ export function AddCompanyDialog({ targets, onClose, onAdded }: { targets: LinkT
           source: source || null,
           deckUrl: deckUrl.trim() || null,
           notes: notes.trim() || null,
+          ...(notSameAs.length ? { notSameAs } : {}),
         }),
       });
       if (!res.ok) throw new Error(await readError(res, "Couldn't add the company. Check your connection and try again."));
       const data: { outcome: PipelineOutcome; memoId: string | null } = await res.json();
       if (data.outcome.kind !== "created" || !data.memoId) {
-        setCheck({ name: name.trim(), outcome: data.outcome }); // someone added it meanwhile
+        // Someone added it meanwhile, or a new close entry appeared: show the new answer and stay open.
+        if (data.outcome.kind === "possible_match") setRuledOut({ name: name.trim(), ids: notSameAs });
+        setCheck({ name: name.trim(), outcome: data.outcome });
         return;
       }
       onAdded(data.memoId);
@@ -136,6 +175,7 @@ export function AddCompanyDialog({ targets, onClose, onAdded }: { targets: LinkT
               ) : null}
             </p>
           )}
+          {close && <CloseNote close={close} />}
         </div>
         <Select id="add-company-source" label="Source" value={source} onChange={(e) => setSource(e.target.value)}>
           <option value="">Not set</option>

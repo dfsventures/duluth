@@ -62,6 +62,8 @@ const PAGES: Record<string, string> = {
   // B-173 rev 3 (WS181.7): the Pipeline's Add company dialog (a name already in the pipeline typed in),
   // the seeded "Acme" entry's page (an Evaluating card), and the Hand over dialog from that card's ⋯ menu.
   "memos-add": "/admin/memos",
+  // WS184: the same dialog with a close name typed in ("Acme Protocol" beside the seeded "Acme"): the note, Add enabled.
+  "memos-add-close": "/admin/memos",
   "memo-entry": "/admin/memos",
   "memo-handover": "/admin/memos",
   "update-new": "/admin/companies", // the first company's new-update composer
@@ -729,13 +731,14 @@ async function main() {
           await page.waitForTimeout(200);
         }
         // WS181.7: steps that happen before the picture.
-        if (ok && key === "memos-add") {
+        if (ok && (key === "memos-add" || key === "memos-add-close")) {
           const add = page.getByRole("button", { name: "Add company" }).first();
           if ((await add.count()) > 0) {
+            const closeName = key === "memos-add-close";
             await add.click();
             await page.locator("#add-company-name").waitFor({ timeout: 5000 }).catch(() => {});
-            await page.locator("#add-company-name").fill("Example Labs").catch(() => {});
-            await page.getByText("is already in the pipeline").waitFor({ timeout: 5000 }).catch(() => {});
+            await page.locator("#add-company-name").fill(closeName ? "Acme Protocol" : "Example Labs").catch(() => {});
+            await page.getByText(closeName ? "If it's a different company, add it." : "is already in the pipeline").waitFor({ timeout: 5000 }).catch(() => {});
             await page.waitForTimeout(200);
           } else {
             console.warn("  no Add company button on the Pipeline page");

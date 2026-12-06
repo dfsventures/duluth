@@ -2,7 +2,7 @@
 
 **Joseph approved the build on 2026-12-03.** Revision 3 (2026-12-03). Joseph reframed the idea: not a weekly memo funnel but one **pipeline** of every company the team is talking to (a chat, an intro, a deck in Marge Drop). Being on it commits nothing; the team talks it through at the Tuesday investment meeting; a company worth it moves to "Writing memo" and then follows the stages Molly already has.
 
-Revision 2 (aec88a8) built a separate `MemoDrop` table, a "To sort" list with Pass / Later / Evaluate, a 7-day window, and `drop_list`. **All of that is dropped.** Revision 3 keeps the workstream keys WS180–WS183 (so board cards B-279..B-282 are repurposed, not duplicated) and adds findings F198–F204 and decisions Q165–Q168. Rev 2's Q160–Q163 were answered (H-808) and are not reused. Joseph answered Q165–Q168 on 2026-12-03 (recorded below). Next free after this plan: **WS184, F205, Q169**. Addendum 2026-12-06 (WS184, F205–F206, Q169–Q172, at the end of this file) uses those; next free after it: **WS185, F207, Q173**.
+Revision 2 (aec88a8) built a separate `MemoDrop` table, a "To sort" list with Pass / Later / Evaluate, a 7-day window, and `drop_list`. **All of that is dropped.** Revision 3 keeps the workstream keys WS180–WS183 (so board cards B-279..B-282 are repurposed, not duplicated) and adds findings F198–F204 and decisions Q165–Q168. Rev 2's Q160–Q163 were answered (H-808) and are not reused. Joseph answered Q165–Q168 on 2026-12-03 (recorded below). Next free after this plan: **WS184, F205, Q169**. Addendum 2026-12-06 (WS184, F205–F206, Q169–Q173, at the end of this file) uses those; next free after it: **WS185, F207, Q174**.
 
 ## Joseph's decisions this plan builds on (2026-12-03)
 
@@ -376,6 +376,18 @@ Marge's exact wording, and who may answer (only the dropper, or anyone in the th
 - **B — Add stays off until you tick "It's a different company".** Harder to miss; one more click every time.
 Nosa checks the wording before build.
 
+## Joseph's answers (2026-12-06, "as recommended" to all)
+
+| Q | Answer | What it means |
+|---|---|---|
+| Q169 | **A** | Close = the same apart from common words (Protocol, Labs, AI…), or the same distinctive first word. Common first words (Open, The, Smart…) never count. Rule 2 (no spaces) moved to exact matching by Q173. |
+| Q170 | **B** (the recommended option; the brief called it "A" but described B) | Only the signed-in user's own private memos, and only in the Add company dialog. Drops never look at private memos. |
+| Q171 | **A** | No answer from the dropper: nothing is added (Marge's side; Molly adds nothing on `possible_match`). |
+| Q172 | **A** | A note under the name linking to the entry; Add stays enabled. Exact matches still disable Add. |
+| Q173 | **A** (new, from a second live duplicate) | Names that differ only in spaces, hyphens/punctuation or accents are an **exact** match: `already_in_pipeline`, no question, no `closeCheck` needed ("Acme X" = "AcmeX" = "Acme-X"; accented = plain). Done with a comparison key (`companyNameKey` in `src/lib/pipeline.ts`: NFKD, combining marks stripped, lower case, only letters and digits kept) applied to `normalizeCompanyName`'s output in `findPipelineMatch`'s exact step. `normalizeCompanyName` itself is unchanged. |
+
+Also agreed with Marge's lead (2026-12-06): `notSameAs` is a hard limit of 10 (zod `.max(10)`); the createKey is checked before the close check, so a retry of a key that created an entry returns it and never lists it as a possible match; `sameAs`/`notSameAs` work for relayed droppers under the same relay rules and rate limit; without `closeCheck` nothing changes.
+
 ## Technical judgment calls (flagged, each with a cheap reversal)
 
 - **JC-PL-N — Marge opts in with an input, not a switch.** `drop_create` returns the new outcome only when Marge sends `closeCheck: true`. Marge's lead has told us an unknown value in a closed list breaks Marge's parsing (as with the metric `not_tracked` action), so a Marge that hasn't upgraded keeps today's behaviour, and no Vercel setting or release ordering is needed. The hand-add route always checks. Reversal: once Marge always sends it, make it the default and ignore the field.
@@ -406,7 +418,7 @@ const distinctive = (w: string) => w.length >= 3 && !PIPELINE_COMMON_WORDS.has(w
 export function namesClose(a: string, b: string): boolean {
   if (!a || !b || a === b) return false;
   const A = a.split(" "), B = b.split(" ");
-  if (A.join("") === B.join("")) return true; // 2. spacing
+  if (A.join("") === B.join("")) return true; // 2. spacing — superseded by Q173: now an exact match (companyNameKey), never close
   const core = (ws: string[]) => ws.filter((w) => !PIPELINE_COMMON_WORDS.has(w)).join(" ");
   if (core(A) && core(A) === core(B)) return true; // 1. descriptors
   return distinctive(A[0]) && A[0] === B[0]; // 3. distinctive first word
@@ -428,7 +440,7 @@ export const DROP_OUTCOMES = ["created", "already_in_pipeline", "in_portfolio", 
 // dropCreateInput gains three optional fields (no defaults):
   closeCheck: z.boolean().optional().describe("true = when a close (not exact) name is already in the pipeline, return possible_match and add nothing"),
   sameAs: z.string().max(100).optional().describe("a memoId from possibleMatches that the dropper said is this company; treated as already_in_pipeline on it"),
-  notSameAs: z.array(z.string().max(100)).max(20).optional().describe("memoIds from possibleMatches that the dropper said are a different company; up to 10"),
+  notSameAs: z.array(z.string().max(100)).max(10).optional().describe("memoIds from possibleMatches that the dropper said are a different company; up to 10"),
 
 /** possible_match only. */
 export interface DropPossibleMatch {
@@ -457,7 +469,7 @@ Unchanged: every existing field, outcome, code and sentence. `near` keeps its me
 - `add-company-dialog.tsx`: `possible_match` no longer counts as `refused` (`:72`). Show the note under the name (Q172 A; Nosa's wording), one "Open it" link per entry (`/admin/memos/<id>`), "(private)" after your own private ones. Add stays enabled and sends `notSameAs: matches.map((m) => m.memoId)`. If the apply still answers `possible_match` (a new close entry appeared), show the new note and stay open, as `:92-94` does for exact matches.
 
 **WS184.6 Tests.**
-- `pipeline.test.ts`: a `namesClose` table. Close: "acme protocol"/"acme", "acme labs"/"acme ai", "acmepay"/"acme pay", "acme protocol"/"acme labs". Not close: equal names, "open labs"/"open protocol", "the acme"/"the example", "ai"/"ai labs", "acme"/"example acme" (Q169 A has no anywhere-rule).
+- `pipeline.test.ts`: a `namesClose` table. Close: "acme protocol"/"acme", "acme labs"/"acme ai", "acme protocol"/"acme labs". Not close: equal names, "acmepay"/"acme pay" (exact by Q173), "open labs"/"open protocol", "the acme"/"the example", "ai"/"ai labs", "acme"/"example acme" (Q169 A has no anywhere-rule).
 - `pipeline-actions.test.ts`: exact still wins over close; close only with `closeCheck`; `notSameAs` covering every close entry → `created`, covering some → `possible_match` with the rest; archived and other people's private memos never returned; own private returned only with `ownPrivateFor`, marked `private`, never as `already_in_pipeline`; `sameAs` on a TEAM memo sets `lastDroppedAt` and keeps `updatedAt`; `sameAs` on a private or archived memo → 400; `possible_match` creates no memo; audit metadata has no names; cap 5, newest first.
 - `marge-drop-tools.test.ts`: without `closeCheck`, "Acme Protocol" vs "Acme" still returns `created` (an old Marge is unchanged); with it, `possible_match` and `possibleMatches[0]` = `{ memoId, name: "Acme", stage: "later", url }`; the follow-up with `notSameAs` creates; with `sameAs` returns `already_in_pipeline`; never a private memo, relayed or not; no email in text or structured; the dry-run preview names the entries.
 - `pipeline-page.test.tsx` (dialog): the note shows, Add stays enabled and sends `notSameAs`; an exact match still disables Add.
