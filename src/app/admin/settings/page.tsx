@@ -219,7 +219,6 @@ export default async function SettingsPage({ searchParams }: { searchParams: { t
 
       {tab === "metrics" && (
         <section className={SECTION}>
-          {/* Modest on purpose while MARGE_METRIC_FILTER is on for one person only (like the remove dialog's hint). */}
           <SectionHeading
             title="Not tracked as metrics"
             description="Names Molly doesn't track as metrics, at any company. A company that already tracks one keeps it."
