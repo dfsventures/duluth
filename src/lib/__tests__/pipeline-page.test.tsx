@@ -196,6 +196,9 @@ describe("the Add company dialog's close-name note (WS184, Q172 A)", () => {
     expect(html).toContain('<a href="/admin/memos/m2"');
     expect(html.match(/Open it\./g)).toHaveLength(2);
     expect(html).toContain("If it&#x27;s a different company, add it.");
+    // One line per match, then the "add it" line on its own.
+    expect(html.match(/<li>/g)).toHaveLength(2);
+    expect(html).toContain("<p>If it&#x27;s a different company, add it.</p>");
   });
 
   it("a close name does not refuse (Add stays enabled) and Add sends every entry the note named as notSameAs", () => {

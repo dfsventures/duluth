@@ -107,7 +107,7 @@ export const dropCreateInput = z.object({
   idempotencyKey: z.string().max(200).describe("8-100 letters, digits, - or _; one per dropped file (\"drop-\" plus the Slack file id); reuse it when retrying"),
   closeCheck: z.boolean().optional().describe("true = when a close (not exact) name is already in the pipeline, return possible_match and add nothing"),
   sameAs: z.string().max(100).optional().describe("a memoId from possibleMatches that the dropper said is this company; treated as already_in_pipeline on it"),
-  notSameAs: z.array(z.string().max(100)).max(10).optional().describe("memoIds from possibleMatches that the dropper said are a different company; up to 10"),
+  notSameAs: z.array(z.string().max(100)).max(20).optional().describe("memoIds from possibleMatches that the dropper said are a different company; up to 10"),
   dryRun: z.boolean().default(true),
 });
 export const dropWithdrawInput = z.object({

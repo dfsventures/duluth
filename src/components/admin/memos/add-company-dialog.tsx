@@ -30,20 +30,22 @@ export function dialogCheckState(check: Check, typed: string, ruledOut: RuledOut
   return { close, refused, notSameAs };
 }
 
-/** WS184 (Q172 A). Draft wording from the plan, pending Joseph's OK (and a Nosa pass). */
+/** WS184 (Q172 A). Wording approved by Joseph; one line per close entry, then the "add it" line. */
 export function CloseNote({ close }: { close: CloseOutcome }) {
   return (
-    <p role="status" className="mt-2 text-sm text-tone-amber-ink">
-      {close.matches.map((m) => (
-        <span key={m.memoId}>
-          {`Is this ${m.name}${m.stage ? ` (${MEMO_DECISION_LABELS[m.stage]})` : ""}${m.private ? " (private)" : ""}? `}
-          <Link href={`/admin/memos/${m.memoId}`} className="font-medium underline underline-offset-4">
-            Open it.
-          </Link>{" "}
-        </span>
-      ))}
-      {"If it's a different company, add it."}
-    </p>
+    <div role="status" className="mt-2 space-y-1 text-sm text-tone-amber-ink">
+      <ul className="space-y-1">
+        {close.matches.map((m) => (
+          <li key={m.memoId}>
+            {`Is this ${m.name}${m.stage ? ` (${MEMO_DECISION_LABELS[m.stage]})` : ""}${m.private ? " (private)" : ""}? `}
+            <Link href={`/admin/memos/${m.memoId}`} className="font-medium underline underline-offset-4">
+              Open it.
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <p>{"If it's a different company, add it."}</p>
+    </div>
   );
 }
 

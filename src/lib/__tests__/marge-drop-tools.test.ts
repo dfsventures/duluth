@@ -459,12 +459,13 @@ describe("close names (WS184)", () => {
     expect(bad.content[0].text).toBe("That Pipeline entry isn't available.");
     const ten = await call("drop_create", proto({ closeCheck: true, notSameAs: Array.from({ length: 10 }, (_, i) => `id${i}`) }));
     expect(ten.isError).toBeUndefined();
-    expect(C.dropCreateInput.safeParse(proto({ notSameAs: Array.from({ length: 11 }, (_, i) => `id${i}`) })).success).toBe(false);
-    const eleven = await post(rpc("tools/call", { name: "drop_create", arguments: proto({ notSameAs: Array.from({ length: 11 }, (_, i) => `id${i}`) }) }));
-    // Refused by the MCP layer's schema check before Molly's code runs: an error result with the SDK's text,
-    // and (today) no structuredContent error code. Molly's own validator also refuses 11 (pipeline-actions tests).
-    expect(eleven.result?.isError).toBe(true);
-    expect(eleven.result?.content[0].text).toContain("notSameAs");
+    // The zod schema is only an outer cap (20); Molly's own hard limit of 10 answers invalid_input with the code.
+    expect(C.dropCreateInput.safeParse(proto({ notSameAs: Array.from({ length: 20 }, (_, i) => `id${i}`) })).success).toBe(true);
+    expect(C.dropCreateInput.safeParse(proto({ notSameAs: Array.from({ length: 21 }, (_, i) => `id${i}`) })).success).toBe(false);
+    const eleven = await call("drop_create", proto({ closeCheck: true, notSameAs: Array.from({ length: 11 }, (_, i) => `id${i}`) }));
+    expect(eleven.isError).toBe(true);
+    expect(code(eleven)).toBe("invalid_input");
+    expect(eleven.content[0].text).toContain("notSameAs");
     expect(state.writes).toBe(0);
   });
 

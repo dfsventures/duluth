@@ -386,7 +386,7 @@ Nosa checks the wording before build.
 | Q172 | **A** | A note under the name linking to the entry; Add stays enabled. Exact matches still disable Add. |
 | Q173 | **A** (new, from a second live duplicate) | Names that differ only in spaces, hyphens/punctuation or accents are an **exact** match: `already_in_pipeline`, no question, no `closeCheck` needed ("Acme X" = "AcmeX" = "Acme-X"; accented = plain). Done with a comparison key (`companyNameKey` in `src/lib/pipeline.ts`: NFKD, combining marks stripped, lower case, only letters and digits kept) applied to `normalizeCompanyName`'s output in `findPipelineMatch`'s exact step. `normalizeCompanyName` itself is unchanged. |
 
-Also agreed with Marge's lead (2026-12-06): `notSameAs` is a hard limit of 10 (zod `.max(10)`); the createKey is checked before the close check, so a retry of a key that created an entry returns it and never lists it as a possible match; `sameAs`/`notSameAs` work for relayed droppers under the same relay rules and rate limit; without `closeCheck` nothing changes.
+Also agreed with Marge's lead (2026-12-06): `notSameAs` has a zod outer cap of 20 (`.max(20)`) and a Molly hard limit of 10: 11 to 20 ids reach `addToPipeline`, which answers `invalid_input` with `structuredContent.error.code` (over 20 the MCP layer refuses without that code); the createKey is checked before the close check, so a retry of a key that created an entry returns it and never lists it as a possible match; `sameAs`/`notSameAs` work for relayed droppers under the same relay rules and rate limit; without `closeCheck` nothing changes.
 
 ## Technical judgment calls (flagged, each with a cheap reversal)
 
@@ -440,7 +440,7 @@ export const DROP_OUTCOMES = ["created", "already_in_pipeline", "in_portfolio", 
 // dropCreateInput gains three optional fields (no defaults):
   closeCheck: z.boolean().optional().describe("true = when a close (not exact) name is already in the pipeline, return possible_match and add nothing"),
   sameAs: z.string().max(100).optional().describe("a memoId from possibleMatches that the dropper said is this company; treated as already_in_pipeline on it"),
-  notSameAs: z.array(z.string().max(100)).max(10).optional().describe("memoIds from possibleMatches that the dropper said are a different company; up to 10"),
+  notSameAs: z.array(z.string().max(100)).max(20).optional().describe("memoIds from possibleMatches that the dropper said are a different company; up to 10"),
 
 /** possible_match only. */
 export interface DropPossibleMatch {
