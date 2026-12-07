@@ -54,8 +54,8 @@ export async function generateUpdateHTML(updateId: string): Promise<string | nul
           .map(
             (mv) => `
           <tr style="border-bottom: 1px solid ${PDF.bone};">
-            <td style="padding: 8px 12px; font-weight: 500;">${mv.metricDefinition.name}</td>
-            <td style="padding: 8px 12px; text-align: right;">${mv.value}${mv.metricDefinition.unit ? " " + mv.metricDefinition.unit : ""}</td>
+            <td style="padding: 8px 12px; font-weight: 500;">${escapeHtml(mv.metricDefinition.name)}</td>
+            <td style="padding: 8px 12px; text-align: right;">${mv.value}${mv.metricDefinition.unit ? " " + escapeHtml(mv.metricDefinition.unit) : ""}</td>
             <td style="padding: 8px 12px; text-align: right; color: ${PDF.tide};">${formatDate(mv.date)}</td>
           </tr>`
           )

@@ -48,6 +48,29 @@ describe("generateUpdateHTML colours (F76)", () => {
     }
   });
 
+  it("B-359: escapes metric names and units", async () => {
+    mockFindUnique.mockResolvedValue({
+      id: "update-1",
+      title: "Q3 update",
+      period: "2026-09",
+      body: "",
+      company: { name: "Acme", website: null },
+      metricValues: [
+        {
+          value: 5,
+          date: new Date("2026-09-30"),
+          metricDefinition: { name: `<b>R&D</b> "spend"`, unit: `<i>&"x"</i>` },
+        },
+      ],
+      documents: [],
+    });
+    const html = (await generateUpdateHTML("update-1"))!;
+    expect(html).toContain("&lt;b&gt;R&amp;D&lt;/b&gt; &quot;spend&quot;");
+    expect(html).toContain("5 &lt;i&gt;&amp;&quot;x&quot;&lt;/i&gt;");
+    expect(html).not.toContain("<b>R&D</b>");
+    expect(html).not.toContain("<i>");
+  });
+
   it("brand values match the :root design tokens in globals.css", () => {
     const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
     // First occurrence of each token is the :root (default) block.
