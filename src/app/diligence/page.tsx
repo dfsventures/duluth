@@ -22,6 +22,7 @@ import { RefreshCw } from "lucide-react";
 import { useFlashMessage } from "@/lib/use-flash-message";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { V2_HEADING, V2_SECTIONS, V2_UNBOX } from "@/lib/founder-look";
+import { pickDiligenceCompanyId } from "@/lib/diligence-company";
 
 const RADIO_LABEL = "flex items-center gap-1.5 text-sm cursor-pointer v2:text-row max-md:v2:min-h-11 max-md:v2:gap-2";
 
@@ -54,8 +55,12 @@ interface Diligence {
 
 export default function DiligencePage() {
   const router = useRouter();
-  const { selectedCompany, loading: companyLoading } = useCompany();
+  const { companies, selectedCompany, setSelectedCompanyId, loading: companyLoading } = useCompany();
   const companyId = selectedCompany?.id;
+  // B-359: a founder with several companies may have reopened Molly on one
+  // that isn't in diligence — switch to their member company that is,
+  // before fetching anything.
+  const switchToId = companyLoading ? null : pickDiligenceCompanyId(companies, selectedCompany);
 
   const [diligence, setDiligence] = useState<Diligence | null>(null);
   const [loading, setLoading] = useState(true);
@@ -85,7 +90,11 @@ export default function DiligencePage() {
   }, []);
 
   useEffect(() => {
-    if (companyLoading) return;
+    if (switchToId) setSelectedCompanyId(switchToId);
+  }, [switchToId, setSelectedCompanyId]);
+
+  useEffect(() => {
+    if (companyLoading || switchToId) return;
     if (!companyId) {
       setLoading(false);
       return;
@@ -101,8 +110,10 @@ export default function DiligencePage() {
       }
     }
 
+    setLoading(true);
+    setError(null);
     fetchAll(companyId);
-  }, [companyId, companyLoading, loadDiligence]);
+  }, [companyId, companyLoading, switchToId, loadDiligence]);
 
   // Already promoted (or reached directly by URL) — nothing to do here.
   useEffect(() => {
@@ -173,7 +184,7 @@ export default function DiligencePage() {
     }
   }
 
-  if (companyLoading || loading) {
+  if (companyLoading || loading || switchToId) {
     return (
       <AppShell>
         <PageSkeleton />
