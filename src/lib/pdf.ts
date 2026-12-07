@@ -2,6 +2,24 @@ import { db } from "@/lib/db";
 import { formatDate, formatPeriod } from "@/lib/utils";
 
 /**
+ * DFS brand colours as literal hex (F76). This document is standalone
+ * (<!DOCTYPE html>), so globals.css custom properties don't reach it.
+ * Values copied from the design tokens in src/app/globals.css (:root):
+ *   obsidian = --color-text-primary, tide = --color-text-secondary,
+ *   bone = --color-border, paper = --color-bg, accent = --color-accent
+ *   (the AA-safe darkened Sky used for links and accents on white).
+ */
+export const PDF_COLORS = {
+  obsidian: "#14140F",
+  tide: "#56544B",
+  bone: "#D8D6CB",
+  paper: "#EBE8DE",
+  accent: "#44688E",
+} as const;
+
+const PDF = PDF_COLORS;
+
+/**
  * Generate a simple HTML-based investor update that can be rendered as PDF.
  * We use HTML + inline CSS so it can be served as a printable page
  * (browsers can print/save as PDF natively via Ctrl+P).
@@ -25,20 +43,20 @@ export async function generateUpdateHTML(updateId: string): Promise<string | nul
     ? `
     <table style="width: 100%; border-collapse: collapse; margin: 20px 0;">
       <thead>
-        <tr style="border-bottom: 2px solid #3BBFA0;">
-          <th style="text-align: left; padding: 8px 12px; color: #64748B; font-size: 12px; text-transform: uppercase;">Metric</th>
-          <th style="text-align: right; padding: 8px 12px; color: #64748B; font-size: 12px; text-transform: uppercase;">Value</th>
-          <th style="text-align: right; padding: 8px 12px; color: #64748B; font-size: 12px; text-transform: uppercase;">Date</th>
+        <tr style="border-bottom: 2px solid ${PDF.accent};">
+          <th style="text-align: left; padding: 8px 12px; color: ${PDF.tide}; font-size: 12px; text-transform: uppercase;">Metric</th>
+          <th style="text-align: right; padding: 8px 12px; color: ${PDF.tide}; font-size: 12px; text-transform: uppercase;">Value</th>
+          <th style="text-align: right; padding: 8px 12px; color: ${PDF.tide}; font-size: 12px; text-transform: uppercase;">Date</th>
         </tr>
       </thead>
       <tbody>
         ${update.metricValues
           .map(
             (mv) => `
-          <tr style="border-bottom: 1px solid #E2E8F0;">
+          <tr style="border-bottom: 1px solid ${PDF.bone};">
             <td style="padding: 8px 12px; font-weight: 500;">${mv.metricDefinition.name}</td>
             <td style="padding: 8px 12px; text-align: right;">${mv.value}${mv.metricDefinition.unit ? " " + mv.metricDefinition.unit : ""}</td>
-            <td style="padding: 8px 12px; text-align: right; color: #64748B;">${formatDate(mv.date)}</td>
+            <td style="padding: 8px 12px; text-align: right; color: ${PDF.tide};">${formatDate(mv.date)}</td>
           </tr>`
           )
           .join("")}
@@ -62,7 +80,7 @@ export async function generateUpdateHTML(updateId: string): Promise<string | nul
     }
     body {
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      color: #1A1A2E;
+      color: ${PDF.obsidian};
       max-width: 700px;
       margin: 0 auto;
       padding: 40px 24px;
@@ -81,33 +99,33 @@ export async function generateUpdateHTML(updateId: string): Promise<string | nul
     .prose em { font-style: italic; }
     .prose u { text-decoration: underline; }
     .prose s { text-decoration: line-through; }
-    .prose a { color: #3BBFA0; text-decoration: underline; }
+    .prose a { color: ${PDF.accent}; text-decoration: underline; }
     .prose blockquote {
-      border-left: 3px solid #3BBFA0;
+      border-left: 3px solid ${PDF.accent};
       margin: 16px 0;
       padding: 8px 16px;
-      color: #64748B;
+      color: ${PDF.tide};
       font-style: italic;
     }
-    .prose hr { border: none; border-top: 1px solid #E2E8F0; margin: 24px 0; }
+    .prose hr { border: none; border-top: 1px solid ${PDF.bone}; margin: 24px 0; }
     .prose img { max-width: 100%; height: auto; border-radius: 4px; margin: 12px 0; }
-    .prose pre { background: #F1F5F9; border-radius: 4px; padding: 12px 16px; overflow-x: auto; }
-    .prose code { background: #F1F5F9; border-radius: 3px; padding: 2px 5px; font-size: 13px; }
+    .prose pre { background: ${PDF.paper}; border-radius: 4px; padding: 12px 16px; overflow-x: auto; }
+    .prose code { background: ${PDF.paper}; border-radius: 3px; padding: 2px 5px; font-size: 13px; }
   </style>
 </head>
 <body>
-  <div class="no-print" style="margin-bottom: 20px; padding: 12px; background: #E8F4F8; border-radius: 8px; text-align: center;">
-    <p style="margin: 0; font-size: 14px; color: #64748B;">
+  <div class="no-print" style="margin-bottom: 20px; padding: 12px; background: ${PDF.paper}; border-radius: 8px; text-align: center;">
+    <p style="margin: 0; font-size: 14px; color: ${PDF.tide};">
       Use your browser's Print function (Ctrl+P / Cmd+P) to save as PDF.
     </p>
   </div>
 
   <!-- Header -->
-  <div style="border-bottom: 3px solid #3BBFA0; padding-bottom: 20px; margin-bottom: 30px;">
+  <div style="border-bottom: 3px solid ${PDF.accent}; padding-bottom: 20px; margin-bottom: 30px;">
     <h1 style="margin: 0 0 4px 0; font-size: 24px; font-weight: 600;">
       ${escapeHtml(update.company.name)}
     </h1>
-    <p style="margin: 0; color: #64748B; font-size: 14px;">
+    <p style="margin: 0; color: ${PDF.tide}; font-size: 14px;">
       Investor Update &mdash; ${formatPeriod(update.period)}
     </p>
   </div>
@@ -118,7 +136,7 @@ export async function generateUpdateHTML(updateId: string): Promise<string | nul
   </h2>
 
   <!-- Key Metrics -->
-  ${metricsTable ? `<h3 style="margin: 30px 0 10px 0; font-size: 16px; font-weight: 600; color: #3BBFA0;">Key Metrics</h3>${metricsTable}` : ""}
+  ${metricsTable ? `<h3 style="margin: 30px 0 10px 0; font-size: 16px; font-weight: 600; color: ${PDF.accent};">Key Metrics</h3>${metricsTable}` : ""}
 
   <!-- Update Body -->
   <div class="prose" style="margin-top: 20px;">
@@ -126,10 +144,10 @@ export async function generateUpdateHTML(updateId: string): Promise<string | nul
   </div>
 
   <!-- Footer -->
-  <div style="margin-top: 40px; padding-top: 20px; border-top: 1px solid #E2E8F0; color: #64748B; font-size: 12px;">
+  <div style="margin-top: 40px; padding-top: 20px; border-top: 1px solid ${PDF.bone}; color: ${PDF.tide}; font-size: 12px;">
     <p>
       ${escapeHtml(update.company.name)}
-      ${update.company.website ? ` &mdash; <a href="${escapeHtml(update.company.website)}" style="color: #3BBFA0;">${escapeHtml(update.company.website)}</a>` : ""}
+      ${update.company.website ? ` &mdash; <a href="${escapeHtml(update.company.website)}" style="color: ${PDF.accent};">${escapeHtml(update.company.website)}</a>` : ""}
     </p>
     <p>Generated on ${formatDate(new Date())}</p>
   </div>
