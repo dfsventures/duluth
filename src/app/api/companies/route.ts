@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireAuth } from "@/lib/auth-guard";
 import { logAdminAction } from "@/lib/audit";
-import { generateSetupToken } from "@/lib/setup-token";
+import { generateSetupToken, isSetupTokenExpired } from "@/lib/setup-token";
 import { sendDiligenceInviteEmail } from "@/lib/email";
 
 type TransactionClient = Parameters<Parameters<typeof db.$transaction>[0]>[0];
@@ -110,12 +110,42 @@ export async function POST(request: Request) {
       const result = await db.$transaction(async (tx: TransactionClient) => {
         let assignUserId = user!.id;
         let setupToken: string | null = null;
+        let founderHasAccount = false;
 
         // Admin can optionally create/assign a founder user
         if (userEmail) {
           let founderUser = await tx.user.findUnique({
             where: { email: userEmail },
           });
+
+          if (founderUser && dueDiligence) {
+            // B-354: an existing account gets the diligence invite too. Same
+            // rules as the team invite (members/invite/route.ts): PENDING or
+            // REJECTED → the admin is vouching, approve + fresh setup link;
+            // APPROVED without a password → reuse an unexpired setup token or
+            // mint one; APPROVED with a password → sign-in email (no token).
+            if (founderUser.status === "PENDING" || founderUser.status === "REJECTED") {
+              const { token, tokenExpiresAt } = generateSetupToken();
+              await tx.user.update({
+                where: { id: founderUser.id },
+                data: { status: "APPROVED", approvalToken: token, tokenExpiresAt },
+              });
+              setupToken = token;
+            } else if (!founderUser.passwordHash) {
+              if (founderUser.approvalToken && !isSetupTokenExpired(founderUser)) {
+                setupToken = founderUser.approvalToken;
+              } else {
+                const { token, tokenExpiresAt } = generateSetupToken();
+                await tx.user.update({
+                  where: { id: founderUser.id },
+                  data: { approvalToken: token, tokenExpiresAt },
+                });
+                setupToken = token;
+              }
+            } else {
+              founderHasAccount = true;
+            }
+          }
 
           if (!founderUser) {
             const { token, tokenExpiresAt } = generateSetupToken();
@@ -164,14 +194,14 @@ export async function POST(request: Request) {
           },
         });
 
-        return { newCompany, setupToken, founderEmail: userEmail || null };
+        return { newCompany, setupToken, founderHasAccount, founderEmail: userEmail || null };
       });
 
-      if (dueDiligence && result.setupToken && result.founderEmail) {
+      if (dueDiligence && result.founderEmail && (result.setupToken || result.founderHasAccount)) {
         sendDiligenceInviteEmail({
           toEmail: result.founderEmail,
           companyName: result.newCompany.name,
-          token: result.setupToken,
+          token: result.founderHasAccount ? null : result.setupToken,
           isStellarEcosystem: dueDiligence.isStellarEcosystem ?? false,
         }).catch((err) => console.error("Failed to send diligence-invite email:", err));
       }

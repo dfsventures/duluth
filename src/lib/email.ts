@@ -329,13 +329,18 @@ export async function sendTeamInviteEmail(opts: {
   assertSent(result, "team-invite");
 }
 
+// B-354: `token: null` = the founder already has a Molly account with a
+// password, so the email links to sign-in (/diligence; middleware sends a
+// signed-out visitor through /login and back) instead of set-password, and
+// drops the link-expiry line. Same subject, document list and questions.
 export async function sendDiligenceInviteEmail(opts: {
   toEmail: string;
   companyName: string;
-  token: string;
+  token: string | null;
   isStellarEcosystem: boolean;
 }) {
-  const link = `${BASE_URL}/set-password?token=${opts.token}`;
+  const hasAccount = opts.token === null;
+  const link = hasAccount ? `${BASE_URL}/diligence` : `${BASE_URL}/set-password?token=${opts.token}`;
   const listItem = (text: string) => `<li style="margin: 0 0 4px;">${text}</li>`;
   const optional = `<span style="color: ${C.muted};">(if available)</span>`;
 
@@ -360,13 +365,22 @@ export async function sendDiligenceInviteEmail(opts: {
       <p style="margin: 0 0 ${opts.isStellarEcosystem ? "8px" : "16px"};"><strong>Plus</strong> one quick question about where the company is incorporated.</p>
       ${opts.isStellarEcosystem ? `<p style="margin: 0 0 16px;"><strong>Plus</strong> two short written answers about why you're building on Stellar and your timeline.</p>` : ""}
 
-      <p style="margin: 0 0 24px;">We've set up ${escapeHtml(opts.companyName)}'s account on Molly &mdash; the same platform you'll use to share updates with us for as long as we're working together. Set a password and you can get started right away.</p>
+      ${
+        hasAccount
+          ? // B-354 PLACEHOLDER WORDING: pending Joseph's approval before push.
+            `<p style="margin: 0 0 24px;">We've added ${escapeHtml(opts.companyName)} to your existing Molly account &mdash; the same platform you'll use to share updates with us for as long as we're working together. Sign in and you can get started right away.</p>`
+          : `<p style="margin: 0 0 24px;">We've set up ${escapeHtml(opts.companyName)}'s account on Molly &mdash; the same platform you'll use to share updates with us for as long as we're working together. Set a password and you can get started right away.</p>`
+      }
 
-      <p>${primaryButton(link, "Get Started →")}</p>
+      <p>${primaryButton(link, hasAccount ? "Sign In →" : "Get Started →")}</p>
 
-      <p style="margin: 24px 0 0; font-size: 13px; color: ${C.muted};">
+      ${
+        hasAccount
+          ? ""
+          : `<p style="margin: 24px 0 0; font-size: 13px; color: ${C.muted};">
         This link expires in <strong>${SETUP_TOKEN_TTL_DAYS} days</strong>.
-      </p>
+      </p>`
+      }
       ${linkFallback(link)}
     `),
   });

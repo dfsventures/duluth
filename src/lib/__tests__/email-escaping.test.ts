@@ -78,6 +78,21 @@ describe("WS56 email body escaping", () => {
     expect(subject).toBe(`${NAME} — next step: due diligence`);
   });
 
+  it("sendDiligenceInviteEmail for an existing account (token null, B-354) escapes companyName and links to sign-in", async () => {
+    await sendDiligenceInviteEmail({ toEmail: "x@y.com", companyName: NAME, token: null, isStellarEcosystem: true });
+    const { html, subject } = sent();
+    expect(html.split(ESC).length - 1).toBe(2);
+    expect(html).not.toContain(NAME);
+    expect(subject).toBe(`${NAME} — next step: due diligence`);
+    expect(html).toContain("/diligence");
+    expect(html).not.toContain("set-password");
+    expect(html).not.toContain("This link expires");
+    expect(html).toContain("Sign In →");
+    // Same document list and questions as the new-account email.
+    expect(html).toContain("A passport for each founder");
+    expect(html).toContain("two short written answers");
+  });
+
   it("sendDiligenceCompletedFounderEmail escapes founderName and companyName", async () => {
     await sendDiligenceCompletedFounderEmail({ toEmail: "x@y.com", founderName: "<i>Fo</i>", companyName: NAME });
     const { html } = sent();

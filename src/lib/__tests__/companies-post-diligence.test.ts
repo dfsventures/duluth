@@ -13,10 +13,13 @@ vi.mock("@/lib/setup-token", () => ({
     token: "fixed-test-token",
     tokenExpiresAt: new Date("2099-01-01"),
   })),
+  isSetupTokenExpired: (u: { tokenExpiresAt: Date | null }) =>
+    !u.tokenExpiresAt || u.tokenExpiresAt.getTime() < Date.now(),
 }));
 
 const mockUserFindUnique = vi.fn();
 const mockUserCreate = vi.fn();
+const mockUserUpdate = vi.fn();
 const mockCompanyCreate = vi.fn();
 const mockCompanyDiligenceCreate = vi.fn();
 const mockMembershipCreate = vi.fn();
@@ -28,6 +31,7 @@ vi.mock("@/lib/db", () => ({
         user: {
           findUnique: (...args: unknown[]) => mockUserFindUnique(...args),
           create: (...args: unknown[]) => mockUserCreate(...args),
+          update: (...args: unknown[]) => mockUserUpdate(...args),
         },
         company: { create: (...args: unknown[]) => mockCompanyCreate(...args) },
         companyDiligence: { create: (...args: unknown[]) => mockCompanyDiligenceCreate(...args) },
@@ -59,6 +63,7 @@ beforeEach(() => {
   mockRequireAuth.mockReset();
   mockUserFindUnique.mockReset();
   mockUserCreate.mockReset();
+  mockUserUpdate.mockReset();
   mockCompanyCreate.mockReset();
   mockCompanyDiligenceCreate.mockReset();
   mockMembershipCreate.mockReset();
@@ -153,16 +158,138 @@ describe("POST /api/companies — due-diligence branch (Q56-Q60)", () => {
     );
   });
 
-  it("dueDiligence with an existing user does not send the invite email (no new setup token minted)", async () => {
-    mockUserFindUnique.mockResolvedValue({ id: "existing-founder-1", email: "existing@acme.com" });
-    mockCompanyCreate.mockResolvedValue({ id: "dd-company-3", name: "Acme DD 3" });
+});
 
-    const res = await POST(
-      req({ name: "Acme DD 3", userEmail: "existing@acme.com", dueDiligence: { isStellarEcosystem: false } })
-    );
+// B-354 — a founder who already has a Molly account gets the diligence
+// invite too (it used to send nothing). Rules mirror the team invite.
+describe("POST /api/companies — due diligence for an existing account (B-354)", () => {
+  function ddReq() {
+    return req({ name: "Acme DD 3", userEmail: "existing@acme.com", dueDiligence: { isStellarEcosystem: false } });
+  }
+
+  beforeEach(() => {
+    mockCompanyCreate.mockResolvedValue({ id: "dd-company-3", name: "Acme DD 3" });
+  });
+
+  it("an active account (has a password) gets the sign-in version: token null, no token minted", async () => {
+    mockUserFindUnique.mockResolvedValue({
+      id: "existing-founder-1",
+      email: "existing@acme.com",
+      status: "APPROVED",
+      passwordHash: "hash",
+      approvalToken: null,
+      tokenExpiresAt: null,
+    });
+
+    const res = await POST(ddReq());
 
     expect(res.status).toBe(201);
-    expect(mockCompanyDiligenceCreate).toHaveBeenCalled(); // company is still DD-staged
-    expect(mockSendDiligenceInviteEmail).not.toHaveBeenCalled(); // no fresh token minted for an existing user
+    expect(mockCompanyDiligenceCreate).toHaveBeenCalled();
+    expect(mockUserCreate).not.toHaveBeenCalled();
+    expect(mockUserUpdate).not.toHaveBeenCalled(); // password and token left alone
+    expect(mockMembershipCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ userId: "existing-founder-1", role: "OWNER" }) })
+    );
+    expect(mockSendDiligenceInviteEmail).toHaveBeenCalledTimes(1);
+    expect(mockSendDiligenceInviteEmail).toHaveBeenCalledWith({
+      toEmail: "existing@acme.com",
+      companyName: "Acme DD 3",
+      token: null,
+      isStellarEcosystem: false,
+    });
+  });
+
+  it("an approved account that never set a password reuses its unexpired setup token", async () => {
+    mockUserFindUnique.mockResolvedValue({
+      id: "existing-founder-2",
+      email: "existing@acme.com",
+      status: "APPROVED",
+      passwordHash: null,
+      approvalToken: "still-valid-token",
+      tokenExpiresAt: new Date("2099-01-01"),
+    });
+
+    await POST(ddReq());
+
+    expect(mockUserUpdate).not.toHaveBeenCalled();
+    expect(mockSendDiligenceInviteEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ toEmail: "existing@acme.com", token: "still-valid-token" })
+    );
+  });
+
+  it("an approved account with no password and an expired token gets a fresh setup token", async () => {
+    mockUserFindUnique.mockResolvedValue({
+      id: "existing-founder-3",
+      email: "existing@acme.com",
+      status: "APPROVED",
+      passwordHash: null,
+      approvalToken: "old-token",
+      tokenExpiresAt: new Date("2000-01-01"),
+    });
+
+    await POST(ddReq());
+
+    expect(mockUserUpdate).toHaveBeenCalledWith({
+      where: { id: "existing-founder-3" },
+      data: { approvalToken: "fixed-test-token", tokenExpiresAt: new Date("2099-01-01") },
+    });
+    expect(mockSendDiligenceInviteEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ token: "fixed-test-token" })
+    );
+  });
+
+  it.each(["PENDING", "REJECTED"])("a %s account is approved and sent a fresh setup link", async (status) => {
+    mockUserFindUnique.mockResolvedValue({
+      id: "existing-founder-4",
+      email: "existing@acme.com",
+      status,
+      passwordHash: "hash",
+      approvalToken: null,
+      tokenExpiresAt: null,
+    });
+
+    await POST(ddReq());
+
+    expect(mockUserUpdate).toHaveBeenCalledWith({
+      where: { id: "existing-founder-4" },
+      data: { status: "APPROVED", approvalToken: "fixed-test-token", tokenExpiresAt: new Date("2099-01-01") },
+    });
+    expect(mockSendDiligenceInviteEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ token: "fixed-test-token" })
+    );
+  });
+
+  it("an existing account without due diligence still gets no email and no account change", async () => {
+    mockUserFindUnique.mockResolvedValue({
+      id: "existing-founder-5",
+      email: "existing@acme.com",
+      status: "PENDING",
+      passwordHash: null,
+      approvalToken: null,
+      tokenExpiresAt: null,
+    });
+
+    await POST(req({ name: "Acme", userEmail: "existing@acme.com" }));
+
+    expect(mockUserUpdate).not.toHaveBeenCalled();
+    expect(mockSendDiligenceInviteEmail).not.toHaveBeenCalled();
+  });
+
+  it("an email failure does not fail the request", async () => {
+    mockUserFindUnique.mockResolvedValue({
+      id: "existing-founder-6",
+      email: "existing@acme.com",
+      status: "APPROVED",
+      passwordHash: "hash",
+      approvalToken: null,
+      tokenExpiresAt: null,
+    });
+    mockSendDiligenceInviteEmail.mockRejectedValue(new Error("resend down"));
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const res = await POST(ddReq());
+
+    expect(res.status).toBe(201);
+    spy.mockRestore();
   });
 });
