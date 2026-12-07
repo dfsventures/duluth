@@ -1,5 +1,7 @@
 # Admin Settings: restructure spec
 
+> **[Annotated 2026-12-07 (B-345): built 2026-10-09 (`5d8da5a`: status strip plus Email / Storage / Integrations tabs); restyled with a left rail in the redesign (admin audit #44). This file is history.]**
+
 Status: PROPOSAL for Joseph's reaction. No app code changed. Author: Nisat. Date: 2026-10-09.
 Target: `/admin/settings` (`src/app/admin/settings/page.tsx` plus panels in `src/app/admin/settings/`).
 Implementer: Alvin, after Joseph approves a direction.

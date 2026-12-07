@@ -1,5 +1,7 @@
 # Company update theming (logo + one accent colour)
 
+> **[Annotated 2026-12-07 (B-345): approved 2026-10-12 (D1–D8 as recommended); steps 1–4 built and live 2026-10-12 (`94cfb7b`–`9c3c117`; `src/lib/brand-theme.ts`). Not built: step 5, themed investor update emails (ROADMAP P3), and an admin branding editor.]**
+
 Status: direction for approval. Author: Nisat. Date: 2026-10-12.
 Mockup: https://claude.ai/artifact/Txnt17x4oarLAJ4rD6gxi5 (every colour in it is computed by the algorithm in section 3).
 Not production code. Alvin builds from this once the open decisions (section 9) are answered.

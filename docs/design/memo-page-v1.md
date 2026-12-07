@@ -1,5 +1,7 @@
 # Memo page, concept v1
 
+> **[Annotated 2026-12-07 (B-345): Joseph chose direction B "Dossier" (2026-11-18); built in `121d758` with follow-ups (fold all, word counts and the "Show all" clamp later removed in `b60f307`); round and ask fields added in `9aed19c` (B-176). "Nothing is built" below is historical.]**
+
 Status: **proposal for Joseph, 2026-11-18. Nothing is built.** Author: Nisat. Board card B-175. Mockup: `docs/design/memo-page-v1.html` (open in a browser; no build step). All names, figures and text in it are made up.
 
 The mockup has three directions (A, B, C), light and dark, **Desktop / Phone / Print**, and two switches for things that need Joseph's eye: "Show round and ask" and "Show link company banner". It uses a 15-section memo, several of them long. Everything uses the approved system: Lou-style layout, Inter, cool greys, Molly Sky, the Sky underscore cursor, no left-edge bars, sizes from `redesign-v1-density.md`. The one new size is the memo title: 24/32, semibold (the pane title is 20/28; a full page title can be a step up).

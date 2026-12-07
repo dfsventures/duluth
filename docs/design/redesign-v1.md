@@ -1,5 +1,7 @@
 # Molly redesign, concept v1
 
+> **[Annotated 2026-12-07 (B-345): built. PLAN-1 WS156–WS172 shipped this concept; since WS168 (2026-11-23) it is Molly's only look. "Nothing is built" below is historical. Sizes follow `redesign-v1-density.md`.]**
+
 Status: **concept approved by Joseph, 2026-11-16. Nothing is built.** Final decisions are in section 6. Author: Nisat. Board card B-125 (WS155 in `docs/PLAN-1.md`). Mockup: `docs/design/redesign-v1.html` (open it in a browser; no build step; Inter loads from Google Fonts and falls back to the system sans if offline). All names, companies, emails and figures are placeholders.
 
 The brief, in Joseph's words: Molly should "look more modern", with "the same UI and UX of Lou". Decisions already made (2026-11-16): the team (admin) screens first, founders and LPs in a later stage; take Lou's layout, density, type (Inter) and neutral greys, but keep Molly's Sky blue and the `_Molly` wordmark; light by default with a per-person dark switch; ship in stages behind an admin-only "Try the new look" switch; mockup first.

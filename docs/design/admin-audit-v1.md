@@ -1,6 +1,6 @@
 # Admin new look: design audit v1
 
-Audit of every admin page in the new look, written after the shared page frame (d078cad). One numbered punch list for approval before any fix is built. Design review only: nothing in this file has been built.
+Audit of every admin page in the new look, written after the shared page frame (d078cad). One numbered punch list for approval before any fix is built. Design review only: nothing in this file has been built. **[Annotated 2026-12-07 (B-345): Joseph approved all 46 findings ("Yes to all", 2026-11-19); built in `529557b`, `2c08e50`, `7bd591c`, `25af171`, with wording `1ebb7c4`.]**
 
 **How it was done.** Screenshots at 1440, 1920 and phone, light and dark, in the new look; the old-look shots beside them; the live screenshots taken before the frame (broadcast draft, broadcast audience, sent broadcast, Settings, report preview); the three design docs (`redesign-v1.md`, `redesign-v1-density.md`, `memo-page-v1.md`); and the page code. The broadcast, report and update editors cannot render locally (a dev-only editor error), so for them I used the live screenshots plus the code. Sizes below follow the density doc: gutter 24 (64 at 1920), bar 52, row 44, button and input 36, chip 28, spacing steps 4 / 8 / 12 / 16 / 24 / 32 / 48, text 14 (12 for metadata only).
 

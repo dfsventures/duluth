@@ -1,5 +1,7 @@
 # v3 manifest: every final file, what it is for, where it is installed
 
+> **[Annotated 2026-12-07 (B-345): installed in Molly 2026-10-13 (`7866fb9`) and committed here; the Marge kit was installed in the Marge repo's `brand/`. "Nothing is installed" below is historical.]**
+
 Status: directions decided 2026-10-13. Nothing is installed yet and nothing is committed; this is the install list for Alvin (Molly) and for whoever sets up the Marge repo.
 Paths in the first column are relative to `docs/design/brand-assets/v3/`. `{a,b}` means one row covers each of those files.
 

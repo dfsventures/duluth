@@ -1,5 +1,7 @@
 # Admin audit fixes, words review v1
 
+> **[Annotated 2026-12-07 (B-345): applied in `1ebb7c4`. "Nothing here is built" below is historical.]**
+
 Status: **recommendations for the engineer. Nothing here is built.** Author: Nosa. Board card B-195. Source: the engineer's list of new and changed strings after `docs/design/admin-audit-v1.md`, each checked against the code. House rules: `docs/design/redesign-v1-copy.md` (brand is "DFS", sentence case, plain and short, no em dashes in UI text, the same action gets the same words everywhere). All names below are placeholders.
 
 Most of these strings live in files that render both looks (the new look is `v2:` classes on the same markup). So "Shared with old look or founder/LP?" is **yes** for almost every row. A recase there changes the old look too. That is safe and keeps the two looks consistent, but the engineer should know it, and Joseph may prefer to limit it. Where the same text also sits on a founder or LP page, the Why column names that page.

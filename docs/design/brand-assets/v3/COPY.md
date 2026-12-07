@@ -2,7 +2,7 @@
 
 > **Renamed 2026-10-15:** the firm is now "DFS", not "DFS Lab". Strings below are updated; character counts were measured before the rename and are now a few characters shorter.
 
-Status: final copy, written to the v3 specs. Not committed. Lengths are counted by script and include spaces. Nothing here edits the SVG/PNG files or the visual sections of the specs.
+Status: final copy, written to the v3 specs. Not committed. **[Annotated 2026-12-07 (B-345): committed and installed with the v3 kit (`7866fb9`).]** Lengths are counted by script and include spaces. Nothing here edits the SVG/PNG files or the visual sections of the specs.
 Fictional names only (Priya, Tomas, Lena, Kestrel Grid, Harbor Analytics, Fenwick). Dot is not mentioned anywhere in public copy.
 
 ## Rationale in brief

@@ -1,5 +1,7 @@
 # Molly and Marge, round 3: family spec
 
+> **[Annotated 2026-12-07 (B-345): final; committed and installed (`7866fb9`). "Files not committed" below is historical.]**
+
 Status: directions decided (2026-10-13), files not committed. Preview with every asset, the exploration, the colour options and the four context mockups:
 https://claude.ai/artifact/Trth4wZeZqTuXPBgZbJbWr (private; sharing is the owner's call). Round 3 is the top section; rounds 2 and 1 are kept below it.
 Kits: `molly/brand-spec.md` and `marge/brand-spec.md`. Rounds 1 and 2 were removed from the tree on 2026-10-13; see git history (commit `408f948`) and the brand artifact for comparison.

@@ -1,5 +1,7 @@
 # Molly redesign: density review
 
+> **[Annotated 2026-12-07 (B-345): approved as proposed (2026-11-16) and built (`898288f`, `d29d0d7`); this file is the source of truth for redesign sizes. "Nothing is built" below is historical.]**
+
 Status: **proposal for Joseph, 2026-11-16. Nothing is built.** Author: Nisat. It follows Joseph's note after using the new look: "Everything seems so close together." It is a follow-up to `redesign-v1.md` (the approved concept) and `docs/PLAN-1.md`. Mockup: `docs/design/redesign-v1.html`. It now has a **Density: Approved / Proposed** toggle in the top strip, and a **Wide** window option. All names are placeholders. Every number is Molly's own, taken from the old look and a 4px grid.
 
 ## 1. The short answer

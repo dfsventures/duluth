@@ -1,5 +1,7 @@
 # Marge brand kit, round 3
 
+> **[Annotated 2026-12-07 (B-345): final; committed here and installed in the Marge repo's `brand/`. "Files not committed" below is historical.]**
+
 Status: direction decided (2026-10-13), files not committed. Marge's repo (dfsventures/marge) is untouched; the files are installed there by `../MANIFEST.md`.
 Preview: https://claude.ai/artifact/Trth4wZeZqTuXPBgZbJbWr (round 3 is the top section; the three colour options are shown side by side there, each on Slack light and Slack dark).
 Family rules, the DFS module and where round 3 bends the system: `../brand-spec.md`. Molly's kit: `../molly/brand-spec.md`. Round 2's kit (the face) is in git history (`408f948`, `docs/design/brand-assets/v2/`).

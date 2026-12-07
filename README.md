@@ -2,7 +2,7 @@
 
 A web application to manage portfolio company updates, metrics, and documents — and for portfolio company founders to submit investor updates.
 
-Built by [DFS Lab](https://www.dfs.vc) and open source under MIT so other investment teams can fork it and run their own instance. Brand colors, the wordmark, and email styling are centralized (CSS variables, a single `LogoMark` component, one token object in `src/lib/email.ts`) to keep re-theming a fork straightforward.
+Built by [DFS](https://www.dfs.vc) and open source under MIT so other investment teams can fork it and run their own instance. Brand colors, the wordmark, and email styling are centralized (CSS variables, a single `LogoMark` component, one token object in `src/lib/email.ts`) to keep re-theming a fork straightforward.
 
 ## Overview
 
@@ -37,9 +37,16 @@ Built by [DFS Lab](https://www.dfs.vc) and open source under MIT so other invest
 - Keep internal notes on each company, with revision history
 - Manage a service-provider directory: founders submit and endorse providers, admins vet them
 - Configure per-company update reminder frequency (weekly, bi-weekly, monthly, quarterly)
+- Run the investment **Pipeline**: every company the team is talking to, by stage (Evaluating, Writing memo, Invested, Later, Passed), with memos written, revised and shared inside Molly
+- Track team work on a **Team Board** (optionally fed from Granola meeting notes, with a Slack post of each digest's open items)
+- Email portfolio companies a **broadcast**, and manage their contact lists
+- Run pre-investment **due diligence** intake (checklist, documents, written answers) before promoting a company to the portfolio
+- Clean up a company's metrics: say why a metric was removed ("not a metric we track", "same as …"), with a portfolio-wide "Not tracked as metrics" list in Settings
+
+Founders also get a document library (`/company/documents`) and a dilution planner (`/planner`); the app has light and dark themes and a keyboard command palette for admins.
 
 ### Marge connection (optional)
-Molly can let the Marge Slack assistant read company, update, board and broadcast data and draft board cards and broadcast drafts, always as the admin who asked and only after that admin confirms a change with a button. It is off unless `MARGE_MCP_MODE` and `MARGE_ASSERTION_JWKS` are set (kill switch: unset `MARGE_MCP_MODE`). Every call is audited under the asking admin with `via: marge` (**Admin > Audit Log > Via Marge**). To cut a teammate off, set their `users.status` to `REJECTED`; Marge checks on every call. Sending, publishing, deleting and LP or fund figures are never available to Marge. Investment memos (Part 40) are written and shared inside Molly; with `MARGE_MEMO_TOOLS=on` Marge can also draft a memo into the asking admin's own private drafts (DM only; unset the variable to turn this off while keeping the rest of Marge). Setup is in `SETUP.md` under "Optional integrations".
+Molly can let the Marge Slack assistant read company, update, board and broadcast data and draft board cards and broadcast drafts, always as the admin who asked and only after that admin confirms a change with a button. It is off unless `MARGE_MCP_MODE` and `MARGE_ASSERTION_JWKS` are set (kill switch: unset `MARGE_MCP_MODE`). Every call is audited under the asking admin with `via: marge` (**Admin > Audit Log > Via Marge**). To cut a teammate off, set their `users.status` to `REJECTED`; Marge checks on every call. Sending, publishing, deleting and LP or fund figures are never available to Marge. Investment memos (Part 40) are written and shared inside Molly; with `MARGE_MEMO_TOOLS=on` Marge can also draft a memo into the asking admin's own private drafts (DM only; unset the variable to turn this off while keeping the rest of Marge). Further optional switches, each off by default: `MARGE_PORTCO_TOOLS` (file founders' emailed updates; `MARGE_COMPANY_CREATE` to create a company with no founder yet), `MARGE_METRIC_FILTER` (don't create metrics an admin marked as not tracked, or fundraising figures), and `MARGE_DROP_TOOLS` with `PIPELINE_DEFAULT_OWNER` (a deck dropped in the team channel adds its company to the Pipeline). Setup is in `SETUP.md` under "Optional integrations".
 
 ### LP Fund-Report Portal
 A separate, third audience alongside founders/admins and investor-link recipients: **limited partners** of the funds an admin has configured. Admins manage funds, portfolio companies, and per-fund deals/valuations (imported once from a spreadsheet, then Molly is the source of truth — see `scripts/import-investment-tracker.ts` in SETUP.md), and author letter-style reports per fund with an explicit `@`-mention picker for portfolio companies. Publishing **freezes** valuation snapshots into the report (the LP-facing numbers never silently drift after the fact); re-publishing after an edit re-freezes fresh ones.
@@ -59,7 +66,7 @@ Forks: the LP tables (`Fund`, `PortfolioCompany`, `Deal`, `LimitedPartner`, `LpS
 | File Storage | S3-compatible (AWS S3 / Cloudflare R2) |
 | Email | Resend |
 | AI | Anthropic Claude (AI-assisted weekly digest drafting) |
-| Design System | DFS brand — Paper/Bone/Obsidian/Sky palette, Space Grotesk / IBM Plex Sans / JetBrains Mono, light theme only |
+| Design System | App: Molly's own design (Inter, neutral greys, Sky accent, light and dark themes; spec `docs/design/redesign-v1.md`). Investor share pages, `/investors` and emails: DFS brand (Paper/Bone/Obsidian/Sky, Space Grotesk / IBM Plex Sans / JetBrains Mono, light only) |
 
 ## Getting Started
 
@@ -77,7 +84,7 @@ npm run db:push
 npm run dev
 ```
 
-See **[SETUP.md](./SETUP.md)** for detailed configuration instructions for each service (database, Google OAuth, S3, email, OpenAI).
+See **[SETUP.md](./SETUP.md)** for detailed configuration instructions for each service (database, Google OAuth, S3, email, Anthropic, and the optional Granola, Slack and Marge integrations).
 
 ## Project Structure
 
@@ -124,13 +131,13 @@ MIT — free to use, fork, and modify. See [LICENSE](./LICENSE) for details.
 
 A fork can rename the deployment with env vars only — no source edits needed for these five:
 
-- `NEXT_PUBLIC_ORG_NAME` — organization display name in UI copy, page titles, and emails (default `"DFS Lab"`)
+- `NEXT_PUBLIC_ORG_NAME` — organization display name in UI copy, page titles, and emails (default `"DFS"`)
 - `NEXT_PUBLIC_ADMIN_EMAIL_DOMAIN` — email domain granted admin access via Google OAuth, no leading `@` (default `"dfs.vc"`)
 - `EMAIL_LOGO_PATH` — path under `public/` to the logo shown in transactional email headers (default `"/brand/molly-email-header.png"`; a single opaque image, 320×58 shown at 160×29 — a fork's replacement should match that size to avoid letterboxing)
 - `ORG_LOGO_PATH` — path under `public/` to the logo shown in the LP portal header (default `"/brand/dfs-logo-primary.png"`). Server-side only (the LP layout is a Server Component), so no `NEXT_PUBLIC_` prefix and no rebuild needed — drop your own file in `public/brand/` and point this at it.
 - `SUPPORT_EMAIL` — contact address on the public `/investors` page and the rejection email's reply-to (default `"support@dfs.vc"`)
 
-`NEXT_PUBLIC_*` vars are inlined into the client bundle at build time, so changing them requires a redeploy, not just an env edit. With none of the above set, a deploy behaves byte-identically to unconfigured DFS Lab defaults.
+`NEXT_PUBLIC_*` vars are inlined into the client bundle at build time, so changing them requires a redeploy, not just an env edit. With none of the above set, a deploy behaves byte-identically to unconfigured DFS defaults.
 
 Theming stays a source edit by design (not yet runtime-configurable):
 - Replace `public/brand/*` assets and `public/favicon.ico` with your own

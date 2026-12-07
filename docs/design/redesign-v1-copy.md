@@ -1,5 +1,7 @@
 # Molly redesign, words list v1
 
+> **[Annotated 2026-12-07 (B-345): approved and built with the redesign (PLAN-1 WS156–WS168). "Nothing here is built" below is historical.]**
+
 Status: **draft for Joseph.** Author: Nosa. Board card B-125 (WS155 in `docs/PLAN-1.md`). Source: Nisat's labels in `redesign-v1.md` section 5 and the outlined words in `redesign-v1.html` ("Show new labels"). Nothing here is built. The board tile markers are being redone by Nisat, so section 7 is provisional.
 
 Voice, as Molly already speaks it: plain, short, sentence case, no jargon, "you" for the team member. Toasts end with a full stop. Buttons are a verb, or a verb and a noun. The brand is "DFS", never "DFS Lab". All names, companies and figures below are placeholders (Acme Ltd, Example Co, Sam Founder).

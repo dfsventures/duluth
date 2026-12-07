@@ -1,5 +1,7 @@
 # Molly UI/UX overhaul: proposal
 
+> **[Annotated 2026-12-07 (B-345): Direction A+ phases 1–8 shipped 2026-10-10 and Direction B on founder/LP surfaces 2026-10-11 (see ROADMAP, Design & Branding). Since 2026-11-23 the app uses the PLAN-1 redesign instead; this file is history.]**
+
 Status: PROPOSAL for Joseph's decision. No product code changed. Author: Nisat. Date: 2026-10-10.
 Implementer: Alvin, phase by phase, after Joseph picks a scope (section 9).
 **Decided 2026-10-10 (Joseph): Direction A+** (decision 13): A's square 1-2px corners and mono-caps primary button, plus B's tinted status/stage/column colour pairs (11.1) and the soft `float` elevation on floating layers only. Scope and the other open decisions are still pending.

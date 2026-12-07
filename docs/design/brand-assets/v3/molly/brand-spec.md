@@ -1,5 +1,7 @@
 # Molly brand kit, round 3
 
+> **[Annotated 2026-12-07 (B-345): final; committed and installed (`7866fb9`). "Files not committed" below is historical.]**
+
 Status: direction decided (2026-10-13), files not committed. Preview: https://claude.ai/artifact/Trth4wZeZqTuXPBgZbJbWr (round 3 is the top section).
 Family rules, the DFS module and where round 3 bends the system: `../brand-spec.md`. Marge's kit: `../marge/brand-spec.md`. Round 2's kit (the LL block) is in git history (`408f948`, `docs/design/brand-assets/v2/`).
 

@@ -7230,6 +7230,8 @@ Because `core.hooksPath` is local repo config (not committed), each clone runs t
 
 # Part 29 — Founder Equity Dilution / Cap-Table Scenario Planner (WS66–WS68, 2026-08-06)
 
+> **[Status annotated 2026-12-07 (B-345, F207): SHIPPED — WS66–WS68 `c5793d1`, `fe2f4ae`, `731f09e`; `/planner` is live. The status line below is historical.]**
+>
 > **Status: PLANNED, not built. Confirmed shape (discussed with Joseph before Felix was engaged).** A new **founder-facing** modeling tool: a founder types their own hypothetical financing assumptions from scratch and sees a stage-by-stage ownership breakdown. Original implementation of standard, well-documented SAFE-note/venture-dilution mechanics — **no external reference tool's code is copied**. Persisted to real schema (unlike the pure live-calculator that inspired it).
 >
 > **Q71 CONFIRMED (Joseph, 2026-08-06): Option B — multiple named scenarios, mirroring the `/updates` → `/updates/[id]` list-plus-editor split.** A founder holds several named scenarios ("Base case", "Optimistic seed") and switches between them. All A/B branching below is resolved to B; the engine (WS67) was never affected either way, and WS66's schema is the B shape (no `@@unique([companyId])`).
@@ -7473,6 +7475,8 @@ import { Calculator } from "lucide-react";
 
 # Part 30 — Admin Email Broadcast to Portfolio Companies (WS69–WS74, F58–F62, 2026-09-01)
 
+> **[Status annotated 2026-12-07 (B-345, F207): SHIPPED 2026-09-01 — WS69–WS74 `e683e4a`..`2c04ab7`. The status line below is historical.]**
+>
 > **Status: PLANNED, not built. All product decisions CONFIRMED (Joseph, 2026-09-01) — nothing open.** The founder-side counterpart to the LP fund-report publish flow. Today an admin composes a `FundReport` and, on publish, can email every LP address across that fund (`src/app/api/admin/reports/[id]/publish/route.ts`); there is **no equivalent aimed at portfolio companies** — verified, every company-directed email in `src/lib/email.ts` is transactional (approval, invite, reminder, comment, DD). Part 30 adds an admin-composed **broadcast** with the same draft→publish lifecycle.
 >
 > Joseph's framing: *"I want to send our emails to portfolio companies just the way I send emails to LPs."*
@@ -8063,6 +8067,8 @@ Order of operations, mirroring the report publish route (freeze → publish → 
 
 # Part 31 — Linking Founder Signups to Existing Portfolio Companies (WS75–WS79, F63–F67, 2026-09-01)
 
+> **[Status annotated 2026-12-07 (B-345, F207): SHIPPED 2026-09-01 — WS75–WS79 `5549864`..`2396d8c`. The status line below is historical.]**
+>
 > **Status: PLANNED, not built. All six product decisions CONFIRMED (Joseph, 2026-09-01) — nothing open. Ready for Alvin.** The six were posed as Q72–Q77 and are recorded below as **D1–D6**; every one landed on the recommended option, none reversed. Part 30 introduced `PortfolioCompany` + `PortfolioCompanyContact` as the portfolio's people directory. It deliberately did not touch signup. The consequence, verified below: a founder who is *already* a contact on an existing `PortfolioCompany` can sign up at `/signup`, get a brand-new unlinked `Company`, and be approved by an admin who is never told the two records describe the same business. Part 31 closes that loop — **without** a schema change and **without** any founder-visible surface.
 
 ## The gap, verified line-by-line (not taken on trust)
@@ -8415,6 +8421,8 @@ if (body.companyId !== undefined && existing.companyId !== data.companyId) {
 
 # Part 32 — UI/UX Review Triage: Brand Fidelity, Copy Discipline & the Behind-on-Updates Question (WS80–WS88, F68–F76, 2026-09-02)
 
+> **[Status annotated 2026-12-07 (B-345, F207): SHIPPED 2026-09-02 — WS80–WS88 `bf45034`..`c75d3f2`. Still open from this Part: F76 (the update PDF export `src/lib/pdf.ts` still uses off-brand teal and slate colours). F75 is now closed: `core.hooksPath` points at `scripts/hooks` and a local `.confidential-terms` exists. The status line below is historical.]**
+>
 > **Status: PLANNED, not built. All four product decisions CONFIRMED (Joseph, 2026-09-02) — nothing open. Every workstream WS80–WS88 is unblocked and ready for Alvin.** The four were posed as Q78–Q81 and are recorded below as **D1–D4**; every one landed on the recommended option, none reversed. This Part triages a 51-finding UI/UX review (Nisat, 2026-09-01, compiled from live production screenshots of the admin app plus a source read of the founder app, LP portal and investor share-link page) together with three copy findings (Nosa, same date, folded in below **verbatim as already-decided**, no further copy work needed on them). Every finding acted on below was **re-verified against the working tree** before being written down; where the review and the code disagree, the disagreement is recorded as a finding (F72, F73) rather than routed around.
 
 ## Numbering — read this before citing any finding in this Part
@@ -8971,6 +8979,8 @@ These were called out as working well and are **not** to be "tidied" by a future
 
 # Part 33 — Portfolio Contacts gets its own home (WS89–WS90, F77–F79, 2026-09-02)
 
+> **[Status annotated 2026-12-07 (B-345, F207): SHIPPED 2026-09-02 — WS89 `34a09c7`, WS90 `37eeb12`. The status line below is historical.]**
+>
 > **Status: PLANNED, not built. All four product decisions CONFIRMED (Joseph, 2026-09-02 — D1–D4; D4 was posed as Q82 and landed on the recommended option, and the tab-label choice was answered "keep Links"). Nothing open. WS89 and WS90 are both fully unblocked and ready for Alvin.** This is an information-architecture correction, not a feature: Parts 30 and 31 bolted two portfolio-wide contact/linking surfaces onto `/admin/portfolio`, a page whose whole job is the cross-fund deal ledger. Joseph's words: the "Import contacts (CSV)" button and the "Links" tab are unrelated to deals and confusing to find there. Everything below was verified against the working tree at `dfb3e2c`, not against Parts 30/31's own plan text.
 
 ## Method — what was verified against the working tree
@@ -9135,6 +9145,8 @@ Relocating a button and nothing else would leave a one-control page. The three o
 
 # Part 34 — Admins can't read the due-diligence answers founders write (WS91–WS92, F80–F83, 2026-09-07)
 
+> **[Status annotated 2026-12-07 (B-345, F207): SHIPPED 2026-09-07 — WS91 `b3dff9f`, WS92 `a55b9c5`. F83 (no length cap on the founder essay fields) is still open: `src/app/api/companies/[id]/diligence/route.ts:121-126` stores any string. The status line below is historical.]**
+>
 > **Status: PLANNED, not built. Both product decisions CONFIRMED (Joseph, 2026-09-07 — D1 and D2, posed as Q83 and Q84; both landed on the recommended option). Nothing open. WS91 and WS92 are both fully unblocked and ready for Alvin.** Reported by Joseph: he cannot see a founder's due-diligence questionnaire answers as an admin. Verified against the working tree at `f239cc3`. **The answers are not lost — they are in Postgres, complete, and have simply never been rendered anywhere in the product.** No data recovery is needed; this is a read surface that was never built.
 
 ## Method — what was verified against the working tree
@@ -9395,6 +9407,8 @@ Exported default renders: the incorporation answer as `Yes` / `No` / muted `Not 
 
 # Part 35 — Uploads that never reach storage still look successful (WS93–WS96, F84–F91, 2026-09-07)
 
+> **[Status annotated 2026-12-07 (B-345, F207): SHIPPED 2026-09-07 — WS93 `a26b436`, WS94 `69390a1`, WS95 `81af6ad`, WS96 `3254039` (`src/lib/upload-document.ts`, `src/app/api/documents/confirm/route.ts`). F90's domain-change CORS warning is now in `SETUP.md` (S3 section and the domain section). The status line below is historical.]**
+>
 > **Status: PLANNED, not built. All three product decisions CONFIRMED (Joseph, 2026-09-07 — D1, D2 and D3, every one landing on the recommended option, none reversed). Nothing open. No schema change. WS93–WS96 are fully unblocked and ready for Alvin.** One judgment call made and flagged (JC-UP-A). Verified against the working tree at `a55b9c5`. **Because D1 = B is confirmed, every conditional in this Part is resolved: there is no `confirmedAt` column, no backfill, and no eleven-read-site filter pass anywhere below — those alternates are retained only in the D1 table as the rejected option, and no workstream branches on them.** Prompted by a second production incident of the identical shape. **This Part is a fix, not another diagnostic.** Parts 22/23 already produced the two diagnostics (`Send Test Upload`, orphan scan-and-delete); both are reactive and both require an admin to *suspect* a problem and go looking. Neither prevents the failure, and in the 2026-09-04 incident neither fired until a coordinating session stumbled onto it three days later while investigating something else.
 
 ## The incident that motivates this Part (2026-09-04, discovered 2026-09-07)
@@ -9856,6 +9870,8 @@ Append to the existing CORS section (currently ending `SETUP.md:102`), and add t
 
 # Part 36 — Four LP-facing fund metrics, per-fund visibility flags, and a second one-way sheet sync (WS97–WS103, F92–F101, 2026-09-16)
 
+> **[Status annotated 2026-12-07 (B-345, F207): SHIPPED 2026-09-16 in two deploys (WS102 `7916f21`, WS103 `f3d4080`). Operational steps after deploy (untick Net IRR where required, record pre-sync override values, configure and enable the sync) are the owner's and are not tracked in the repo. The status line below is historical.]**
+>
 > **Status: PLANNED, not built. ALL ELEVEN decisions are now settled — D1–D6 locked in the 2026-09-16 scoping session, and Q85–Q89 answered by Joseph on 2026-09-16 after this plan was first written. Nothing is open. All seven workstreams WS97–WS103 are unblocked and ready for Alvin.** Four of the five questions landed on the recommended option; **Q89 did not** — Joseph chose **fraction** storage for `netIrrOverride` over the weak recommendation of percent units, and every workstream detail that assumed percent has been corrected in place (WS97.1, WS99.3, WS101.5, WS102.2, WS102.3). **One narrow follow-up was surfaced by that correction and is recorded as Q90 — it is deliberately NON-blocking and is answered by looking at the first dry run, not before it.** Request originates with **Stephen** (DFS Lab team), the same person whose Part 15 request produced the existing three-field override. The ask: every LP-facing fund report should carry up to four headline metrics — **Gross MOIC, Net TVPI, Net IRR, Net NAV** — with per-fund rules about which of them appear. Scoped with Joseph in a full discussion session on 2026-09-16; six decisions were settled in that session and are recorded as **D1–D6 (LOCKED)**. Everything below was re-verified against the working tree at `3254039` before being written down, not taken from the briefing note or from Part 15's own plan text; where the briefing and the code disagreed, the disagreement is recorded as a finding.
 
 **Ground rules carried into this Part (unchanged):**
@@ -10742,6 +10758,8 @@ It must show, without a click:
 
 # Part 37 — Team board with automatic Granola intake (WS104–WS111, F104–F114, 2026-10-08)
 
+> **[Status annotated 2026-12-07 (B-345, F207): build complete 2026-10-09 — WS104 `1609439` through WS110 `34277e2`; Granola intake tested live. The status line below is historical.]**
+>
 > **Status update 2026-10-08: ALL DECISIONS CONFIRMED (Q92 = Business plan already in place; Q93–Q102 as recommended); WS104 approved and dispatched. See the "Open decisions" section.** _Original status follows:_ **Status: PLANNED, not built.** Joseph has locked six decisions: the five from scoping (D1–D5) and **Q91**, relayed by the coordinator on 2026-10-08: Granola-triggered digests land as **drafts** and never auto-send. **Eleven questions are open (Q92–Q102), each with a recommendation.** **WS104 (fix-first) is not blocked by any of them and can ship alone today.** WS105–WS108 and WS111 are blocked only by Q95–Q100 and Q102, which are small UI and policy calls. WS109–WS110 (Granola) are blocked by **Q92**: whether the Granola workspace is already on a plan that includes the API. If it is not, upgrading is a **new cost line**, and the board, the digest changes and Slack all ship without it.
 >
 > **Numbering note:** `F102`/`F103` are already used in `ROADMAP.md:3`, in the 2026-09-17 dilution-aware-multiple fixes that never got a Part. This Part therefore starts at **F104**, not F102, to avoid a collision. Decisions continue from Q90, so they start at **Q91**.
@@ -11883,6 +11901,8 @@ Add about 1 day if Q95 = B. Without Granola (Q92 = no upgrade), the total is abo
 
 # Part 38 — Team board cards with more than one owner (WS112–WS118, F115–F118, Q103–Q107, 2026-10-12)
 
+> **[Status annotated 2026-12-07 (B-345, F207): WS112–WS117 SHIPPED 2026-10-12 (db push and owners backfill done, 16/16). WS118 (drop the legacy `BoardCard.ownerId`, destructive) is NOT done: `prisma/schema.prisma:575` still has it, and it needs the owner's sign-off. The status line below is historical.]**
+>
 > **Status: PLANNED, not built.** Two decisions are locked: **(L1) owners are equal**, with no lead or helper distinction (Joseph, 2026-10-12); and **(L2) in the Slack digest a shared task is listed under each of its owners** (proposed by the coordinator; Joseph did not object). **Q103–Q107 were all decided (A) by Joseph on 2026-10-12.** **WS112–WS114 are not blocked by any of them** and can ship now. Q103/Q104 shape WS117, Q105 shapes WS115, Q106 shapes WS116, and Q107 gates WS118 (the only destructive step).
 >
 > **Numbering:** continues from Part 37 (WS111, F114, Q102, JC-TB-M). Checked 2026-10-12: no `F115+`, `Q103+` or `WS112+` exists anywhere in `ROADMAP.md`, `README.md` or `docs/`.
@@ -12504,6 +12524,8 @@ Email (`:63`): `assigneeName: labelsOf(t).join(", ") || null`. Slack (`:95`): `o
 
 # Part 39 — Marge reads and acts on Molly through a curated tool surface (WS119–WS124, F119–F124, Q108–Q114, 2026-10-16)
 
+> **[Status annotated 2026-12-07 (B-345, F207): BUILT and live — WS119–WS123 committed, WS124 deployed 2026-10-16/18; `MARGE_MCP_MODE=write` in production since at least 2026-11-13. A cut-off rehearsal is not recorded anywhere. The status line below is historical.]**
+>
 > **Status: APPROVED 2026-10-16, building.** The owner accepted Q108–Q114 as recommended and the contract below.  Nothing here is shipped or merged. The Marge half is **MWS-21** in the Marge repo's `docs/IMPLEMENTATION_PLAN.md`; the two halves share one contract (tool names, assertion claims, the argument hash) written out in WS120 and WS121 below, and in MWS-21.
 >
 > **Numbering:** continues from Part 38 (WS118, F118, Q107). Checked 2026-10-16: no `WS119+`, `F119+`, `Q108+` or "Part 39" exists in `ROADMAP.md`, `README.md` or `docs/`. Judgment calls are `JC-MG-*`.
@@ -13076,6 +13098,8 @@ export async function GET() { return Response.json({ error: "Method not allowed"
 
 # Part 40 — Investment memos that Marge drafts and people edit and share (WS125–WS131, F125–F130, Q115–Q125, 2026-10-20)
 
+> **[Status annotated 2026-12-07 (B-345, F207): BUILT and live 2026-10-20 — `282e57f`…`34b4cdf`; `MARGE_MEMO_TOOLS=on` in production (confirmed intentional 2026-10-24).]**
+>
 > **Status: APPROVED 2026-10-20.** The owner accepted every recommendation (Q115–Q125 all **A**, including WS130) and the technical calls JC-MM-A…K, including the nullable `ShareableLink.token` (JC-MM-B) and the 400,000-character Marge cap (JC-MM-F). **Change from the draft: no Markdown download** (owner, 2026-10-20); export is print / Save as PDF only. Text below that mentioned Markdown download has been struck from the workstreams.
 >
 > **Numbering:** continues from Part 39 (WS124, F124, Q114). Checked 2026-10-20: no `WS125+`, `F125+`, `Q115+` or "Part 40" exists in `ROADMAP.md`, `README.md` or `docs/`. Judgment calls are `JC-MM-*`.
@@ -15077,6 +15101,8 @@ Push = production deploy (Vercel). No schema, no env var, no data step.
 
 # Part 45 — Founder updates filed from email by Marge, and companies with no founder yet (WS148–WS154, F149–F160, Q140–Q142, 2026-11-12)
 
+> **[Status annotated 2026-12-07 (B-345, F207): approved 2026-11-12 and SHIPPED — WS148–WS154 `d54167c`..`8b82f54`, follow-up `91d41ec`; live 2026-11-13 with `MARGE_PORTCO_TOOLS=on`, and `MARGE_COMPANY_CREATE=on` from 2026-11-13. Later additions: figure origin "from attached file" (`2d5c92d`), edit any time for Marge-filed updates (`2553c3d`, `8dbf01e`), founder's words under tagged figures (`a2c1d7b`). The status line below is historical.]**
+>
 > **Status: PLAN ONLY, not approved for build.** Joseph said "go on planning" on 2026-11-12; building needs his separate approval. This is Molly's answer to Marge's MWS-31 handoff ("Molly contract request (Part 45)", marge `docs/IMPLEMENTATION_PLAN.md` ~6631–6890), written against duluth `c2ccf87` (HEAD and production on 2026-11-12). Marge's request is treated as a proposal: Molly owns the final names, shapes and numbers below. Technical calls are `JC-FU-*`, each with a cheap reversal.
 >
 > **Numbering:** continues from Part 44 (WS147, F148, Q139). Checked 2026-11-12: no `WS148+`, `F149+`, `Q140+`, `JC-FU` or "Part 45" in `ROADMAP.md`, `README.md` or `docs/*.md`.
@@ -15460,6 +15486,8 @@ Built after Part 45 shipped (8b82f54). No schema change; the contract file `src/
 ---
 
 # Part 46 — Only real startup metrics from filed updates (WS173–WS177, F178–F184, Q147–Q152, 2026-11-30; board B-219)
+
+**[Status annotated 2026-12-07 (B-345, F207): approved 2026-11-30 (Q147–Q152 as recommended) and SHIPPED — WS173 `f156b52`, WS174 `9d86b7b` + `f1d4e62`, WS175 `6319f8d`, WS176 `06722f0` + `ab5abe1` + `ca7a427`, WS177 `eddc5ac` + `a22a325`. `MARGE_METRIC_FILTER=on` (everyone) since 2026-12-07, and the remove-metric hint was restored to promise it (`7b1f58d`). The status line below is historical.]**
 
 **Status: PLAN ONLY. Not approved for build.** Joseph's ask (2026-11-21): figures pulled automatically from updates sometimes aren't metrics anyone wants tracked. Molly and Marge should learn which metrics matter from the clean-ups admins already do on a company's Metrics tab, and stay away from fundraising items (amount raised, investment commitments and the like).
 

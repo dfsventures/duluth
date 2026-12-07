@@ -1,5 +1,7 @@
 # Molly admin: the three page types (v1)
 
+> **[Annotated 2026-12-07 (B-345): approved ("Yes to all", 2026-11-19) and built: `f933c02` (list), `9ffa788` (detail), `b0d5583` (editor), `3a6f3af` (phone). "Nothing is built" below is historical.]**
+
 Status: **proposal for Joseph, 2026-11-19. Nothing is built.** Author: Nisat. Card B-216.
 Mockup: `docs/design/page-types-v1.html`. All names are placeholders.
 
