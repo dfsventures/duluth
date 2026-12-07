@@ -87,7 +87,7 @@ export default function AdminCreateUpdatePage() {
     try {
       // B-360: same shape as the founder composer (src/app/updates/new) —
       // the API reads `metrics`, each with a date.
-      const metrics = buildUpdateMetricEntries(metricInputs);
+      const metrics = buildUpdateMetricEntries(metricInputs, period);
 
       const res = await fetch(`/api/companies/${companyId}/updates`, {
         method: "POST",

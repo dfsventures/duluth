@@ -12,6 +12,7 @@ import type { MetricInput } from "@/lib/founder-update-validate";
 import { UPDATE_SOURCE_EMAIL, type NotTrackedReason } from "@/lib/marge-tools/portco-contract";
 import { metricNameKey } from "@/lib/metric-names";
 import { canEditUpdate } from "@/lib/update-edit-rules";
+import { figureDate } from "@/lib/update-metric-entries";
 import type { SuggestedFigure } from "@/lib/text-figures";
 
 type Client = Prisma.TransactionClient | typeof db;
@@ -104,18 +105,9 @@ export function defaultFigureDate(update: { sentAt: Date | null; createdAt: Date
   return ymd(update.sentAt ?? update.createdAt);
 }
 
-/**
- * The last day of `month` when the text ties a figure to an earlier month, accepted only if it is not after
- * the default and not more than 24 months before it; otherwise the default.
- */
-export function figureDate(month: string | null, fallback: string): string {
-  if (!month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return fallback;
-  const [y, m] = month.split("-").map(Number);
-  const last = ymd(new Date(Date.UTC(y, m, 0)));
-  const def = new Date(`${fallback}T00:00:00.000Z`);
-  const floor = ymd(new Date(Date.UTC(def.getUTCFullYear(), def.getUTCMonth() - 24, def.getUTCDate())));
-  return last <= fallback && last >= floor ? last : fallback;
-}
+// figureDate (last day of an earlier month, within 24 months, else the default) now lives in the pure
+// update-metric-entries.ts so the metric boxes date their figures by the same rule (B-366, F209).
+export { figureDate };
 
 export function windowFor(update: { period: string | null }, date: string): { start: Date; end: Date } {
   return (update.period ? periodWindow(update.period) : null) ?? monthWindow(date);

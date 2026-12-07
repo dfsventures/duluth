@@ -13,6 +13,7 @@ import { isInlineViewable } from "@/lib/documents";
 import { formatDate, formatPeriod } from "@/lib/utils";
 import { sanitizeUpdateHtml } from "@/lib/update-html";
 import { metricChipLabel } from "@/lib/metric-origin";
+import { ORG_NAME } from "@/lib/org";
 
 export interface RecordFigure {
   id: string;
@@ -45,7 +46,7 @@ export interface RecordUpdate {
   company?: { id: string; name: string } | null;
   source?: "FOUNDER" | "EMAIL_VIA_MARGE";
   sourceRef?: { permalink?: string } | null;
-  createdBy?: { id: string; name: string | null } | null;
+  createdBy?: { id: string; name: string | null; roles?: string[] } | null;
   metricValues?: RecordFigure[];
   documents?: RecordDocument[];
 }
@@ -129,7 +130,10 @@ export function UpdateRecord({
   if (update.sentAt) rows.push({ label: "Sent", value: formatDate(update.sentAt) });
   rows.push({ label: "Created", value: formatDate(update.createdAt) });
   if (update.createdBy?.name) rows.push({ label: "Added by", value: update.createdBy.name });
-  rows.push({ label: "Source", value: filed ? "Email, via Marge" : "Founder" });
+  // B-366 (F211): an update an admin wrote in Molly is not the founder's. The label is the one comments
+  // already use for an admin author (the {ORG_NAME} badge).
+  const writtenByAdmin = !filed && !!update.createdBy?.roles?.includes("ADMIN");
+  rows.push({ label: "Source", value: filed ? "Email, via Marge" : writtenByAdmin ? ORG_NAME : "Founder" });
 
   const primaryButton =
     primary === "publish" ? (

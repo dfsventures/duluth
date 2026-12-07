@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("@/lib/auth-guard", () => ({ requireCompanyAccess: vi.fn() }));
 vi.mock("@/lib/email", () => ({ sendUpdatePublishedEmail: vi.fn() }));
 vi.mock("@/lib/publish-update", () => ({ publishUpdate: vi.fn() }));
+vi.mock("@/lib/audit", () => ({ logAdminAction: vi.fn() }));
 
 const defFindMany = vi.fn();
 const updateUpdate = vi.fn();
@@ -29,6 +30,7 @@ vi.mock("@/lib/db", () => ({
 import { requireCompanyAccess } from "@/lib/auth-guard";
 import { publishUpdate } from "@/lib/publish-update";
 import { sendUpdatePublishedEmail } from "@/lib/email";
+import { logAdminAction } from "@/lib/audit";
 import { PATCH } from "@/app/api/updates/[id]/route";
 import { canEditUpdate, carryProvenance } from "@/lib/update-edit-rules";
 
@@ -107,6 +109,93 @@ describe("PATCH figure provenance", () => {
     valueFindMany.mockResolvedValue([oldFigure]);
     await call({ metricValues: [{ metricDefinitionId: "d-A", value: 5, date: "2025-02-01" }] });
     expect(valueCreateMany.mock.calls[0][0].data[0]).not.toHaveProperty("via");
+  });
+});
+
+describe("PATCH figure checks (B-366, same as POST)", () => {
+  it.each([
+    ["a non-numeric value", { metricDefinitionId: "d-A", value: "abc", date: "2026-03-15" }, "Value is required"],
+    ["a missing value", { metricDefinitionId: "d-A", date: "2026-03-15" }, "Value is required"],
+    ["a missing date", { metricDefinitionId: "d-A", value: 5 }, "Date is required"],
+    ["an unparseable date", { metricDefinitionId: "d-A", value: 5, date: "not-a-date" }, "Invalid date."],
+    ["a null entry", null, "Value is required"],
+  ])("400s %s and writes nothing", async (_label, entry, message) => {
+    const res = await call({ title: "T", metricValues: [entry] });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe(message);
+    expect(updateUpdate).not.toHaveBeenCalled();
+    expect(valueDeleteMany).not.toHaveBeenCalled();
+    expect(valueCreateMany).not.toHaveBeenCalled();
+    expect(logAdminAction).not.toHaveBeenCalled();
+  });
+});
+
+describe("PATCH keeps two figures for one metric (B-366, F210)", () => {
+  it("re-creates both, each with its own provenance", async () => {
+    valueFindMany.mockResolvedValue([
+      { metricDefinitionId: "d-A", value: "5", date: new Date("2025-01-31T00:00:00Z"), via: "marge", quote: "q1", enteredById: null, origin: "email" },
+      { metricDefinitionId: "d-A", value: "7", date: new Date("2025-02-28T00:00:00Z"), via: "marge", quote: "q2", enteredById: null, origin: "email" },
+    ]);
+    await call({
+      metricValues: [
+        { metricDefinitionId: "d-A", value: 5, date: "2025-01-31T00:00:00.000Z" },
+        { metricDefinitionId: "d-A", value: 7, date: "2025-02-28T00:00:00.000Z" },
+      ],
+    });
+    const rows = valueCreateMany.mock.calls[0][0].data;
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r: { quote: string }) => r.quote)).toEqual(["q1", "q2"]);
+  });
+});
+
+describe("PATCH audit rows (B-366, F212)", () => {
+  it("an edit writes UPDATE_EDITED with field flags and figure counts, never words or figures", async () => {
+    valueFindMany.mockResolvedValue([
+      { metricDefinitionId: "d-A", value: "5", date: new Date("2025-01-01T00:00:00Z"), via: null, quote: null, enteredById: null, origin: null },
+    ]);
+    await call({ title: "Acme private title", body: "<p>Acme words</p>", metricValues: [{ metricDefinitionId: "d-A", value: 9, date: "2025-01-01" }] });
+    expect(logAdminAction).toHaveBeenCalledTimes(1);
+    const [actor, action, opts] = vi.mocked(logAdminAction).mock.calls[0];
+    expect(actor).toBe(ADMIN);
+    expect(action).toBe("UPDATE_EDITED");
+    expect(opts).toEqual({
+      targetType: "Update",
+      targetId: "up1",
+      metadata: {
+        companyId: "co-A",
+        updateId: "up1",
+        fieldsChanged: ["title", "body"],
+        wasPublished: true,
+        metricValuesKept: 0,
+        metricValuesAdded: 1,
+        metricValuesRemoved: 1,
+        addedDefinitionIds: ["d-A"],
+        removedDefinitionIds: ["d-A"],
+      },
+    });
+    const text = JSON.stringify(opts);
+    for (const leak of ["Acme", "9", "words"]) expect(text).not.toContain(leak);
+  });
+
+  it("a founder publishing a draft writes UPDATE_PUBLISHED (no empty edit row)", async () => {
+    access.mockResolvedValue({ user: FOUNDER, error: null } as any);
+    updateFindUnique.mockResolvedValue({ companyId: "co-A", status: "DRAFT", sentAt: null, source: "FOUNDER", scheduledFor: null });
+    vi.mocked(publishUpdate).mockResolvedValue({ id: "up1" } as any);
+    const res = await call({ status: "SENT" });
+    expect(res.status).toBe(200);
+    expect(vi.mocked(logAdminAction).mock.calls.map((c) => c[1])).toEqual(["UPDATE_PUBLISHED"]);
+    expect(vi.mocked(logAdminAction).mock.calls[0][2]).toEqual({
+      targetType: "Update",
+      targetId: "up1",
+      metadata: { companyId: "co-A", updateId: "up1", wasScheduled: false },
+    });
+  });
+
+  it("no publish row when nothing was published", async () => {
+    updateFindUnique.mockResolvedValue({ companyId: "co-A", status: "DRAFT", sentAt: null, source: "FOUNDER", scheduledFor: null });
+    vi.mocked(publishUpdate).mockResolvedValue(null);
+    await call({ status: "SENT" });
+    expect(logAdminAction).not.toHaveBeenCalled();
   });
 });
 

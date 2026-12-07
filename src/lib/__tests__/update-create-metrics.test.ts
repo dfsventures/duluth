@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@/lib/auth-guard", () => ({ requireCompanyAccess: vi.fn() }));
 vi.mock("@/lib/email", () => ({ sendUpdatePublishedEmail: vi.fn() }));
+vi.mock("@/lib/audit", () => ({ logAdminAction: vi.fn() }));
 
 const defFindMany = vi.fn();
 const updateCreate = vi.fn();
@@ -27,7 +28,9 @@ vi.mock("@/lib/db", () => ({
 
 import { requireCompanyAccess } from "@/lib/auth-guard";
 import { POST } from "@/app/api/companies/[id]/updates/route";
-import { buildUpdateMetricEntries } from "@/lib/update-metric-entries";
+import { buildUpdateMetricEntries, periodFigureDate, metricEntriesError } from "@/lib/update-metric-entries";
+import { figureDate } from "@/lib/text-figure-actions";
+import { logAdminAction } from "@/lib/audit";
 
 const access = vi.mocked(requireCompanyAccess);
 const FOUNDER = { id: "u1", roles: ["FOUNDER"] };
@@ -53,19 +56,86 @@ beforeEach(() => {
 
 describe("buildUpdateMetricEntries", () => {
   it("builds metrics with a date and skips blank boxes", () => {
-    expect(buildUpdateMetricEntries({ "d-rev": "1200.5", "d-cash": "  ", "d-x": "" }, NOW)).toEqual([
+    expect(buildUpdateMetricEntries({ "d-rev": "1200.5", "d-cash": "  ", "d-x": "" }, null, NOW)).toEqual([
       { metricDefinitionId: "d-rev", value: 1200.5, date: "2026-03-15T10:00:00.000Z" },
     ]);
   });
   it("returns nothing when no box is filled", () => {
-    expect(buildUpdateMetricEntries({}, NOW)).toEqual([]);
+    expect(buildUpdateMetricEntries({}, "2026-Q1", NOW)).toEqual([]);
+  });
+  it("F209: a finished period dates the figures on its last day", () => {
+    expect(buildUpdateMetricEntries({ "d-rev": "5" }, "2025-Q4", NOW)).toEqual([
+      { metricDefinitionId: "d-rev", value: 5, date: "2025-12-31T00:00:00.000Z" },
+    ]);
+  });
+});
+
+describe("periodFigureDate (F209)", () => {
+  it.each([
+    ["2025-Q4", "2025-12-31T00:00:00.000Z"],
+    ["2026-02", "2026-02-28T00:00:00.000Z"],
+    ["2025-H2", "2025-12-31T00:00:00.000Z"],
+    ["2025", "2025-12-31T00:00:00.000Z"],
+    [" 2025-Q4 ", "2025-12-31T00:00:00.000Z"],
+  ])("%s → its last day", (period, date) => {
+    expect(periodFigureDate(period, NOW)).toBe(date);
+  });
+  it.each([
+    ["a period still running", "2026-Q1"],
+    ["a future period", "2026-Q3"],
+    ["free text", "Spring 2025"],
+    ["empty", ""],
+    ["more than 24 months back (the text-figure rule)", "2023-Q4"],
+  ])("%s → now, as before", (_label, period) => {
+    expect(periodFigureDate(period, NOW)).toBe(NOW.toISOString());
+  });
+  it("uses the same rule as a figure read from the text", () => {
+    expect(periodFigureDate("2025-09", NOW).slice(0, 10)).toBe(figureDate("2025-09", "2026-03-15"));
+  });
+});
+
+describe("metricEntriesError", () => {
+  it("passes good entries and names the first problem", () => {
+    expect(metricEntriesError([{ metricDefinitionId: "d", value: 1, date: "2026-01-01" }])).toBeNull();
+    expect(metricEntriesError([{ value: Infinity, date: "2026-01-01" }])).toBe("Value is required");
+  });
+});
+
+describe("POST /api/companies/[id]/updates — audit row (F212)", () => {
+  it("writes UPDATE_CREATED with ids, counts and flags only", async () => {
+    access.mockResolvedValue({ user: ADMIN, error: null } as any);
+    await post({ ...createBody(buildUpdateMetricEntries({ "d-rev": "1200", "d-cash": "3" }, "2026-Q1", NOW)), status: "SENT", title: "Acme secret title" });
+    expect(logAdminAction).toHaveBeenCalledTimes(1);
+    const [actor, action, opts] = vi.mocked(logAdminAction).mock.calls[0];
+    expect(actor).toBe(ADMIN);
+    expect(action).toBe("UPDATE_CREATED");
+    expect(opts).toEqual({
+      targetType: "Update",
+      targetId: "up1",
+      metadata: {
+        companyId: "co-A",
+        updateId: "up1",
+        source: "FOUNDER",
+        createdByAdmin: true,
+        published: true,
+        scheduled: false,
+        metricCount: 2,
+        definitionIds: ["d-rev", "d-cash"],
+      },
+    });
+    const text = JSON.stringify(opts);
+    for (const leak of ["Acme secret title", "1200", "2026-Q1"]) expect(text).not.toContain(leak);
+  });
+  it("no row when the request is refused", async () => {
+    await post(createBody([{ metricDefinitionId: "d-rev", value: "x", date: "2026-01-01" }]));
+    expect(logAdminAction).not.toHaveBeenCalled();
   });
 });
 
 describe("POST /api/companies/[id]/updates — metric figures", () => {
   it("admin-created update saves the typed figures with enteredById set", async () => {
     access.mockResolvedValue({ user: ADMIN, error: null } as any);
-    const metrics = buildUpdateMetricEntries({ "d-rev": "1200", "d-cash": "35.5" }, NOW);
+    const metrics = buildUpdateMetricEntries({ "d-rev": "1200", "d-cash": "35.5" }, "2026-Q1", NOW);
     const res = await post(createBody(metrics));
     expect(res.status).toBe(201);
     expect(valueCreateMany).toHaveBeenCalledTimes(1);
@@ -76,7 +146,7 @@ describe("POST /api/companies/[id]/updates — metric figures", () => {
   });
 
   it("founder path unchanged: figures saved, no enteredById", async () => {
-    const metrics = buildUpdateMetricEntries({ "d-rev": "900" }, NOW);
+    const metrics = buildUpdateMetricEntries({ "d-rev": "900" }, "2026-Q1", NOW);
     const res = await post(createBody(metrics));
     expect(res.status).toBe(201);
     expect(valueCreateMany.mock.calls[0][0].data).toEqual([

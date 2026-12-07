@@ -42,22 +42,50 @@ export type ProvenanceFields = {
 };
 
 /**
- * Builds the metricValues payload the edit page PATCHes. A metric that already
- * had a figure on this update keeps its stored date (so carryProvenance can match
- * it and the backdated date survives); only a metric with no figure yet gets `now`.
- * Empty values are dropped.
+ * One box in edit mode. B-366 (F210): a box per stored figure (key `v:<valueId>`, its stored date), so an
+ * update with two figures for one metric shows two boxes and an edit keeps both; plus one empty box
+ * (key `new:<definitionId>`, no date) for each metric with no figure on the update yet.
+ */
+export type EditSlot = { key: string; metricDefinitionId: string; date: string | null };
+
+/**
+ * The edit boxes, in the order of `defs`; a metric's figures in date order. A stored figure whose metric
+ * is not in `defs` (the list failed to load) still gets a slot, so saving can never drop it.
+ */
+export function editSlots(
+  figures: { id: string; date: string; metricDefinition: { id: string } }[],
+  defs: { id: string }[]
+): EditSlot[] {
+  const byDef = new Map<string, EditSlot[]>();
+  for (const f of [...figures].sort((a, b) => a.date.localeCompare(b.date))) {
+    const id = f.metricDefinition.id;
+    byDef.set(id, [...(byDef.get(id) ?? []), { key: `v:${f.id}`, metricDefinitionId: id, date: f.date }]);
+  }
+  const out: EditSlot[] = [];
+  for (const d of defs) {
+    out.push(...(byDef.get(d.id) ?? [{ key: `new:${d.id}`, metricDefinitionId: d.id, date: null }]));
+    byDef.delete(d.id);
+  }
+  for (const rest of Array.from(byDef.values())) out.push(...rest);
+  return out;
+}
+
+/**
+ * Builds the metricValues payload the edit page PATCHes. A stored figure keeps its
+ * stored date (so carryProvenance can match it and the backdated date survives); a
+ * new box gets `newDate` (the update's period date, F209). Empty values are dropped.
  */
 export function buildEditMetricValues(
-  editMetrics: Record<string, string>,
-  storedDates: Record<string, string>,
-  now: Date
+  slots: EditSlot[],
+  values: Record<string, string>,
+  newDate: string
 ): { metricDefinitionId: string; value: number; date: string }[] {
-  return Object.entries(editMetrics)
-    .filter(([, v]) => v.trim() !== "")
-    .map(([metricDefinitionId, value]) => ({
-      metricDefinitionId,
-      value: parseFloat(value),
-      date: storedDates[metricDefinitionId] ?? now.toISOString(),
+  return slots
+    .filter((s) => (values[s.key] ?? "").trim() !== "")
+    .map((s) => ({
+      metricDefinitionId: s.metricDefinitionId,
+      value: parseFloat(values[s.key]),
+      date: s.date ?? newDate,
     }));
 }
 
@@ -87,4 +115,30 @@ export function carryProvenance(
     }
     return { via: null, quote: null, enteredById: editorAdminId, origin: null };
   });
+}
+
+/**
+ * B-366 (F212): what an edit did to the update's figures, for the audit row. A figure is "kept" when an
+ * old one has the same metric, value and day (the carryProvenance match); everything else old was
+ * removed and everything else incoming was added (a changed number counts as one of each).
+ * Counts and metric ids only: never values.
+ */
+export function figureChanges(
+  oldFigures: { metricDefinitionId: string; value: unknown; date: Date }[],
+  incoming: { metricDefinitionId: string; value: unknown; date: Date }[]
+): { kept: number; added: number; removed: number; addedDefinitionIds: string[]; removedDefinitionIds: string[] } {
+  const pool = new Map<string, { metricDefinitionId: string }[]>();
+  for (const o of oldFigures) {
+    const k = key(o.metricDefinitionId, o.value, o.date);
+    pool.set(k, [...(pool.get(k) ?? []), o]);
+  }
+  let kept = 0;
+  const added: string[] = [];
+  for (const n of incoming) {
+    if (pool.get(key(n.metricDefinitionId, n.value, n.date))?.shift()) kept++;
+    else added.push(n.metricDefinitionId);
+  }
+  const removed = Array.from(pool.values()).flat().map((o) => o.metricDefinitionId);
+  const uniq = (ids: string[]) => Array.from(new Set(ids));
+  return { kept, added: added.length, removed: removed.length, addedDefinitionIds: uniq(added), removedDefinitionIds: uniq(removed) };
 }

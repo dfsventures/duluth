@@ -20,7 +20,8 @@ import { useDraftAutosave } from "@/hooks/use-draft-autosave";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useFlashMessage } from "@/lib/use-flash-message";
 import { PageSkeleton } from "@/components/ui/skeleton";
-import { canEditUpdate, buildEditMetricValues } from "@/lib/update-edit-rules";
+import { canEditUpdate, buildEditMetricValues, editSlots } from "@/lib/update-edit-rules";
+import { periodFigureDate } from "@/lib/update-metric-entries";
 import { UpdateRecord } from "@/components/admin/updates/update-record";
 import { TextFiguresPanel } from "@/components/updates/text-figures-panel";
 
@@ -46,7 +47,7 @@ interface UpdateDetail {
   // Part 45 (WS151): email-filed updates. sourceRef is sent to admins only.
   source?: "FOUNDER" | "EMAIL_VIA_MARGE";
   sourceRef?: { permalink?: string } | null;
-  createdBy?: { id: string; name: string | null } | null;
+  createdBy?: { id: string; name: string | null; roles?: string[] } | null;
   // Part 47 (WS186.5): the figures list may be offered (switch on, key set, allowed for this person).
   figuresAvailable?: boolean;
   metricValues?: {
@@ -104,9 +105,9 @@ export default function UpdateDetailPage() {
   const [editTitle, setEditTitle] = useState("");
   const [editPeriod, setEditPeriod] = useState("");
   const [editBody, setEditBody] = useState("");
+  // Box values keyed by edit slot (B-366: one box per stored figure, so two figures for one metric both
+  // survive a save; each keeps its stored date). See editSlots in update-edit-rules.ts.
   const [editMetrics, setEditMetrics] = useState<Record<string, string>>({});
-  // Stored date per metric definition, so a save keeps each figure's date.
-  const [storedDates, setStoredDates] = useState<Record<string, string>>({});
   const [metricDefs, setMetricDefs] = useState<MetricDefinition[]>([]);
   const [editDirty, setEditDirty] = useState(false);
 
@@ -131,8 +132,8 @@ export default function UpdateDetailPage() {
     setEditBody(v);
     setEditDirty(true);
   }
-  function handleEditMetricChange(metricId: string, value: string) {
-    setEditMetrics((prev) => ({ ...prev, [metricId]: value }));
+  function handleEditMetricChange(slotKey: string, value: string) {
+    setEditMetrics((prev) => ({ ...prev, [slotKey]: value }));
     setEditDirty(true);
   }
 
@@ -196,15 +197,12 @@ export default function UpdateDetailPage() {
     setEditPeriod(update.period);
     setEditBody(update.body ?? "");
 
-    // Pre-fill existing metric values
+    // Pre-fill one box per stored figure (keyed by the figure, not the metric: F210)
     const existing: Record<string, string> = {};
-    const dates: Record<string, string> = {};
     update.metricValues?.forEach((mv) => {
-      existing[mv.metricDefinition.id] = String(mv.value);
-      dates[mv.metricDefinition.id] = mv.date;
+      existing[`v:${mv.id}`] = String(mv.value);
     });
     setEditMetrics(existing);
-    setStoredDates(dates);
 
     // Load all metric definitions for this company
     if (update.companyId && metricDefs.length === 0) {
@@ -289,7 +287,12 @@ export default function UpdateDetailPage() {
     }
 
     try {
-      const metricValues = buildEditMetricValues(editMetrics, storedDates, new Date());
+      // A new box is dated from the period being saved (F209); stored figures keep their dates.
+      const metricValues = buildEditMetricValues(
+        editSlots(update.metricValues ?? [], metricDefs),
+        editMetrics,
+        periodFigureDate(editPeriod.trim(), new Date())
+      );
 
       const res = await fetch(`/api/updates/${updateId}`, {
         method: "PATCH",
@@ -643,18 +646,34 @@ export default function UpdateDetailPage() {
                 <div>
                   <p className="mb-3 text-sm font-medium">Metric Values</p>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {metricDefs.map((m) => (
-                      <Input
-                        key={m.id}
-                        id={`edit-metric-${m.id}`}
-                        label={`${m.name}${m.unit ? ` (${m.unit})` : ""}`}
-                        type="number"
-                        step="any"
-                        value={editMetrics[m.id] ?? ""}
-                        onChange={(e) => handleEditMetricChange(m.id, e.target.value)}
-                        placeholder="Enter value"
-                      />
-                    ))}
+                    {(() => {
+                      // B-366 (F210): one box per stored figure. A metric with more than one figure on this
+                      // update labels each box with its date so they can be told apart.
+                      const slots = editSlots(update.metricValues ?? [], metricDefs);
+                      const defById = new Map<string, MetricDefinition>(metricDefs.map((d) => [d.id, d]));
+                      update.metricValues?.forEach((mv) => {
+                        if (!defById.has(mv.metricDefinition.id)) defById.set(mv.metricDefinition.id, mv.metricDefinition);
+                      });
+                      const perDef = new Map<string, number>();
+                      slots.forEach((s) => perDef.set(s.metricDefinitionId, (perDef.get(s.metricDefinitionId) ?? 0) + 1));
+                      return slots.map((s) => {
+                        const m = defById.get(s.metricDefinitionId);
+                        const base = m ? `${m.name}${m.unit ? ` (${m.unit})` : ""}` : "Metric";
+                        const label = s.date && (perDef.get(s.metricDefinitionId) ?? 0) > 1 ? `${base} · ${formatDate(s.date)}` : base;
+                        return (
+                          <Input
+                            key={s.key}
+                            id={`edit-metric-${s.key.replace(":", "-")}`}
+                            label={label}
+                            type="number"
+                            step="any"
+                            value={editMetrics[s.key] ?? ""}
+                            onChange={(e) => handleEditMetricChange(s.key, e.target.value)}
+                            placeholder="Enter value"
+                          />
+                        );
+                      });
+                    })()}
                   </div>
                 </div>
               </ComposerDisclosure>

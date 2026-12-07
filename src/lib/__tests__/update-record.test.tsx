@@ -81,6 +81,16 @@ describe("update page, new look", () => {
     }
   });
 
+  it("B-366 (F211): Source names the team for an update an admin wrote, Founder otherwise", () => {
+    const sourceOf = (html: string) => html.match(/Source<\/dt><dd[^>]*>([^<]*)</)?.[1] ?? html;
+    const admin = render({ createdBy: { id: "a1", name: "Sample Admin", roles: ["ADMIN"] } });
+    expect(sourceOf(admin)).toBe("DFS");
+    const founder = render({ createdBy: { id: "p1", name: "Sample Person", roles: ["FOUNDER"] } });
+    expect(sourceOf(founder)).toBe("Founder");
+    const filed = render({ source: "EMAIL_VIA_MARGE", createdBy: { id: "a1", name: "Sample Admin", roles: ["ADMIN"] } });
+    expect(sourceOf(filed)).toBe("Email, via Marge");
+  });
+
   it("primary is Publish for a draft, Edit for an editable published update", () => {
     const draft = render({ status: "DRAFT", sentAt: null }, { canEdit: true });
     expect(draft).toContain("Publish");

@@ -4,6 +4,8 @@ import { db } from "@/lib/db";
 import { requireCompanyAccess } from "@/lib/auth-guard";
 import { sendUpdatePublishedEmail } from "@/lib/email";
 import { textFiguresAvailable } from "@/lib/text-figure-actions";
+import { metricEntriesError } from "@/lib/update-metric-entries";
+import { logAdminAction } from "@/lib/audit";
 
 type TransactionClient = Parameters<Parameters<typeof db.$transaction>[0]>[0];
 
@@ -117,18 +119,10 @@ export async function POST(
 
     // B-360: refuse malformed metric entries instead of writing junk or
     // dropping them. Wording reuses the single-value metric route's errors.
+    // B-366: the checks live in one helper PATCH /api/updates/[id] shares.
     if (Array.isArray(metrics)) {
-      for (const m of metrics as Array<{ value?: unknown; date?: unknown } | null>) {
-        if (typeof m?.value !== "number" || !Number.isFinite(m.value)) {
-          return NextResponse.json({ error: "Value is required" }, { status: 400 });
-        }
-        if (!m.date) {
-          return NextResponse.json({ error: "Date is required" }, { status: 400 });
-        }
-        if (Number.isNaN(new Date(m.date as string).getTime())) {
-          return NextResponse.json({ error: "Invalid date." }, { status: 400 });
-        }
-      }
+      const bad = metricEntriesError(metrics);
+      if (bad) return NextResponse.json({ error: bad }, { status: 400 });
     }
 
     // F152: every metric definition must belong to this company.
@@ -185,6 +179,26 @@ export async function POST(
       }
 
       return newUpdate;
+    });
+
+    // B-366 (F212): an audit row for an update written on the web, as Marge's path has. Ids, counts and
+    // flags only: never the update's words, metric names or figures.
+    const metricCount = Array.isArray(metrics) ? metrics.length : 0;
+    await logAdminAction(user!, "UPDATE_CREATED", {
+      targetType: "Update",
+      targetId: update.id,
+      metadata: {
+        companyId: id,
+        updateId: update.id,
+        source: "FOUNDER",
+        createdByAdmin: isAdmin,
+        published: updateStatus === "SENT",
+        scheduled: !!scheduledForDate,
+        metricCount,
+        ...(metricCount > 0
+          ? { definitionIds: Array.from(new Set(metrics.map((m: { metricDefinitionId: string }) => m.metricDefinitionId))) }
+          : {}),
+      },
     });
 
     // Fetch the full update with relations

@@ -3,7 +3,9 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireCompanyAccess } from "@/lib/auth-guard";
 import { publishUpdate } from "@/lib/publish-update";
-import { canEditUpdate, carryProvenance } from "@/lib/update-edit-rules";
+import { canEditUpdate, carryProvenance, figureChanges } from "@/lib/update-edit-rules";
+import { metricEntriesError } from "@/lib/update-metric-entries";
+import { logAdminAction } from "@/lib/audit";
 import { removeEmailUpdate } from "@/lib/founder-update-actions";
 import { UPDATE_SOURCE_EMAIL } from "@/lib/marge-tools/portco-contract";
 import { textFiguresAvailable } from "@/lib/text-figure-actions";
@@ -123,6 +125,7 @@ export async function GET(
             id: true,
             name: true,
             email: true,
+            roles: true, // B-366 (F211): the page's Source line tells an admin-written update apart
           },
         },
       },
@@ -168,7 +171,7 @@ export async function PATCH(
 
     const existing = await db.update.findUnique({
       where: { id },
-      select: { companyId: true, status: true, sentAt: true, source: true },
+      select: { companyId: true, status: true, sentAt: true, source: true, scheduledFor: true },
     });
 
     if (!existing) {
@@ -230,6 +233,12 @@ export async function PATCH(
       return NextResponse.json({ error: "No valid fields to update" }, { status: 400 });
     }
 
+    // B-366: the same figure checks (and wording) as POST /api/companies/[id]/updates, before any write.
+    if (Array.isArray(body.metricValues)) {
+      const bad = metricEntriesError(body.metricValues);
+      if (bad) return NextResponse.json({ error: bad }, { status: 400 });
+    }
+
     // F152: every metric definition must belong to this update's company.
     const isAdmin = user!.roles.includes("ADMIN");
     if (Array.isArray(body.metricValues) && body.metricValues.length > 0) {
@@ -254,6 +263,7 @@ export async function PATCH(
 
     // Update fields and optionally replace metric values in a transaction
     // (the publish flip itself happens after, via publishUpdate())
+    let changes: ReturnType<typeof figureChanges> | null = null;
     let updated = await db.$transaction(async (tx) => {
       const result =
         Object.keys(data).length > 0
@@ -274,6 +284,7 @@ export async function PATCH(
           })
         );
         const tags = carryProvenance(old, incoming, isAdmin ? user!.id : null);
+        changes = figureChanges(old, incoming);
         await tx.metricValue.createMany({
           data: incoming.map((mv: (typeof incoming)[number], i: number) => ({
             ...mv,
@@ -289,9 +300,42 @@ export async function PATCH(
       return result;
     });
 
+    // B-366 (F212): audit rows for a web edit and a web publish. Ids, counts and flags only: never the
+    // update's words, metric names or figures.
+    const fieldsChanged = (["title", "period", "body", "status", "scheduledFor"] as const).filter((k) => k in data);
+    const figures = changes as ReturnType<typeof figureChanges> | null;
+    if (fieldsChanged.length > 0 || figures) {
+      await logAdminAction(user!, "UPDATE_EDITED", {
+        targetType: "Update",
+        targetId: id,
+        metadata: {
+          companyId: existing.companyId,
+          updateId: id,
+          fieldsChanged,
+          wasPublished: existing.status === "SENT",
+          ...(figures
+            ? {
+                metricValuesKept: figures.kept,
+                metricValuesAdded: figures.added,
+                metricValuesRemoved: figures.removed,
+                addedDefinitionIds: figures.addedDefinitionIds,
+                removedDefinitionIds: figures.removedDefinitionIds,
+              }
+            : {}),
+        },
+      });
+    }
+
     if (justPublished) {
       const published = await publishUpdate(id);
-      if (published) updated = published;
+      if (published) {
+        updated = published;
+        await logAdminAction(user!, "UPDATE_PUBLISHED", {
+          targetType: "Update",
+          targetId: id,
+          metadata: { companyId: existing.companyId, updateId: id, wasScheduled: !!existing.scheduledFor },
+        });
+      }
     }
 
     return NextResponse.json(updated);
