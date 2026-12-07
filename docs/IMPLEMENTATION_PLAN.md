@@ -15785,16 +15785,16 @@ Rate limiting is `checkRateLimit(bucket, identifier, limit)` (`src/lib/rate-limi
 ## F208 — A web update's period is free text, so the period window often can't be worked out (MEDIUM)
 `POST /api/companies/[id]/updates` only checks that `period` is a non-empty string (`route.ts:77-82`); the composer's placeholder is "2026-Q3" (`src/components/composer/composer-title-field.tsx:23`) but anything is accepted. `periodWindow` returns null unless the period matches `PERIOD_RE` (`src/lib/founder-updates.ts:7-11`), which Marge's input always does. So the "already recorded for this period" rule has no window for some web updates. WS186 falls back to the figure's calendar month, as `metric_value_set` does.
 
-## F209 — Metric-box figures are dated the moment of saving, not the update's period (LOW, pre-existing)
+## F209 — Metric-box figures are dated the moment of saving, not the update's period (LOW, pre-existing) — **FIXED 2026-12-08** (commit `4738736`, B-366)
 `buildUpdateMetricEntries` sets `date: now.toISOString()` (`update-metric-entries.ts:21`), and edit mode does the same for a new box (`update-edit-rules.ts:60`). A "2026-Q3" update written on 2 October records its figures on 2 October, outside Q3. Not changed here: text figures use the same default date so both agree on one update (JC-TF-D). Worth its own card if Joseph wants figures dated to the period.
 
-## F210 — Editing an update keeps only one figure per metric and silently drops the rest (MEDIUM, pre-existing)
+## F210 — Editing an update keeps only one figure per metric and silently drops the rest (MEDIUM, pre-existing) — **FIXED 2026-12-08** (commit `4738736`, B-366)
 Edit mode fills its boxes keyed by metric id (`src/app/updates/[id]/page.tsx:165-170`), so two figures for one metric on the same update collapse to one; `PATCH` then deletes all of the update's figures and re-creates them from the boxes (`api/updates/[id]/route.ts:262-281`). Marge can legitimately write an extra figure for a metric in the same window (JC-FU-I, `founder-update-actions.ts:457`), and any later edit by an admin drops it. This Part never writes a second figure for a metric that already has one on the update (WS186 "already on this update"). The edit bug itself is suggested as a separate small card.
 
-## F211 — The update page says "Source: Founder" for updates an admin wrote (LOW)
+## F211 — The update page says "Source: Founder" for updates an admin wrote (LOW) — **FIXED 2026-12-08** (commit `4738736`, B-366)
 `src/components/admin/updates/update-record.tsx:129` labels every non-email update "Founder", including ones created by an admin at `/admin/companies/[id]/updates/new`. Not changed here; noted for a wording pass.
 
-## F212 — Updates and figures written on the web leave no audit row (LOW)
+## F212 — Updates and figures written on the web leave no audit row (LOW) — **FIXED 2026-12-08** (commit `4738736`, B-366)
 `POST /api/companies/[id]/updates`, `PATCH /api/updates/[id]` and the metric-box writes call no `logAdminAction`, while the Marge path audits every update, metric and figure. This Part audits what it records; the existing web paths stay as they are (suggested for the "update edit history" idea in ROADMAP "Open now").
 
 ## F213 — Part 46 says "Nothing uses a model inside Molly" and "Molly has no extraction of its own" (INFO, will become stale)
