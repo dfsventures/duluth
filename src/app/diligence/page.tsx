@@ -15,7 +15,7 @@ import { useCompany } from "@/context/company-context";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { DD_DOC_TYPES, AUTO_INTERNAL_DOC_TYPES } from "@/lib/constants";
+import { DD_DOC_TYPES, AUTO_INTERNAL_DOC_TYPES, DILIGENCE_ANSWER_MAX_LENGTH } from "@/lib/constants";
 import { formatDate } from "@/lib/utils";
 import { uploadDocument } from "@/lib/upload-document";
 import { RefreshCw } from "lucide-react";
@@ -272,6 +272,7 @@ export default function DiligencePage() {
                 label="Why does this deal involve the Stellar ecosystem?"
                 value={stellarWhyText}
                 onChange={(e) => setStellarWhyText(e.target.value)}
+                maxLength={DILIGENCE_ANSWER_MAX_LENGTH}
                 rows={4}
               />
               <Textarea
@@ -279,6 +280,7 @@ export default function DiligencePage() {
                 label="What's the timeline for Stellar involvement?"
                 value={stellarTimelineText}
                 onChange={(e) => setStellarTimelineText(e.target.value)}
+                maxLength={DILIGENCE_ANSWER_MAX_LENGTH}
                 rows={4}
               />
             </CardContent>

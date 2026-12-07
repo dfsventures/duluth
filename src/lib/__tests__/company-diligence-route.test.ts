@@ -270,6 +270,46 @@ describe("PATCH /api/companies/[id]/diligence", () => {
     expect(body.progress).toEqual({ done: 4, total: 4 });
   });
 
+  // B-354 (F83) — 10,000-character cap on each written answer.
+  describe("answer length cap", () => {
+    const MAX = 10_000;
+
+    beforeEach(() => {
+      mockCompanyDiligenceFindUnique.mockResolvedValue({ companyId: "company-1", company: { name: "Acme" } });
+      mockCompanyDiligenceUpdate.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
+        isUsIncorporated: null,
+        isStellarEcosystem: true,
+        stellarWhyText: null,
+        stellarTimelineText: null,
+        completedAt: null,
+        ...data,
+      }));
+      mockDocumentFindFirst.mockResolvedValue(null);
+    });
+
+    it.each(["stellarWhyText", "stellarTimelineText"])("rejects %s over the cap with a 400 and writes nothing", async (field) => {
+      const res = await PATCH(patchReq({ [field]: "a".repeat(MAX + 1) }), params());
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "Each answer must be 10,000 characters or fewer." });
+      expect(mockCompanyDiligenceUpdate).not.toHaveBeenCalled();
+    });
+
+    it("an over-long answer blocks the whole save, including valid fields alongside it", async () => {
+      const res = await PATCH(
+        patchReq({ isUsIncorporated: true, stellarWhyText: "ok", stellarTimelineText: "a".repeat(MAX + 1) }),
+        params()
+      );
+      expect(res.status).toBe(400);
+      expect(mockCompanyDiligenceUpdate).not.toHaveBeenCalled();
+    });
+
+    it("accepts an answer of exactly the cap", async () => {
+      const res = await PATCH(patchReq({ stellarWhyText: "a".repeat(MAX), stellarTimelineText: "b".repeat(MAX) }), params());
+      expect(res.status).toBe(200);
+      expect(mockCompanyDiligenceUpdate).toHaveBeenCalledTimes(1);
+    });
+  });
+
   // Part 18, WS44 (F36, JC-DD-H/I)
   it("a genuine completion via PATCH (the last required answer) fires both completion emails exactly once", async () => {
     mockCompanyDiligenceFindUnique.mockResolvedValue({

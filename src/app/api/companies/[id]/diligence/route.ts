@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireCompanyAccess } from "@/lib/auth-guard";
+import { DILIGENCE_ANSWER_MAX_LENGTH } from "@/lib/constants";
 import {
   diligenceProgress,
   getDdDocumentSummary,
@@ -117,6 +118,15 @@ export async function PATCH(
     // closedAt/isStellarEcosystem are admin-only, set elsewhere).
     if (typeof body.isUsIncorporated === "boolean") {
       data.isUsIncorporated = body.isUsIncorporated;
+    }
+    // F83: cap each written answer (checked before anything is written).
+    for (const field of ["stellarWhyText", "stellarTimelineText"] as const) {
+      if (typeof body[field] === "string" && body[field].length > DILIGENCE_ANSWER_MAX_LENGTH) {
+        return NextResponse.json(
+          { error: `Each answer must be ${DILIGENCE_ANSWER_MAX_LENGTH.toLocaleString("en-US")} characters or fewer.` },
+          { status: 400 }
+        );
+      }
     }
     if (typeof body.stellarWhyText === "string") {
       data.stellarWhyText = body.stellarWhyText;

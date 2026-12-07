@@ -12,6 +12,10 @@ export const DOC_TYPES = [
   { value: "other", label: "Other" },
 ] as const;
 
+// B-354 (F83) — server-side cap on each written diligence answer
+// (stellarWhyText / stellarTimelineText); the founder form mirrors it.
+export const DILIGENCE_ANSWER_MAX_LENGTH = 10_000;
+
 // Part 16, WS40 — the 5 due-diligence-specific document types, in the
 // order the founder checklist page renders their upload rows.
 export const DD_DOC_TYPES = DOC_TYPES.filter((t) =>
