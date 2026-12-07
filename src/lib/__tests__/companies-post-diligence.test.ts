@@ -89,6 +89,34 @@ describe("POST /api/companies — admin field-name fix (F32)", () => {
     );
   });
 
+  it("B-359: a mixed-case, padded email is trimmed and lower-cased so it finds the existing account", async () => {
+    mockUserFindUnique.mockResolvedValue({ id: "founder-1", email: "founder@acme.com" });
+
+    const res = await POST(req({ name: "Acme", userEmail: "  Founder@ACME.com " }));
+
+    expect(res.status).toBe(201);
+    expect(mockUserFindUnique).toHaveBeenCalledWith({ where: { email: "founder@acme.com" } });
+    expect(mockUserCreate).not.toHaveBeenCalled();
+    expect(mockMembershipCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ userId: "founder-1", role: "OWNER" }) })
+    );
+  });
+
+  it("B-359: a new mixed-case email creates the user with the lower-cased address and invites it", async () => {
+    mockUserFindUnique.mockResolvedValue(null);
+    mockUserCreate.mockResolvedValue({ id: "new-founder-2", email: "new@acme.com" });
+
+    await POST(req({ name: "Acme", userEmail: "New@Acme.com", dueDiligence: {} }));
+
+    expect(mockUserFindUnique).toHaveBeenCalledWith({ where: { email: "new@acme.com" } });
+    expect(mockUserCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ email: "new@acme.com" }) })
+    );
+    expect(mockSendDiligenceInviteEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ toEmail: "new@acme.com" })
+    );
+  });
+
   it("a new-user email (no dueDiligence) creates the user, assigns them OWNER, and sends no diligence email", async () => {
     mockUserFindUnique.mockResolvedValue(null);
     mockUserCreate.mockResolvedValue({ id: "new-founder-1", email: "new@acme.com" });

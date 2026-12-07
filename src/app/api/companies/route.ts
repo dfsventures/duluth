@@ -101,11 +101,16 @@ export async function POST(request: Request) {
     }
 
     if (user!.roles.includes("ADMIN")) {
-      const { userEmail, userName, dueDiligence } = body as {
+      const { userEmail: rawUserEmail, userName, dueDiligence } = body as {
         userEmail?: string;
         userName?: string;
         dueDiligence?: { isStellarEcosystem?: boolean } | null;
       };
+      // B-359: same normalisation as the team invite (members/invite/route.ts)
+      // so a mixed-case email finds the existing account instead of creating
+      // a duplicate user.
+      const userEmail =
+        typeof rawUserEmail === "string" ? rawUserEmail.trim().toLowerCase() : "";
 
       const result = await db.$transaction(async (tx: TransactionClient) => {
         let assignUserId = user!.id;
