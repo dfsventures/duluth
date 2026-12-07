@@ -22,5 +22,8 @@ describe("audit actionLabel (new look)", () => {
     expect(actionLabel("PORTCO_CONTACTS_IMPORTED")).toBe("Contacts imported");
     expect(actionLabel("METRIC_DEFINITION_DELETED")).toBe("Metric removed");
     expect(actionLabel("METRIC_DEFINITION_CREATED")).toBe("Metric definition created");
+    // Part 47 (WS186.6)
+    expect(actionLabel("UPDATE_FIGURES_READ")).toBe("Read figures from an update");
+    expect(actionLabel("UPDATE_FIGURES_RECORDED")).toBe("Recorded figures from an update");
   });
 });

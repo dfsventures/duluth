@@ -350,8 +350,9 @@ async function loadNameMemory(
  * The shared kept / replace evaluation (READ ONLY), for update_create and metric_value_set.
  * `window` is the date range existing figures are compared in (the update's period; the value's calendar
  * month for metric_value_set). Throws FounderUpdateError for refusals that fail the whole call.
+ * Part 47 (WS186): also used, unchanged, for figures read from an update's text (text-figure-actions.ts).
  */
-async function evaluateMetrics(
+export async function evaluateMetrics(
   client: Client,
   companyId: string | null,
   window: { start: Date; end: Date },
@@ -732,7 +733,7 @@ const dupResult = (e: { id: string; title: string; companyId: string }): FiledUp
 
 // ── metric_value_set ──────────────────────────────────────────────────────────────────────
 /** The calendar month of a YYYY-MM-DD date (the window metric_value_set compares in; no period is given). */
-function monthWindow(date: string) {
+export function monthWindow(date: string) {
   const start = new Date(`${date.slice(0, 7)}-01T00:00:00.000Z`);
   return periodWindow(date.slice(0, 7)) ?? { start, end: start };
 }

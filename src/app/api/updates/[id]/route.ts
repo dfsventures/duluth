@@ -6,6 +6,7 @@ import { publishUpdate } from "@/lib/publish-update";
 import { canEditUpdate, carryProvenance } from "@/lib/update-edit-rules";
 import { removeEmailUpdate } from "@/lib/founder-update-actions";
 import { UPDATE_SOURCE_EMAIL } from "@/lib/marge-tools/portco-contract";
+import { textFiguresAvailable } from "@/lib/text-figure-actions";
 
 export async function DELETE(
   _request: Request,
@@ -127,6 +128,9 @@ export async function GET(
       },
     });
 
+    // Part 47 (WS186.5): whether the page may offer the figures list (no model call).
+    const figuresAvailable = fullUpdate ? textFiguresAvailable(user!, fullUpdate) : false;
+
     // Part 45 (WS151): where an email-filed update came from (Slack link, sender
     // domain) and the founder's quoted words are for admins only.
     if (fullUpdate && !isAdmin) {
@@ -135,6 +139,7 @@ export async function GET(
       void _filedAt;
       return NextResponse.json({
         ...rest,
+        figuresAvailable,
         metricValues: rest.metricValues.map((mv) => {
           const { quote: _quote, enteredById: _enteredById, ...mvRest } = mv;
           void _quote;
@@ -144,7 +149,7 @@ export async function GET(
       });
     }
 
-    return NextResponse.json(fullUpdate);
+    return NextResponse.json(fullUpdate ? { ...fullUpdate, figuresAvailable } : fullUpdate);
   } catch (err) {
     console.error("GET /api/updates/[id] error:", err);
     return NextResponse.json(

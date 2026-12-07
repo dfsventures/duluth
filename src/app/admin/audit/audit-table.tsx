@@ -77,6 +77,9 @@ const ACTION_OVERRIDES: Record<string, string> = {
   PORTCO_UNLINKED: "Company unlinked from ledger",
   DEALS_LINKED_TO_SHEET: "Deals linked to Google Sheet",
   METRIC_DEFINITION_DELETED: "Metric removed",
+  // Part 47 (WS186.6)
+  UPDATE_FIGURES_READ: "Read figures from an update",
+  UPDATE_FIGURES_RECORDED: "Recorded figures from an update",
 };
 
 const ACRONYMS = new Set(["lp", "csv", "id", "url"]);
