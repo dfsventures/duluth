@@ -14,6 +14,7 @@ import { useFlashMessage } from "@/lib/use-flash-message";
 import { cn } from "@/lib/utils";
 import { EDITOR_COLUMN } from "@/lib/editor-styles";
 import { PageSkeleton } from "@/components/ui/skeleton";
+import { buildUpdateMetricEntries } from "@/lib/update-metric-entries";
 
 interface MetricDefinition {
   id: string;
@@ -84,12 +85,9 @@ export default function AdminCreateUpdatePage() {
     setMessage(null);
 
     try {
-      const metricValues = Object.entries(metricInputs)
-        .filter(([, val]) => val.trim() !== "")
-        .map(([metricDefinitionId, value]) => ({
-          metricDefinitionId,
-          value: parseFloat(value),
-        }));
+      // B-360: same shape as the founder composer (src/app/updates/new) —
+      // the API reads `metrics`, each with a date.
+      const metrics = buildUpdateMetricEntries(metricInputs);
 
       const res = await fetch(`/api/companies/${companyId}/updates`, {
         method: "POST",
@@ -99,7 +97,7 @@ export default function AdminCreateUpdatePage() {
           title: title.trim(),
           body: body.trim(),
           status,
-          metricValues,
+          metrics,
         }),
       });
 

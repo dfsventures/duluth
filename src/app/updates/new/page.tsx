@@ -20,6 +20,7 @@ import { useFlashMessage } from "@/lib/use-flash-message";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { EDITOR_COLUMN } from "@/lib/editor-styles";
 import { uploadDocument } from "@/lib/upload-document";
+import { buildUpdateMetricEntries } from "@/lib/update-metric-entries";
 import { formatFileSize } from "@/lib/utils";
 import {
   ATTACH_ACCEPT,
@@ -188,13 +189,7 @@ export default function NewUpdatePage() {
 
     try {
       // Build metric values array
-      const metrics = Object.entries(metricInputs)
-        .filter(([, val]) => val.trim() !== "")
-        .map(([metricDefinitionId, value]) => ({
-          metricDefinitionId,
-          value: parseFloat(value),
-          date: new Date().toISOString(),
-        }));
+      const metrics = buildUpdateMetricEntries(metricInputs);
 
       const res = await fetch(`/api/companies/${companyId}/updates`, {
         method: "POST",

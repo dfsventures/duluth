@@ -114,6 +114,22 @@ export async function POST(
       scheduledForDate = parsed;
     }
 
+    // B-360: refuse malformed metric entries instead of writing junk or
+    // dropping them. Wording reuses the single-value metric route's errors.
+    if (Array.isArray(metrics)) {
+      for (const m of metrics as Array<{ value?: unknown; date?: unknown } | null>) {
+        if (typeof m?.value !== "number" || !Number.isFinite(m.value)) {
+          return NextResponse.json({ error: "Value is required" }, { status: 400 });
+        }
+        if (!m.date) {
+          return NextResponse.json({ error: "Date is required" }, { status: 400 });
+        }
+        if (Number.isNaN(new Date(m.date as string).getTime())) {
+          return NextResponse.json({ error: "Invalid date." }, { status: 400 });
+        }
+      }
+    }
+
     // F152: every metric definition must belong to this company.
     const isAdmin = user!.roles.includes("ADMIN");
     if (Array.isArray(metrics) && metrics.length > 0) {
