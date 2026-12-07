@@ -7,9 +7,7 @@ _Last updated: 2026-12-07 (B-345, a check of every doc against the code and git 
 Checked against the code on 2026-12-07. Sizes are rough build days.
 
 **Leftovers (wrong or unfinished today)**
-- **Update PDF export is off-brand (F76).** The "Download PDF" page for an update still uses an old teal and grey palette instead of DFS colours (`src/lib/pdf.ts`). ~0.5 day.
-- **No diligence invite for founders who already have an account.** Starting diligence for a founder whose email is already in Molly sends no invite email; only brand-new accounts get one (`src/app/api/companies/route.ts:170`). ~0.5 day.
-- **No length cap on diligence answers (F83).** The founder's two written diligence answers accept any length (`src/app/api/companies/[id]/diligence/route.ts:121-126`). ~0.25 day.
+- **Small follow-ups (B-359).** Metric names and units go into the update PDF unescaped (`src/lib/pdf.ts`); company creation looks up the founder email without lower-casing it; a founder with several companies can land on the wrong one on `/diligence`. ~0.5 day.
 - **Old board-card owner column still there (Part 38, WS118).** Left over from the move to several owners per card (`prisma/schema.prisma:575`). Destructive: needs Joseph's sign-off and a db push. ~0.25 day.
 - **Marge cut-off rehearsal never recorded (Part 39, WS124).** Practise turning one teammate's Marge access off and on again. ~15 minutes of Joseph's time.
 
@@ -26,7 +24,7 @@ Checked against the code on 2026-12-07. Sizes are rough build days.
 - **Founder phone tab bar:** deferred until phone sign-ins justify it. ~1 day.
 - **AI portfolio chat inside Molly:** parked; plain-language questions go through Marge in Slack.
 
-**Closed since earlier lists (verified, don't re-open):** the weekly digest email escapes to-do text and names (since `1609439`, Part 37 WS104); the confidentiality pre-commit hook is installed in this clone (`core.hooksPath` = `scripts/hooks`, local `.confidential-terms` present; F75); founders can record metric values again (F180/F184, `5ee64a0`); `SETUP.md` has the domain-change CORS warning (F90); `/links` no longer hangs for a user with no company (B-262).
+**Closed since earlier lists (verified, don't re-open):** the update PDF uses DFS colours (F76, `118580a`); founders who already have an account get the diligence invite (`e737d10`); diligence answers are capped at 10,000 characters (F83, `3cd335f`); the weekly digest email escapes to-do text and names (since `1609439`, Part 37 WS104); the confidentiality pre-commit hook is installed in this clone (`core.hooksPath` = `scripts/hooks`, local `.confidential-terms` present; F75); founders can record metric values again (F180/F184, `5ee64a0`); `SETUP.md` has the domain-change CORS warning (F90); `/links` no longer hangs for a user with no company (B-262).
 
 ---
 
