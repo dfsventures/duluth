@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { ArrowLeft, X } from "lucide-react";
@@ -22,6 +22,7 @@ import { useFlashMessage } from "@/lib/use-flash-message";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { canEditUpdate, buildEditMetricValues } from "@/lib/update-edit-rules";
 import { UpdateRecord } from "@/components/admin/updates/update-record";
+import { TextFiguresPanel } from "@/components/updates/text-figures-panel";
 
 interface MetricDefinition {
   id: string;
@@ -46,6 +47,8 @@ interface UpdateDetail {
   source?: "FOUNDER" | "EMAIL_VIA_MARGE";
   sourceRef?: { permalink?: string } | null;
   createdBy?: { id: string; name: string | null } | null;
+  // Part 47 (WS186.5): the figures list may be offered (switch on, key set, allowed for this person).
+  figuresAvailable?: boolean;
   metricValues?: {
     id: string;
     value: number;
@@ -137,26 +140,58 @@ export default function UpdateDetailPage() {
   const [newComment, setNewComment] = useState("");
   const [postingComment, setPostingComment] = useState(false);
 
+  // Part 47 (WS187.3): the figures list. `run` remounts the panel for each new read.
+  const [figuresPanel, setFiguresPanel] = useState<{ auto: boolean; run: number } | null>(null);
+  const figuresParamChecked = useRef(false);
+
   useEffect(() => {
-    loadUpdate();
+    loadUpdate().then((u) => {
+      // ?figures=1 (set by the composers after Publish) opens the list once; the parameter is removed so a
+      // reload doesn't read, and pay, again.
+      if (figuresParamChecked.current) return;
+      figuresParamChecked.current = true;
+      if (new URLSearchParams(window.location.search).get("figures") !== "1") return;
+      router.replace(`/updates/${updateId}`);
+      if (u?.figuresAvailable) openFigures(true, u.companyId);
+    });
   }, [updateId]);
 
-  async function loadUpdate() {
+  async function loadUpdate(): Promise<UpdateDetail | null> {
     try {
       const res = await fetch(`/api/updates/${updateId}`);
       if (!res.ok) throw new Error("Failed to load update");
       const data = await res.json();
       const u = data.data ?? data;
       setUpdate(u);
+      return u;
     } catch {
       setMessage({ type: "error", text: "Failed to load update." });
+      return null;
     } finally {
       setLoading(false);
     }
   }
 
+  async function loadMetricDefs(companyId: string) {
+    if (metricDefs.length > 0) return;
+    const res = await fetch(`/api/companies/${companyId}/metrics`).catch(() => null);
+    if (res?.ok) {
+      const data = await res.json();
+      setMetricDefs(data.data ?? data ?? []);
+    }
+  }
+
+  function openFigures(auto: boolean, companyId: string) {
+    setFiguresPanel((prev) => ({ auto, run: (prev?.run ?? 0) + 1 }));
+    void loadMetricDefs(companyId);
+  }
+  function closeFigures() {
+    setFiguresPanel(null);
+  }
+
   async function enterEditMode() {
     if (!update) return;
+    setFiguresPanel(null); // leaving the page view; coming back must not read (and pay) again
     setEditTitle(update.title);
     setEditPeriod(update.period);
     setEditBody(update.body ?? "");
@@ -306,7 +341,8 @@ export default function UpdateDetailPage() {
       }
       setMessage({ type: "success", text: `Update published. The ${ORG_NAME} team has been notified.` });
       setConfirmPublish(false);
-      await loadUpdate();
+      const u = await loadUpdate();
+      if (u?.status === "SENT" && u.figuresAvailable) openFigures(true, u.companyId);
     } catch (err) {
       setMessage({
         type: "error",
@@ -485,9 +521,21 @@ export default function UpdateDetailPage() {
             </p>
           </div>
         )}
+        {figuresPanel && (
+          <TextFiguresPanel
+            key={figuresPanel.run}
+            updateId={update.id}
+            companyMetrics={metricDefs}
+            isAdmin={isAdminUser}
+            auto={figuresPanel.auto}
+            onRecorded={() => void loadUpdate()}
+            onClose={closeFigures}
+          />
+        )}
       </>
     );
-    const hasNotices = update.status === "DRAFT" && (Boolean(update.scheduledFor) || confirmPublish || showSchedule);
+    const hasNotices =
+      Boolean(figuresPanel) || (update.status === "DRAFT" && (Boolean(update.scheduledFor) || confirmPublish || showSchedule));
     const comments = (
       <section aria-labelledby="up-comments">
         <h2 id="up-comments" className="mb-2 font-sans text-base font-semibold text-foreground">
@@ -543,6 +591,7 @@ export default function UpdateDetailPage() {
           onDownloadDoc={handleDownloadDoc}
           notices={hasNotices ? notices : null}
           comments={comments}
+          onFindFigures={isAdminUser && update.figuresAvailable ? () => openFigures(false, update.companyId) : undefined}
         />
       </AppShell>
     );

@@ -35,6 +35,11 @@ const PAGES: Record<string, string> = {
   deal: "/admin/portfolio", // opens the Deal Ledger, then the first company's own page (ids are random; WS163)
   memo: "/admin/memos", // opens the memos board, then the first memo's own page (ids are random; WS163)
   update: "/admin/updates", // opens the updates list, then the first update's own page (ids are random; WS163)
+  // Part 47 (WS187.6): the first update's page with the figures list open, from MOCKED responses (no model
+  // call, TEXT_FIGURES stays unset): the list, the reading line and the failed line.
+  "update-figures": "/admin/updates",
+  "update-figures-reading": "/admin/updates",
+  "update-figures-failed": "/admin/updates",
   reports: "/admin/reports",
   broadcasts: "/admin/broadcasts",
   digest: "/admin/digest",
@@ -128,6 +133,34 @@ const PAGE_TYPE: Record<string, "list" | "detail" | "editor"> = {
   "broadcast-detail": "editor", "report-detail": "editor", "report-preview": "editor", "digest-new": "editor",
   "company-new": "editor", "memo-new": "editor", "memo-template": "editor", "update-new": "editor",
 };
+
+// Part 47 (WS187.6). Mocked figures for the update page: GET /api/updates/<id> says the list is available,
+// and the Find call answers with placeholder rows (3 to record, one with a unit mismatch, one not recorded),
+// never answers (reading), or fails (502). Nothing reaches a model; TEXT_FIGURES stays unset.
+const MOCK_FIGURE_ROWS = [
+  { name: "MRR", value: 40000, unit: "USD", written: "$40k", quote: "MRR is now $40k, up from $34k in the last quarter", month: null, key: "mrr", date: "2026-10-02", definitionId: null, outcome: { kind: "adds_to", metricName: "MRR" }, unitMismatch: null, tickable: true },
+  { name: "Active customers", value: 41, unit: null, written: "41", quote: "we now serve 41 customers across two markets", month: null, key: "active customers", date: "2026-10-02", definitionId: null, outcome: { kind: "new_metric" }, unitMismatch: null, tickable: true },
+  { name: "Revenue", value: 2500000, unit: "KES", written: "KES 2.5m", quote: "Revenue for September was KES 2.5m", month: "2026-09", key: "revenue", date: "2026-09-30", definitionId: null, outcome: { kind: "adds_to", metricName: "Revenue" }, unitMismatch: { text: "KES", metric: "USD" }, tickable: true },
+  { name: "Amount raised", value: 1000000, unit: "USD", written: "$1m", quote: "we closed $1m from Example Ventures", month: null, key: "amount raised", date: "2026-10-02", definitionId: null, outcome: { kind: "not_tracked", reason: "fundraising" }, unitMismatch: null, tickable: false },
+];
+async function mockFigures(page: any, key: string) {
+  await page.route(/\/api\/updates\/[^/?]+(\?.*)?$/, async (route: any) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const res = await route.fetch();
+    const json = await res.json().catch(() => null);
+    await route.fulfill({ response: res, json: json ? { ...json, figuresAvailable: true } : json });
+  });
+  // Two placeholder metrics, so the "Record as" choice on a new-metric row shows.
+  await page.route(/\/api\/companies\/[^/]+\/metrics$/, async (route: any) => {
+    if (route.request().method() !== "GET") return route.continue();
+    return route.fulfill({ status: 200, json: [{ id: "mock-mrr", name: "MRR", unit: "USD" }, { id: "mock-cust", name: "Customers", unit: null }] });
+  });
+  await page.route(/\/api\/updates\/[^/]+\/figures$/, async (route: any) => {
+    if (key === "update-figures-reading") return; // never answered: the reading line stays
+    if (key === "update-figures-failed") return route.fulfill({ status: 502, json: { error: "read_failed" } });
+    return route.fulfill({ status: 200, json: { figures: MOCK_FIGURE_ROWS } });
+  });
+}
 
 // The alignment check. After a page loads in the new look, measure the marked elements (data-align,
 // set by the shared components) and compare each page with the others of its type.
@@ -700,6 +733,7 @@ async function main() {
         }
         const page = await context.newPage();
         watch(page, `${key} ${tag}`);
+        if (key.startsWith("update-figures")) await mockFigures(page, key);
         let ok = await open(page, `${key} ${tag}`, PAGES[key]);
         // Detail pages open their list first, then follow its first row (ids are random).
         const DETAIL: Record<string, { prefix: string; parts: number; exclude?: string[]; list: string }> = {
@@ -708,11 +742,20 @@ async function main() {
           deal: { prefix: "/admin/portfolio/", parts: 4, list: "/admin/portfolio" },
           memo: { prefix: "/admin/memos/", parts: 4, exclude: ["/template"], list: "/admin/memos" },
           update: { prefix: "/updates/", parts: 3, exclude: ["/new"], list: "/admin/updates" },
+          "update-figures": { prefix: "/updates/", parts: 3, exclude: ["/new"], list: "/admin/updates" },
+          "update-figures-reading": { prefix: "/updates/", parts: 3, exclude: ["/new"], list: "/admin/updates" },
+          "update-figures-failed": { prefix: "/updates/", parts: 3, exclude: ["/new"], list: "/admin/updates" },
         };
         if (ok && DETAIL[key]) {
           const d = DETAIL[key];
           const href = await rowHref(page, d.prefix, d.parts, d.exclude);
-          ok = href ? await open(page, `${key} ${tag}`, href) : false;
+          // Part 47: ?figures=1 opens the list as it does right after Publish.
+          ok = href ? await open(page, `${key} ${tag}`, key.startsWith("update-figures") ? `${href}?figures=1` : href) : false;
+          if (ok && key.startsWith("update-figures")) {
+            const want = key === "update-figures" ? "Molly found" : key === "update-figures-reading" ? "Looking for figures" : "couldn't read figures";
+            await page.getByText(want).first().waitFor({ timeout: 8000 }).catch(() => console.warn(`  ${key}: "${want}" did not appear`));
+            await page.waitForTimeout(200);
+          }
           if (!href) console.log(`  [skip] ${key} ${tag}: no ${key} link appeared on ${d.list} within ${ROW_WAIT_MS / 1000}s`);
         }
         if (ok && FOLLOW[key]) {

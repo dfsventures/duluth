@@ -71,6 +71,9 @@ export default function NewUpdatePage() {
   // Set when the update was saved but one or more files failed to upload: the composer stays put
   // (so nothing is lost) with Retry, and Save/Publish are off so a second update isn't created.
   const [savedUpdateId, setSavedUpdateId] = useState<string | null>(null);
+  // Part 47 (WS187.5): after a publish, the update's page opens the figures list (?figures=1).
+  const [savedPublished, setSavedPublished] = useState(false);
+  const savedHref = (id: string) => `/updates/${id}${savedPublished ? "?figures=1" : ""}`;
   const [retrying, setRetrying] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -164,7 +167,7 @@ export default function NewUpdatePage() {
       const stillFailed = uploadable(attachments).some((a) => !items.some((i) => i.key === a.key));
       if (ok && !stillFailed) {
         setMessage({ type: "success", text: "Files attached." });
-        router.push(`/updates/${savedUpdateId}`);
+        router.push(savedHref(savedUpdateId));
       }
     } finally {
       setRetrying(false);
@@ -218,6 +221,7 @@ export default function NewUpdatePage() {
         const allUploaded = await uploadToUpdate(newUpdate.id, toUpload);
         if (!allUploaded) {
           setSavedUpdateId(newUpdate.id);
+          setSavedPublished(status === "SENT");
           setConfirmPublish(false);
           setShowSchedule(false);
           setMessage({
@@ -252,7 +256,7 @@ export default function NewUpdatePage() {
       setAttachments([]);
 
       // Redirect to the new update (fall back to the list page)
-      router.push(newUpdate?.id ? `/updates/${newUpdate.id}` : "/updates");
+      router.push(newUpdate?.id ? `/updates/${newUpdate.id}${status === "SENT" ? "?figures=1" : ""}` : "/updates");
     } catch (err) {
       setMessage({
         type: "error",
@@ -343,7 +347,7 @@ export default function NewUpdatePage() {
             variant="secondary"
             size="sm"
             disabled={retrying}
-            onClick={() => router.push(`/updates/${savedUpdateId}`)}
+            onClick={() => router.push(savedHref(savedUpdateId!))}
             className="max-md:min-h-11"
           >
             Go to update

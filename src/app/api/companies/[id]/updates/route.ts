@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireCompanyAccess } from "@/lib/auth-guard";
 import { sendUpdatePublishedEmail } from "@/lib/email";
+import { textFiguresAvailable } from "@/lib/text-figure-actions";
 
 type TransactionClient = Parameters<Parameters<typeof db.$transaction>[0]>[0];
 
@@ -229,7 +230,9 @@ export async function POST(
       }
     }
 
-    return NextResponse.json(fullUpdate, { status: 201 });
+    // Part 47: whether the update's page will offer the figures list (field added; nothing removed).
+    const figuresAvailable = fullUpdate ? textFiguresAvailable(user!, fullUpdate) : false;
+    return NextResponse.json(fullUpdate ? { ...fullUpdate, figuresAvailable } : fullUpdate, { status: 201 });
   } catch (err) {
     console.error("POST /api/companies/[id]/updates error:", err);
     return NextResponse.json(

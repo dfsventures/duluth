@@ -106,6 +106,9 @@ export default function AdminCreateUpdatePage() {
         throw new Error(errData?.error ?? "Failed to create update");
       }
 
+      const result = await res.json().catch(() => null);
+      const newUpdate = result?.data ?? result;
+
       setMessage({
         type: "success",
         text:
@@ -114,8 +117,14 @@ export default function AdminCreateUpdatePage() {
             : "Update saved as draft.",
       });
 
-      // Redirect back to company detail
-      router.push(`/admin/companies/${companyId}`);
+      // Part 47 (Q178 A): after Publish, the update's own page, where the figures list appears. Only while
+      // the list is switched on (figuresAvailable), so with TEXT_FIGURES unset nothing changes.
+      // Save as draft still goes back to the company page.
+      router.push(
+        status === "SENT" && newUpdate?.id && newUpdate.figuresAvailable
+          ? `/updates/${newUpdate.id}?figures=1`
+          : `/admin/companies/${companyId}`
+      );
     } catch (err) {
       setMessage({
         type: "error",

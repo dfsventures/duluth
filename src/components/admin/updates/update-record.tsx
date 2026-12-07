@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Download, Eye, FileText, Globe, Pencil, Trash2, Calendar, X } from "lucide-react";
+import { Download, Eye, FileText, Globe, Pencil, Trash2, Calendar, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
@@ -67,6 +67,8 @@ interface Props {
   notices: ReactNode;
   /** Comments section (it owns a form, so the page supplies it). */
   comments: ReactNode;
+  /** Part 47 (WS187.4): admins only, given by the page when the update can be read for figures. */
+  onFindFigures?: () => void;
 }
 
 /**
@@ -92,6 +94,7 @@ export function UpdateRecord({
   onDownloadDoc,
   notices,
   comments,
+  onFindFigures,
 }: Props) {
   const draft = update.status === "DRAFT";
   const filed = update.source === "EMAIL_VIA_MARGE";
@@ -166,6 +169,12 @@ export function UpdateRecord({
         <DropdownMenuItem onSelect={onCancelSchedule}>
           <X aria-hidden className="h-3.5 w-3.5" />
           Cancel schedule
+        </DropdownMenuItem>
+      )}
+      {onFindFigures && isAdmin && !filed && (
+        <DropdownMenuItem onSelect={onFindFigures}>
+          <Sparkles aria-hidden className="h-3.5 w-3.5" />
+          Find figures
         </DropdownMenuItem>
       )}
       {primary !== "pdf" && (
