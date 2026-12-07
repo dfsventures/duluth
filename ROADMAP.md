@@ -7,13 +7,12 @@ _Last updated: 2026-12-07 (B-345, a check of every doc against the code and git 
 Checked against the code on 2026-12-07. Sizes are rough build days.
 
 **Leftovers (wrong or unfinished today)**
-- **Small follow-ups (B-359).** Metric names and units go into the update PDF unescaped (`src/lib/pdf.ts`); company creation looks up the founder email without lower-casing it; a founder with several companies can land on the wrong one on `/diligence`. ~0.5 day.
 - **Old board-card owner column still there (Part 38, WS118).** Left over from the move to several owners per card (`prisma/schema.prisma:575`). Destructive: needs Joseph's sign-off and a db push. ~0.25 day.
 - **Marge cut-off rehearsal never recorded (Part 39, WS124).** Practise turning one teammate's Marge access off and on again. ~15 minutes of Joseph's time.
 
-**Planned, not built**
-- **Molly reads figures from an update's text (B-361, Part 47 in [`docs/IMPLEMENTATION_PLAN.md`](./docs/IMPLEMENTATION_PLAN.md), WS185–WS188).** After someone publishes an update in Molly, its page lists the figures found in the text ("Adds to MRR", "New metric", "Not recorded: looks like fundraising"), using the same rules as Marge's figures; the writer ticks the right ones and nothing is recorded without a tick. Admins get "Find figures" on older updates written in Molly. Uses the existing Claude connection, about 1–2 cents a read; no schema change. Joseph's four main decisions are made (Q174–Q177); Q178–Q181 are open. ~4.25 days.
-- **Found while planning it (pre-existing, each its own small card if wanted):** editing an update drops a second figure for the same metric (F210); metric-box figures are dated the day of saving, not the update's period (F209); the update page says "Source: Founder" for admin-written updates (F211); updates and figures written on the web leave no audit row (F212).
+**Shipped 2026-12-08:** **Molly reads figures from an update's text (B-361, Part 47, WS185–WS188, `49e94d8`, `3dc2273`, `3d7bcf1`).** After someone publishes an update in Molly, its page lists the figures found in the text, using the same rules as Marge's figures; the writer ticks the right ones and nothing is recorded without a tick. Admins get "Find figures" on older updates. Switch `TEXT_FIGURES` (live check passed with `admins`; then `on`). Also shipped: admin "Create update" keeps its metric-box figures (B-360, `87020ce`); the B-359 follow-ups (`6ebbf07`, `885999a`, `4f88632`).
+
+**Small pre-existing issues found while planning Part 47 (each its own small card if wanted):** editing an update drops a second figure for the same metric (F210); metric-box figures are dated the day of saving, not the update's period (F209); the update page says "Source: Founder" for admin-written updates (F211); updates and figures written on the web leave no audit row (F212).
 
 **Ideas not built (each needs product decisions first)**
 - **Investor update emails:** founders send a published update to their investors, in the company's colours. ~4–5 days, plus decisions on who manages investor lists, unsubscribe and send limits; check Resend volume against the current plan before building (no new cost line allowed).
