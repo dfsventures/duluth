@@ -6,13 +6,11 @@ _Last updated: 2026-12-07 (B-345, a check of every doc against the code and git 
 
 Checked against the code on 2026-12-07. Sizes are rough build days.
 
-**Leftovers (wrong or unfinished today)**
-- **Old board-card owner column still there (Part 38, WS118).** Left over from the move to several owners per card (`prisma/schema.prisma:575`). Destructive: needs Joseph's sign-off and a db push. ~0.25 day.
-- **Marge cut-off rehearsal never recorded (Part 39, WS124).** Practise turning one teammate's Marge access off and on again. ~15 minutes of Joseph's time.
+**Leftovers (wrong or unfinished today):** none known. The old board-card owner columns were removed on 2026-12-08 (Part 38 WS118, B-387, `48a6ab5`, then the live db push with a CSV undo copy). The Marge cut-off rehearsal (Part 39 WS124 step 6) was skipped by Joseph on 2026-12-08: there is no separate test account, and the refusal is covered by tests (`marge-mcp-route.test.ts`).
 
 **Shipped 2026-12-08:** **Molly reads figures from an update's text (B-361, Part 47, WS185–WS188, `49e94d8`, `3dc2273`, `3d7bcf1`).** After someone publishes an update in Molly, its page lists the figures found in the text, using the same rules as Marge's figures; the writer ticks the right ones and nothing is recorded without a tick. Admins get "Find figures" on older updates. Switch `TEXT_FIGURES` (live check passed with `admins`; then `on`). Also shipped: admin "Create update" keeps its metric-box figures (B-360, `87020ce`); the B-359 follow-ups (`6ebbf07`, `885999a`, `4f88632`).
 
-**Small pre-existing issues found while planning Part 47 (each its own small card if wanted):** editing an update drops a second figure for the same metric (F210); metric-box figures are dated the day of saving, not the update's period (F209); the update page says "Source: Founder" for admin-written updates (F211); updates and figures written on the web leave no audit row (F212).
+**Also shipped 2026-12-08:** the Part 47 findings F209–F212 (B-366, `4738736`), a single-figure delete on the admin Metrics tab with figure dates shown in UTC (B-370, `a3f8a61`), and clearing every metric box when editing removes the figures (B-368, `b4008f7`).
 
 **Ideas not built (each needs product decisions first)**
 - **Investor update emails:** founders send a published update to their investors, in the company's colours. ~4–5 days, plus decisions on who manages investor lists, unsubscribe and send limits; check Resend volume against the current plan before building (no new cost line allowed).

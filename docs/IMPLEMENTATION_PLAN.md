@@ -12441,6 +12441,8 @@ Email (`:63`): `assigneeName: labelsOf(t).join(", ") || null`. Slack (`:95`): `o
 
 ## WS118 — Drop the legacy single-owner columns (DESTRUCTIVE; needs Joseph's explicit sign-off, Q107), ~0.2 day
 
+**DONE 2026-12-08 (B-387):** code `48a6ab5`, then the live db push via `.visual/drop-owner-columns.sh` (CSV undo copy saved first); Joseph's check passed. The JC-MO-M legacy request mappings were kept (they write no column).
+
 **Do not start without Joseph's written OK at the time.** Earliest: 14 days after WS116 ships, with no rollback in that window.
 
 1. Remove every legacy write: the `legacyOwnerFields` calls, the helper itself, and `fromSingleOwner` where it is only used for legacy inputs. Optionally remove the legacy request mappings (JC-MO-M). Keep them if Vercel logs still show old-shape bodies.
