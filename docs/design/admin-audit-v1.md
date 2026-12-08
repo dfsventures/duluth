@@ -222,7 +222,7 @@ Fix: the title becomes an auto-growing textarea (rows 1, grows to fit, no resize
 
 Wrong: a sent broadcast shows the body and, much further down, the Delivery table. The page does not say how many companies or contacts it reached. The data is in the page already (`targets`, `recipients`).
 
-Fix: under the title, one line, 12/18 muted: "Sent Oct 21 by <name> to 38 contacts at 54 companies · 36 delivered · 2 failed". "2 failed" links to the Delivery table and shows Retry unsent beside it. This adds information.
+Fix: under the title, one line, 12/18 muted: "Sent Oct 21 by <name> to 18 contacts at 12 companies · 16 delivered · 2 failed". "2 failed" links to the Delivery table and shows Retry unsent beside it. This adds information.
 
 **25. Delivery is buried under a long body** · *Nice to have* **[BEHAVIOUR]**
 

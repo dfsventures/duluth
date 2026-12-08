@@ -8,7 +8,7 @@ Status: **proposal for Joseph, 2026-11-16. Nothing is built.** Author: Nisat. It
 
 Joseph is right, and the numbers show why. The new look is 10 to 60 percent tighter than the old look in nearly every dimension, all at once. The biggest loss is the space between groups.
 
-**Recommendation: one density, "Comfortable", as the default for the whole new look. No user toggle.** Text goes from 13px to 14px for rows, nav and buttons. Molly's lists are short (15 companies, about a dozen late updates), so density was buying nothing and costing calm.
+**Recommendation: one density, "Comfortable", as the default for the whole new look. No user toggle.** Text goes from 13px to 14px for rows, nav and buttons. Molly's lists are short (a short company list, a handful of late updates), so density was buying nothing and costing calm.
 
 The top five changes:
 

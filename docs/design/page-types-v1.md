@@ -79,7 +79,7 @@ Pixels. "Content edge" means the frame's left edge: gutter 48 from 1024px wide a
 | Set filter chip | 36, Sky soft fill, label 500 Sky, value 400 primary, × in a 28 square |
 | + Filter | 36, 1px dashed `--color-ctl`, 12 side padding, 14px plus icon |
 | Clear filters | 36, ghost, 8 side padding; only when something is set |
-| Right end | `margin-left: auto`, 16 from the last filter. Count 14/20 muted, tabular ("48 updates", "6 of 15 companies"). Then view controls as ghost 36 buttons, 16 apart |
+| Right end | `margin-left: auto`, 16 from the last filter. Count 14/20 muted, tabular ("48 updates", "6 of 12 companies"). Then view controls as ghost 36 buttons, 16 apart |
 | Filter controls to table head | 16 |
 | Table head | 40, 12/18 weight 500 secondary, sentence case, hairline under. Sticky under the filter row |
 | Row | 44. Cells 14/20, 12 side padding (24 between columns); the first cell has no left padding, the last no right |
