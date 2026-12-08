@@ -1,0 +1,42 @@
+#!/bin/sh
+# Confidentiality guardrail for commit messages (Part 48 WS189). Same gitignored
+# .confidential-terms list and same rules as scripts/hooks/pre-commit: whole
+# words, case-insensitive unless the term line starts with "=" (exact case).
+# Lines starting with "#" (git's comments) are ignored, and so is everything
+# below the "git commit -v" scissors line. Override a false positive with
+# `git commit --no-verify`. Set CONFIDENTIAL_WARN_ONLY=1 to warn instead of block.
+set -eu
+ROOT="$(git rev-parse --show-toplevel)"
+TERMS="$ROOT/.confidential-terms"
+MSG_FILE="$1"
+
+# pre-commit already prints the "not found" note; stay quiet here
+[ -f "$TERMS" ] || exit 0
+
+MSG="$(awk '/^# -+ >8 -+$/ { exit } /^#/ { next } { print }' "$MSG_FILE")"
+[ -n "$MSG" ] || exit 0
+
+HIT=0
+while IFS= read -r term; do
+  case "$term" in ''|\#*) continue ;; esac      # skip blanks and comments
+  case "$term" in
+    =*) t="${term#=}"; FLAGS="-wF"  ;;          # exact case
+    *)  t="$term";     FLAGS="-iwF" ;;          # any case
+  esac
+  [ -n "$t" ] || continue
+  for n in $(printf '%s\n' "$MSG" | grep -n $FLAGS -- "$t" | cut -d: -f1); do
+    echo "BLOCKED: commit message line $n: \"$t\""
+    HIT=1
+  done
+done < "$TERMS"
+
+if [ "$HIT" -eq 1 ]; then
+  echo ""
+  echo "This commit message contains one or more terms from your local .confidential-terms list."
+  echo "Use a synthetic placeholder (Acme / example.com / FUND1) — see the"
+  echo "'Confidentiality & synthetic-data convention' section in docs/IMPLEMENTATION_PLAN.md."
+  [ "${CONFIDENTIAL_WARN_ONLY:-0}" = "1" ] && { echo "(warn-only: allowing commit)"; exit 0; }
+  echo "Override a genuine false positive with:  git commit --no-verify"
+  exit 1
+fi
+exit 0

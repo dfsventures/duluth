@@ -1,13 +1,17 @@
 # Copy this file to .confidential-terms (gitignored) and add the REAL terms,
-# one per line. The pre-commit hook (scripts/hooks/pre-commit) blocks any commit
-# whose staged additions contain one. This .example is committed; .confidential-terms
-# is NEVER committed.
+# one per line. The hooks block any commit whose staged additions, staged file
+# names (scripts/hooks/pre-commit) or commit message (scripts/hooks/commit-msg)
+# contain one, and print where the hit is. This .example is committed;
+# .confidential-terms is NEVER committed.
 #
 # How matching works: case-insensitive, WHOLE WORD (grep -iwF), added lines only.
 # "Acme" blocks "Acme" and "Acme's" but not "Acmeville". A multi-word line
 # ("Jane Founder") matches only that exact phrase, so also list a distinctive
 # surname on its own if it could appear alone. Lines starting with # are ignored.
-# The hook does not check commit messages or file names: keep those clean by hand.
+#
+# Exact case: start a line with "=" to match that exact case only (the "=" is
+# not part of the term). "=ABC1" blocks "ABC1" but not "abc1" or "Abc1". Use it
+# for a code that is also an ordinary word in another case.
 #
 # Categories to populate with your real values:
 #   - portfolio company names and their known aliases
@@ -28,4 +32,5 @@
 # initrode.example
 # Jane Q. Founder
 # FUNDX-SPV-PRIVATE
+# =INITX
 # private-channel-name

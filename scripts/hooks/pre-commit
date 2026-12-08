@@ -1,8 +1,12 @@
 #!/bin/sh
-# Confidentiality guardrail (Part 28, WS65). Blocks a commit whose staged
-# additions contain a known-real-sensitive term. Terms live in a gitignored
-# .confidential-terms (never committed). Override a false positive with
-# `git commit --no-verify`. Set CONFIDENTIAL_WARN_ONLY=1 to warn instead of block.
+# Confidentiality guardrail (Part 28 WS65, hardened in Part 48 WS189). Blocks a
+# commit whose staged additions or staged file names contain a known-real-sensitive
+# term, and prints file:line for each hit. Terms live in a gitignored
+# .confidential-terms (never committed). A term line starting with "=" matches
+# its exact case only; other lines match case-insensitively. Whole words only.
+# Commit messages are checked by scripts/hooks/commit-msg with the same list.
+# Override a false positive with `git commit --no-verify`. Set
+# CONFIDENTIAL_WARN_ONLY=1 to warn instead of block.
 set -eu
 ROOT="$(git rev-parse --show-toplevel)"
 TERMS="$ROOT/.confidential-terms"
@@ -13,17 +17,43 @@ if [ ! -f "$TERMS" ]; then
   exit 0
 fi
 
-# staged additions only (drop the leading '+'), excluding the diff's +++ header lines
-ADDED="$(git diff --cached --unified=0 --no-color | grep '^+' | grep -v '^+++' || true)"
-[ -n "$ADDED" ] || exit 0
+# Staged additions only, one per line as "path:line<TAB>added text". Removals and
+# unchanged context never block. The awk tracks file headers and hunk headers so
+# each added line carries its file and new line number.
+LOCATED="$(git diff --cached --unified=0 --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ | awk '
+  /^diff --git / { hdr = 1; next }
+  hdr && /^\+\+\+ / { f = substr($0, 7); next }
+  hdr && /^--- / { next }
+  /^@@ / { split($3, p, ","); ln = substr(p[1], 2) + 0; hdr = 0; next }
+  hdr { next }
+  /^\+/ { printf "%s:%d\t%s\n", f, ln, substr($0, 2); ln++ }
+')"
+ADDED="$(printf '%s\n' "$LOCATED" | cut -f2-)"
+WHERE="$(printf '%s\n' "$LOCATED" | cut -f1)"
+NAMES="$(git diff --cached --name-only --diff-filter=ACMR --no-color)"
+[ -n "$LOCATED" ] || [ -n "$NAMES" ] || exit 0
 
 HIT=0
 while IFS= read -r term; do
   case "$term" in ''|\#*) continue ;; esac      # skip blanks and comments
-  if printf '%s\n' "$ADDED" | grep -iqwF -- "$term"; then
-    echo "BLOCKED: staged change adds a confidential term: \"$term\""
+  case "$term" in
+    =*) t="${term#=}"; FLAGS="-wF"  ;;          # exact case
+    *)  t="$term";     FLAGS="-iwF" ;;          # any case
+  esac
+  [ -n "$t" ] || continue
+  # added lines: grep -n gives the index into WHERE (same order, same count)
+  for n in $(printf '%s\n' "$ADDED" | grep -n $FLAGS -- "$t" | cut -d: -f1); do
+    echo "BLOCKED: $(printf '%s\n' "$WHERE" | sed -n "${n}p"): \"$t\""
     HIT=1
-  fi
+  done
+  # staged file names (new or renamed paths)
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    echo "BLOCKED: file name $path: \"$t\""
+    HIT=1
+  done <<EOF
+$(printf '%s\n' "$NAMES" | grep $FLAGS -- "$t" || true)
+EOF
 done < "$TERMS"
 
 if [ "$HIT" -eq 1 ]; then

@@ -257,9 +257,9 @@ git config core.hooksPath scripts/hooks
 cp .confidential-terms.example .confidential-terms   # then edit in your real terms
 ```
 
-The copied file has no active terms (the examples are commented out), so the hook blocks nothing until you add your own lines. Matching is case-insensitive and whole-word, on added lines only; it does not check commit messages or file names, so keep those clean by hand. Don't list the placeholders themselves (Acme, example.com, FUND1) or plain English words.
+The copied file has no active terms (the examples are commented out), so the hook blocks nothing until you add your own lines. Matching is whole-word and case-insensitive (start a line with `=` to match that exact case only), on added lines, staged file names and commit messages; each hit prints where it is. Don't list the placeholders themselves (Acme, example.com, FUND1) or plain English words.
 
-See the "Confidentiality & synthetic-data convention" at the top of `docs/IMPLEMENTATION_PLAN.md` for the full rule, and `scripts/hooks/pre-commit` for what the hook checks. `.confidential-terms` never gets committed; a false positive can be bypassed with `git commit --no-verify`.
+See the "Confidentiality & synthetic-data convention" at the top of `docs/IMPLEMENTATION_PLAN.md` for the full rule, and `scripts/hooks/pre-commit` and `scripts/hooks/commit-msg` for what the hooks check. `.confidential-terms` never gets committed; a false positive can be bypassed with `git commit --no-verify`.
 
 ---
 

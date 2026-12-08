@@ -161,11 +161,11 @@ Before committing anything (fork or upstream), read the **"Confidentiality & syn
 
 ## Confidentiality guardrail
 
-A local pre-commit hook (`scripts/hooks/pre-commit`) blocks a commit whose staged additions contain a term from your own gitignored `.confidential-terms` blocklist (portfolio-company names, fund/vehicle names, LP names, vendor contacts, etc.) — see the "Confidentiality & synthetic-data convention" at the top of `docs/IMPLEMENTATION_PLAN.md` for the full rule. One-time setup per clone:
+A local pre-commit hook (`scripts/hooks/pre-commit`) blocks a commit whose staged additions or file names contain a term from your own gitignored `.confidential-terms` blocklist (portfolio-company names, fund/vehicle names, LP names, vendor contacts, etc.) — see the "Confidentiality & synthetic-data convention" at the top of `docs/IMPLEMENTATION_PLAN.md` for the full rule. One-time setup per clone:
 
 ```bash
 git config core.hooksPath scripts/hooks
 cp .confidential-terms.example .confidential-terms   # then edit in your real terms
 ```
 
-`core.hooksPath` is local repo config, not committed, so this runs once per clone. `.confidential-terms` is gitignored — the real list never ships. The hook no-ops with a note if `.confidential-terms` doesn't exist yet, and the copied example has no active terms until you add your own. Matching is case-insensitive and whole-word on added lines only; commit messages and file names are not checked, so keep those clean by hand. A genuine false positive can be bypassed with `git commit --no-verify`; set `CONFIDENTIAL_WARN_ONLY=1` to downgrade the hook to warn-only.
+`core.hooksPath` is local repo config, not committed, so this runs once per clone. `.confidential-terms` is gitignored — the real list never ships. The hook no-ops with a note if `.confidential-terms` doesn't exist yet, and the copied example has no active terms until you add your own. Matching is case-insensitive and whole-word (a line starting with `=` matches that exact case only) on added lines and staged file names, and a companion `scripts/hooks/commit-msg` hook checks commit messages against the same list; each hit prints its file and line. A genuine false positive can be bypassed with `git commit --no-verify`; set `CONFIDENTIAL_WARN_ONLY=1` to downgrade the hook to warn-only.
