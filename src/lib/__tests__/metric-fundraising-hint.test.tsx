@@ -21,6 +21,8 @@ vi.mock("@/components/ui/dialog", () => ({
   DialogFooter: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("@/components/ui/metric-chart", () => ({ MetricChart: () => null }));
+// B-370: the tab asks before deleting one figure (the root layout's ConfirmProvider in the app).
+vi.mock("@/components/ui/confirm-dialog", () => ({ useConfirm: () => async () => false }));
 
 import { readFileSync } from "fs";
 import { join } from "path";

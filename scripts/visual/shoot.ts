@@ -72,6 +72,10 @@ const PAGES: Record<string, string> = {
   "memo-entry": "/admin/memos",
   "memo-handover": "/admin/memos",
   "update-new": "/admin/companies", // the first company's new-update composer
+  // B-370: end to end through the real composer and route (WRITES a draft to molly_local): period 2026-Q3,
+  // 123 in the first metric box, Save as draft; logs the POST body and the stored figure's date, then shoots
+  // the company's Metrics tab.
+  "update-period": "/admin/companies",
   // Page types v1: the second tabs of Updates and Funds (the old /admin/templates and /admin/sync).
   templates: "/admin/updates?tab=templates",
   sync: "/admin/funds?tab=sync",
@@ -408,6 +412,7 @@ const FOLLOW: Record<string, { list: string; suffix?: string; last?: boolean }> 
   "report-detail": { list: "/admin/reports/" },
   "report-preview": { list: "/admin/reports/", suffix: "/preview" },
   "update-new": { list: "/admin/companies/", suffix: "/updates/new" },
+  "update-period": { list: "/admin/companies/", suffix: "/updates/new" },
   "f-update": { list: "/updates/" },
   "f-from-dfs-detail": { list: "/from-dfs/" },
   "f-planner-detail": { list: "/planner/" },
@@ -423,9 +428,9 @@ function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
-function list(name: string, all: string[]): string[] {
+function list(name: string, all: string[], optIn: string[] = []): string[] {
   const raw = arg(name);
-  if (!raw) return all;
+  if (!raw) return all.filter((k) => !optIn.includes(k));
   const picked = raw.split(",").map((s) => s.trim()).filter(Boolean);
   const bad = picked.filter((p) => !all.includes(p));
   if (bad.length) {
@@ -435,7 +440,8 @@ function list(name: string, all: string[]): string[] {
   return picked;
 }
 
-const pageKeys = list("pages", Object.keys(PAGES));
+// update-period writes a draft, so it runs only when named in --pages.
+const pageKeys = list("pages", Object.keys(PAGES), ["update-period"]);
 const looks = list("looks", ["new", "old"]);
 const viewportKeys = list("viewports", Object.keys(VIEWPORTS));
 const withStates = !process.argv.includes("--no-states");
@@ -810,6 +816,26 @@ async function main() {
             }
           }
         }
+        if (ok && key === "update-period") {
+          const companyPath = new URL(page.url()).pathname.replace(/\/updates\/new$/, "");
+          await page.locator('input[aria-label="Title"]').fill("Test, delete me");
+          await page.locator('input[aria-label="Period"]').fill("2026-Q3");
+          await page.locator('[contenteditable="true"]').first().click().catch(() => {});
+          await page.keyboard.type("Placeholder text.");
+          await page.getByRole("button", { name: /Details — metrics/ }).first().click().catch(() => {});
+          const box = page.locator('input[id^="metric-"]').first();
+          await box.waitFor({ timeout: 5000 }).catch(() => {});
+          await box.fill("123").catch(() => console.warn("  update-period: no metric box"));
+          const reqP = page.waitForRequest((r: any) => /\/api\/companies\/[^/]+\/updates$/.test(r.url()) && r.method() === "POST", { timeout: 10000 });
+          const resP = page.waitForResponse((r: any) => /\/api\/companies\/[^/]+\/updates$/.test(r.url()) && r.request().method() === "POST", { timeout: 10000 });
+          await page.getByRole("button", { name: "Save as draft" }).first().click();
+          const req = await reqP.catch(() => null);
+          const res = await resP.catch(() => null);
+          console.log(`  update-period POST body: ${req ? req.postData() : "(no request)"}`);
+          const json = res ? await res.json().catch(() => null) : null;
+          console.log(`  update-period stored: ${JSON.stringify((json?.metricValues ?? []).map((m: any) => ({ value: m.value, date: m.date })))}`);
+          ok = await open(page, `update-period metrics ${tag}`, `${companyPath}?tab=metrics`);
+        }
         if (ok) await snap(page, `${key}__${tag}.png`);
         if (ok && withFocus && v.look === "new" && vpKey === viewportKeys[0]) await focusWalk(page, key, tag);
         // WS166: the LP report as it prints (white pages, dark text, in both themes).
@@ -860,6 +886,23 @@ async function main() {
           url.searchParams.set("tab", "metrics");
           if (await open(page, `company-metrics ${tag}`, url.pathname + url.search)) {
             await snap(page, `company-metrics__${tag}.png`);
+            // B-370: the per-figure bin and its confirm (cancelled, nothing deleted).
+            const bin = page.locator('button[title="Delete figure"]').first();
+            if ((await bin.count()) > 0) {
+              await bin.scrollIntoViewIfNeeded();
+              await bin.hover();
+              await page.waitForTimeout(200);
+              await snap(page, `company-figure-bin__${tag}.png`, false);
+              await bin.click();
+              await page.getByRole("dialog").waitFor({ timeout: 5000 }).catch(() => {});
+              await page.waitForTimeout(300);
+              await snap(page, `company-figure-delete__${tag}.png`, false);
+              await page.getByRole("button", { name: "Cancel" }).first().click().catch(() => page.keyboard.press("Escape"));
+              await page.waitForTimeout(300);
+              await page.locator("#main-content").evaluate((el: HTMLElement) => el.scrollTo(0, 0)).catch(() => {});
+            } else {
+              console.warn("  no per-figure delete button on the company's Metrics tab");
+            }
             const trash = page.locator('button[aria-label^="Remove "]').first();
             if ((await trash.count()) > 0) {
               await trash.click();

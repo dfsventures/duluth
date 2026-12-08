@@ -10,7 +10,7 @@ import { PageHeader, StatusItems } from "@/components/layout/page-header";
 import { DetailMenu } from "@/components/layout/page-header-menu";
 import { DOC_TYPES } from "@/lib/constants";
 import { isInlineViewable } from "@/lib/documents";
-import { formatDate, formatPeriod } from "@/lib/utils";
+import { formatDate, formatFigureDate, formatPeriod } from "@/lib/utils";
 import { sanitizeUpdateHtml } from "@/lib/update-html";
 import { metricChipLabel } from "@/lib/metric-origin";
 import { ORG_NAME } from "@/lib/org";
@@ -290,7 +290,7 @@ export function UpdateRecord({
                         {mv.value}
                         {mv.metricDefinition.unit ? ` ${mv.metricDefinition.unit}` : ""}
                       </div>
-                      <div className="hidden text-meta text-muted-foreground sm:block">{formatDate(mv.date)}</div>
+                      <div className="hidden text-meta text-muted-foreground sm:block">{formatFigureDate(mv.date)}</div>
                     </li>
                   );
                 })}

@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { MetricChart } from "@/components/ui/metric-chart";
-import { formatDate } from "@/lib/utils";
+import { formatFigureDate } from "@/lib/utils";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import type { FlashMessage } from "@/lib/use-flash-message";
 import { isFundraisingName, removeRequestBody, type RemoveChoice } from "@/lib/metric-names";
 import { RemoveMetricDialog } from "./remove-metric-dialog";
@@ -49,6 +50,30 @@ export function MetricsTab({
   const [deletingMetricId, setDeletingMetricId] = useState<string | null>(null);
   const [removing, setRemoving] = useState<MetricDefinition | null>(null);
   const [forgettingRuleId, setForgettingRuleId] = useState<string | null>(null);
+  const [deletingValueId, setDeletingValueId] = useState<string | null>(null);
+  const confirm = useConfirm();
+
+  // B-370: delete one figure; the metric and its other figures stay. Reloads so the chart, the table
+  // and the latest value all redraw.
+  async function handleDeleteValue(metricId: string, valueId: string) {
+    if (!(await confirm({ title: "Delete this figure", description: "This cannot be undone.", confirmLabel: "Delete figure" }))) return;
+    setDeletingValueId(valueId);
+    try {
+      const res = await fetch(`/api/companies/${companyId}/metrics/definitions/${metricId}/values/${valueId}`, { method: "DELETE" });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(errData?.error ?? "Failed to delete figure");
+      }
+      await reloadMetrics();
+    } catch (err) {
+      setMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to delete figure.",
+      });
+    } finally {
+      setDeletingValueId(null);
+    }
+  }
 
   async function handleAddMetric() {
     if (!newMetricName.trim()) return;
@@ -285,15 +310,30 @@ export function MetricsTab({
                         <tr className="border-b text-left text-muted-foreground">
                           <th className="pb-2 font-medium">Date</th>
                           <th className="pb-2 text-right font-medium">Value</th>
+                          <th className="w-8 pb-2" aria-hidden="true" />
                         </tr>
                       </thead>
                       <tbody>
                         {sortedValues.map((v, i) => (
-                          <tr key={i} className="border-b last:border-0">
-                            <td className="py-2">{formatDate(v.date)}</td>
+                          <tr key={v.id ?? i} className="border-b last:border-0">
+                            <td className="py-2">{formatFigureDate(v.date)}</td>
                             <td className="py-2 text-right font-medium">
                               {Number(v.value).toLocaleString()}
                               {metric.unit ? ` ${metric.unit}` : ""}
+                            </td>
+                            <td className="py-2 pl-3 text-right">
+                              {v.id && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteValue(metric.id, v.id!)}
+                                  disabled={deletingValueId === v.id}
+                                  className="align-middle text-muted-foreground hover:text-destructive disabled:opacity-40"
+                                  title="Delete figure"
+                                  aria-label={`Delete the ${formatFigureDate(v.date)} figure for ${metric.name}`}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
                             </td>
                           </tr>
                         ))}

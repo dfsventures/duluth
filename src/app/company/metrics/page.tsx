@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { MetricChart } from "@/components/ui/metric-chart";
-import { formatDate } from "@/lib/utils";
+import { formatFigureDate } from "@/lib/utils";
 import { metricValueRequest } from "@/lib/metric-value-request";
 import { useCompany } from "@/context/company-context";
 import { PageSkeleton } from "@/components/ui/skeleton";
@@ -344,7 +344,7 @@ export default function MetricsPage() {
                           <tbody>
                             {metric.values.slice(0, 10).map((v) => (
                               <tr key={v.id} className="border-b last:border-0 v2:border-row-divider">
-                                <td className="py-2 v2:h-11 v2:py-0">{formatDate(v.date)}</td>
+                                <td className="py-2 v2:h-11 v2:py-0">{formatFigureDate(v.date)}</td>
                                 <td className="py-2 v2:h-11 v2:py-0 v2:tabular-nums">
                                   {Number(v.value).toLocaleString()}
                                   {metric.unit ? ` ${metric.unit}` : ""}

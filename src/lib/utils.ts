@@ -26,6 +26,20 @@ export function formatDate(date: Date | string): string {
   });
 }
 
+/**
+ * B-370: a metric figure's date (MetricValue.date, "the date this metric is for"). Figures dated from a
+ * period or a month are stored at 00:00 UTC on that day, so reading them in the viewer's time zone showed
+ * the day before anywhere west of UTC (Sep 30 → "Sep 29"). Always read in UTC.
+ */
+export function formatFigureDate(date: Date | string): string {
+  return new Date(date).toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 export function formatPeriod(period: string): string {
   // "2025-Q1" -> "Q1 2025", "2025-01" -> "Jan 2025"
   const qMatch = period.match(/^(\d{4})-Q(\d)$/);

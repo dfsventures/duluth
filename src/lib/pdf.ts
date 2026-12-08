@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { formatDate, formatPeriod } from "@/lib/utils";
+import { formatDate, formatFigureDate, formatPeriod } from "@/lib/utils";
 
 /**
  * DFS brand colours as literal hex (F76). This document is standalone
@@ -56,7 +56,7 @@ export async function generateUpdateHTML(updateId: string): Promise<string | nul
           <tr style="border-bottom: 1px solid ${PDF.bone};">
             <td style="padding: 8px 12px; font-weight: 500;">${escapeHtml(mv.metricDefinition.name)}</td>
             <td style="padding: 8px 12px; text-align: right;">${mv.value}${mv.metricDefinition.unit ? " " + escapeHtml(mv.metricDefinition.unit) : ""}</td>
-            <td style="padding: 8px 12px; text-align: right; color: ${PDF.tide};">${formatDate(mv.date)}</td>
+            <td style="padding: 8px 12px; text-align: right; color: ${PDF.tide};">${formatFigureDate(mv.date)}</td>
           </tr>`
           )
           .join("")}

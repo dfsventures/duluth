@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { RichEditor } from "@/components/ui/rich-editor";
 import { Badge } from "@/components/ui/badge";
-import { formatDate, formatPeriod } from "@/lib/utils";
+import { formatDate, formatFigureDate, formatPeriod } from "@/lib/utils";
 import { ORG_NAME } from "@/lib/org";
 import { ComposerTopBar } from "@/components/composer/composer-top-bar";
 import { ComposerTitleField } from "@/components/composer/composer-title-field";
@@ -659,7 +659,7 @@ export default function UpdateDetailPage() {
                       return slots.map((s) => {
                         const m = defById.get(s.metricDefinitionId);
                         const base = m ? `${m.name}${m.unit ? ` (${m.unit})` : ""}` : "Metric";
-                        const label = s.date && (perDef.get(s.metricDefinitionId) ?? 0) > 1 ? `${base} · ${formatDate(s.date)}` : base;
+                        const label = s.date && (perDef.get(s.metricDefinitionId) ?? 0) > 1 ? `${base} · ${formatFigureDate(s.date)}` : base;
                         return (
                           <Input
                             key={s.key}

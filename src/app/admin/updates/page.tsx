@@ -17,7 +17,7 @@ import { TemplatesPanel } from "@/components/admin/templates-panel";
 import { fetcher } from "@/lib/fetcher";
 import { crumbLabel, stepCursor } from "@/lib/split-view";
 import { sanitizeUpdateHtml } from "@/lib/update-html";
-import { formatDate, formatPeriod } from "@/lib/utils";
+import { formatDate, formatFigureDate, formatPeriod } from "@/lib/utils";
 
 type UpdatesTab = "updates" | "templates";
 
@@ -123,7 +123,7 @@ function UpdatePane({
               <PaneDetails
                 rows={figures.map((mv) => ({
                   label: mv.metricDefinition.name,
-                  value: `${mv.value}${mv.metricDefinition.unit ? ` ${mv.metricDefinition.unit}` : ""} · ${formatDate(mv.date)}`,
+                  value: `${mv.value}${mv.metricDefinition.unit ? ` ${mv.metricDefinition.unit}` : ""} · ${formatFigureDate(mv.date)}`,
                 }))}
               />
             )}

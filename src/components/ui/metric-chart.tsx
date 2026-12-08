@@ -18,12 +18,13 @@ interface MetricChartProps {
 
 function formatAxisDate(dateStr: string) {
   const d = new Date(dateStr);
-  return d.toLocaleDateString("en-US", { month: "short", year: "2-digit" });
+  // B-370: figure dates are calendar days stored at 00:00 UTC; read them in UTC (see formatFigureDate).
+  return d.toLocaleDateString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" });
 }
 
 function formatTooltipDate(dateStr: string) {
   const d = new Date(dateStr);
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 }
 
 export function MetricChart({ name, unit, values }: MetricChartProps) {
