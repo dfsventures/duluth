@@ -4,16 +4,28 @@ This file is written by Lou from the board. Edit cards in Lou, not here: the nex
 
 ## In progress
 
-- B-345 · Bring all of Molly's docs up to date, and list what's genuinely still open (0.5 day)
-  > Joseph asked (2026-12-07): go across all the docs (ROADMAP.md, docs/*, README, SETUP.md etc.) and make sure they're up to date. Fix stale "planned / not built" statuses against the code and git history. End with one short list of what's genuinely still open, with a rough size each, so Joseph can pick the next card. Docs only, no product code.
+- B-391 · Repo audit: private text in files and history, and fork readiness (0.5 day)
+  > Joseph asked (2026-12-08): make sure nothing private is leaked in the public repo and that all docs are up to date for readers and forkers. Felix audits: (1) private text in the CURRENT files (code, tests, scripts, seed, docs); (2) git history exposure (report only; any rewrite is Joseph's call); (3) fork readiness (README, SETUP, DFS/DFS Lab wording, org config); (4) pre-commit hook word-list coverage and install story for other clones.
   >
   > ---
-  > Done by Felix in 86be0b2 (local, not pushed; 19 doc files). ROADMAP: one "Last updated: 2026-12-07" line, new "Open now" list near the top, Pipeline / Part 45 / Part 46 moved into Existing Features, stale lines annotated, old header lines trimmed into "Update history" at the end. IMPLEMENTATION_PLAN: status lines for Parts 29–46 annotated as shipped (F207). 15 design docs: stale "nothing built" lines annotated. SETUP: Part 45 switches added. README: features, design system, Marge switches, DFS defaults. No plan headings changed; sync_plan run (no card changes). Next free: WS185, F208, Q174.
+  > Done by Felix (local commits, not pushed): 00d46a1 (placeholders in current files: test comment name, a prod record id, machine paths, real tracker details in the plan; screenshot scripts now use the home folder), 6306ecc (SETUP/README match the code; hook example file fixed), ea4c9fa (Part 48 in docs/IMPLEMENTATION_PLAN.md, F214–F225, WS189–WS191, Q182–Q183; ROADMAP Open now). Tests 2660 pass, typecheck clean, lint old warnings only; shoot:mock checked.
+  >
+  > Open: H-1355 (Q182 history rewrite, rec: no), H-1356 (Q183 remove real counts, rec: yes). Cards B-392 (WS189 hook), B-393 (WS190 fork code fixes; .env.example refresh needs Joseph, agents are blocked on .env*), B-394 (WS191, only if Q183 = A). Joseph: add the missing B-355 categories to his local .confidential-terms. Next free: WS192, F226, Q184.
+- B-394 · WS191 · Real counts out of docs and code · docs/IMPLEMENTATION_PLAN.md
+  > Q183 = A, Q182 = no rewrite (Joseph, 2026-12-08).
+  > Step 1 (code, Alvin): a03af85, not pushed.
+  > Step 2 (docs, Felix): 6d089c9 "Docs (B-394): real counts out of the docs", not pushed. ROADMAP, IMPLEMENTATION_PLAN and four docs/design files. Q182/Q183 marked answered in Part 48; WS189/WS190 marked not started; WS191 status noted. New finding F226 (the earlier audit missed counts in Parts 7, 30-31, 36, 41-45). Next free: WS192, F227, Q184.
+  > Step 3 (left): card B-90's notes still hold production counts; the lead edits that card text, then re-exports docs/BOARD.md.
+
+## Planned
+
+- B-392 · WS189 · Hook hardening · docs/IMPLEMENTATION_PLAN.md
+- B-393 · WS190 · Fork-readiness code fixes · docs/IMPLEMENTATION_PLAN.md
 
 ## Done
 
 - B-90 · Part 45: founder-update tools for Marge (plan) (6.5 d (build)) · done 12 Nov 2026
-  > Felix plans Molly's side of Marge MWS-31 (file emailed founder updates into Molly; Marge may create a company with no founder). Request: marge docs/IMPLEMENTATION_PLAN.md ~6631–6890. Joseph said go 2026-11-12. Plan only; build needs Joseph's approval. Prod counts: 43 unlinked ledger rows (26 with contacts), 0 companies without members.
+  > Felix plans Molly's side of Marge MWS-31 (file emailed founder updates into Molly; Marge may create a company with no founder). Request: marge docs/IMPLEMENTATION_PLAN.md ~6631–6890. Joseph said go 2026-11-12. Plan only; build needs Joseph's approval. Prod counts (Joseph's read-only check): most ledger rows have no linked company, over half of those have broadcast contacts; no company is without members.
   >
   > Plan written and committed 95e8454 (not pushed): Part 45 in docs/IMPLEMENTATION_PLAN.md, workstream cards B-91..B-97, ROADMAP line. Build ≈ 6.5 days. Decisions answered by Joseph 2026-11-12, all A: H-321 keep investor links already sent unchanged; H-322 show status, "No founder in Molly" replaces Remind; H-323 admins can remove updates filed from email. Recorded in the plan and ROADMAP. Only build approval remains. Contract module for Marge: src/lib/marge-tools/portco-contract.ts (exists once WS150.1 is built).
 - B-91 · WS148 · Schema, shared rules, and the metric-ownership fix (0.75 day) · docs/IMPLEMENTATION_PLAN.md · done 12 Nov 2026
@@ -258,3 +270,72 @@ This file is written by Lou from the board. Edit cards in Lou, not here: the nex
   > Built in 009234a (local, not pushed). drop_create and drop_withdraw are behind MARGE_DROP_TOOLS (off / admins / everyone). With it unset, Marge's tool list is unchanged. The contract for Marge's lead is src/lib/marge-tools/drop-contract.ts (imports only zod). The duplicate-check gap is fixed: a drop with a company id now also catches an unlinked hand-added entry with the same name. The card meta-line wrap is fixed in 5f0ecd5. Tests: 26 new; full suite 2,424 passing. Left: push (after part 1's db push), then Joseph sets PIPELINE_DEFAULT_OWNER and then MARGE_DROP_TOOLS in Vercel production and redeploys, once Marge's lead is ready.
 - B-282 · WS183 · Marge finds companies by stage: memo_list and memo_get additions (0.25 day) · docs/PLAN-memo-funnel.md · done 7 Dec 2026
   > Built in 62af279 (local, not pushed). memo_list takes stage (evaluating / writing_memo / invested / later / passed) and stageSince (YYYY-MM-DD). memo_list and memo_get also return stage, stageSince, addedVia, broughtBy, notes (as labelled untrusted text), deckUrl and lastDroppedAt. Old callers get the same rows. It needs MARGE_MEMO_TOOLS=on, as today. Tests: 6 new. Left: push with the rest of the Pipeline build.
+- B-345 · Bring all of Molly's docs up to date, and list what's genuinely still open (0.5 day) · done 7 Dec 2026
+  > Joseph asked (2026-12-07): go across all the docs (ROADMAP.md, docs/*, README, SETUP.md etc.) and make sure they're up to date. Fix stale "planned / not built" statuses against the code and git history. End with one short list of what's genuinely still open, with a rough size each, so Joseph can pick the next card. Docs only, no product code.
+  >
+  > ---
+  > Done by Felix in 86be0b2 (local, not pushed; 19 doc files). ROADMAP: one "Last updated: 2026-12-07" line, new "Open now" list near the top, Pipeline / Part 45 / Part 46 moved into Existing Features, stale lines annotated, old header lines trimmed into "Update history" at the end. IMPLEMENTATION_PLAN: status lines for Parts 29–46 annotated as shipped (F207). 15 design docs: stale "nothing built" lines annotated. SETUP: Part 45 switches added. README: features, design system, Marge switches, DFS defaults. No plan headings changed; sync_plan run (no card changes). Next free: WS185, F208, Q174.
+- B-355 · Replace a real name, fund code and Slack channel names in the public docs with placeholders (0.25 day) · done 7 Dec 2026
+  > Joseph said yes (2026-12-08). Felix found a real team member's first name and a real fund code in ROADMAP.md (~lines 181, 293, 320) and ~44 times in docs/IMPLEMENTATION_PLAN.md, plus internal Slack channel names in ROADMAP's Part 45 and Part 37 entries. Current docs only; git history rewrite is a separate decision, not part of this card.
+  >
+  > ---
+  > Done by Felix in 452707d (local, not pushed; ROADMAP.md + docs/IMPLEMENTATION_PLAN.md only). 72 replacements: fund code → "Fund A" (41), team member's name → "a DFS team member" / "the team member" (23), Slack channels → "#team-channel" / "#test-channel" (6), the owner's personal email address (1), a quoted note from the real investment spreadsheet (1). Confidentiality hook ran and passed. Swept README, SETUP, all docs/ incl. BOARD.md: nothing else private found. Left on purpose: one product-feature name that matches public code names, not a fund label and common words the hook list also flags.
+- B-354 · Three small fixes: update PDF in DFS colours, diligence invite for existing accounts, length cap on diligence answers (1.25 days) · done 7 Dec 2026
+  > Joseph said yes (2026-12-08) to Felix's top pick from the Open now list: F76 (src/lib/pdf.ts off-brand), no diligence invite for founders who already have an account (src/app/api/companies/route.ts:170), F83 no length cap on diligence answers (src/app/api/companies/[id]/diligence/route.ts:121-126).
+  >
+  > Built by Alvin 2026-12-07, NOT pushed: 118580a (PDF colours), e737d10 (diligence invite for existing accounts), 3cd335f (10,000-character cap). 2509 tests pass, typecheck/lint (0 errors)/build pass.
+  > Before push: Joseph approves the new sign-in email paragraph + "Sign In →" button (existing account with a password), and the new error "Each answer must be 10,000 characters or fewer."
+  > Also decided by following the team-invite rules: a PENDING or REJECTED account named on a diligence intake is approved and sent a setup link.
+  > Screenshot: .visual/20261207-070326 (founder diligence page, unchanged look). The PDF export and emails aren't covered by pnpm shoot.
+- B-359 · Small follow-ups: escape PDF metric names, lower-case company-create email, right company on /diligence (0.5 day) · done 7 Dec 2026
+  > Built by Alvin, not pushed. Commits: 6ebbf07 (PDF metric names/units escaped), 885999a (company-create founder email trimmed + lower-cased), 4f88632 (/diligence switches a multi-company founder to their member company that is in diligence). 2519 tests pass; typecheck, lint (no new warnings), build pass. No new wording, no schema/env change. Screenshot .visual/20261207-072045 (founder /diligence unchanged). Next: push, then live check.
+- B-360 · Admin "Create update" drops the figures typed into the metric boxes (0.25 day) · done 7 Dec 2026
+  > Found 2026-12-08. src/app/admin/companies/[id]/updates/new/page.tsx:102 sends `metricValues` (no date); POST /api/companies/[id]/updates (route.ts:75) reads only `metrics` with a date, so admin-entered figures are silently dropped. Founder page (src/app/updates/new/page.tsx:191-207) is correct. Joseph said fix it.
+- B-361 · Molly reads figures from an update's text and offers them as metrics (plan) (4.25 d (build)) · done 7 Dec 2026
+  > Joseph (2026-12-08): updates written directly in Molly keep figures only in the text; only Marge's email path turns figures into metrics. Joseph said yes to: suggest + confirm (writer ticks), founders and admins, admin "Find figures" button for existing updates, using Molly's existing Claude connection (small per-update cost, no new service). Same rules as Marge: name matching / same-as, metric filter (not tracked, fundraising). Felix plans first.
+  >
+  > ---
+  > Plan written: Part 47 in docs/IMPLEMENTATION_PLAN.md, commit d95d949 (local, not pushed; ROADMAP Open now + next free numbers updated in the same commit). Workstreams WS185–WS188 → cards B-362..B-365. ~4.25 days (4 without the optional "Record as" select). No schema change, no db push. Rollout switch TEXT_FIGURES (off → admins → on) needs Joseph in Vercel at WS188.
+  >
+  > Cost: ~1–2 cents per read (Sonnet 5.5, low effort); ~$0.50–1 a month at 50 reads, ~$2–4 at 200; global cap 60 reads/hour.
+  >
+  > Open questions for Joseph: Q178 where an admin lands after Publish (rec: the update's page), Q179 which rows start ticked (rec: existing metrics ticked, new metrics not), Q180 figure already recorded this period (rec: keep it, as Marge), Q181 failure line for founders (rec: quiet line with Try again). Q174–Q177 recorded as answered.
+  >
+  > Findings F208–F213 (free-text period, box figures dated at save, edit drops second figure for a metric, "Source: Founder" on admin updates, no audit on web writes, Part 46 "no model in Molly" note). Builds after B-360 lands.
+- B-362 · WS185 · Read figures from an update's text (1 day) · docs/IMPLEMENTATION_PLAN.md · done 7 Dec 2026
+  > Built in 49e94d8 (not pushed). src/lib/text-figures.ts: Claude read of an update's text, figures kept only if their exact words are in the text, number re-derived by Molly. One change from the plan: no maxItems in the JSON schema (the API rejects it); the 20 cap is enforced in code.
+- B-363 · WS186 · Same rules as Marge: preview and record (1.5 days) · docs/IMPLEMENTATION_PLAN.md · done 7 Dec 2026
+  > Built in 3dc2273 (not pushed). Find and Record endpoints at /api/updates/[id]/figures(/record), same rules as Marge (evaluateMetrics), lock against double records, audits, TEXT_FIGURES switch (off when unset). No schema change.
+- B-364 · WS187 · The confirm list: after Publish, and "Find figures" for admins (1.5 days) · docs/IMPLEMENTATION_PLAN.md · done 7 Dec 2026
+  > Built in 3d7bcf1 (not pushed). Tick list on the update page after Publish; admin "Find figures" menu item; "Record as" select included. Screenshots: .visual/20261207-102158 (desktop + phone, list / reading / failed) and .visual/20261207-102458 (phone list, final). Admin lands on the update page after Publish only while the switch is on.
+- B-365 · WS188 · Switch-on, live check and docs (0.25 day) · docs/IMPLEMENTATION_PLAN.md · done 7 Dec 2026
+- B-370 · Delete a single metric figure (admin), and fix the period date not applying live (0.5 day) · done 8 Dec 2026
+  > 2026-12-08 live check H-1247 for B-366 failed at step 4: an admin draft with period "2026-Q3" and figure 123 was dated today on the Metrics tab, not Sep 30 2026. Also Joseph: no way to delete one figure without deleting the whole metric. Joseph said yes to both, with B-368, as one batch.
+  >
+  > Alvin, built (not pushed): a3f8a61 (B-370) + b4008f7 (B-368). 2663 tests, typecheck, lint (no new), build pass.
+  > - Cause (live db, H-1264): the test figure is stored at the browser's clock time (2026-12-07T20:02:03.356Z), saved 4.5 min after the B-366 push (19:57:35Z). Most likely the Create update page was loaded before the new deploy went live; the draft was opened later on the new deploy (so "DFS" showed). Date code is right (local repro stores Sep 30). Proof = fresh live check after this push.
+  > - Leftover test figure cmxdp59su0002jn08g5a7ay9q (no update) can be deleted with the new bin.
+  > - Also fixed: figure dates showed a day early west of UTC.
+  > - Per-figure bin + confirm, admin-only DELETE route, audit ids only.
+  > - B-368: an explicit empty figure list removes the update's figures; no field = untouched.
+  > Screenshots: .visual/20261207-203033 (company-figure-bin__*, company-figure-delete__*).
+  > Wording to approve: "Delete this figure" / "This cannot be undone." / "Delete figure".
+- B-366 · Update fixes: edit keeps figures, period dates, right Source label, audit rows (1 day) · done 8 Dec 2026
+  > Joseph said go (2026-12-08). From Part 47 findings F209–F212 in docs/IMPLEMENTATION_PLAN.md, plus PATCH figure checks.
+  >
+  > Built (not pushed): 4738736 (code + tests), 87f5c22 (plan: F209–F212 marked fixed). 2651 tests pass; typecheck, lint (no new warnings), build pass. No schema change, no new dependency, no env.
+  > - Edit keeps every figure: one box per stored figure; two figures for one metric both survive (Marge can write them).
+  > - Editing now refuses bad figures with the same messages as creating.
+  > - Metric-box figures dated to the period's last day once the period is over (same rule as figures read from text); otherwise today.
+  > - Source line says "DFS" for updates an admin wrote (label comments already use).
+  > - Audit rows: UPDATE_CREATED, UPDATE_EDITED, UPDATE_PUBLISHED (ids, counts, flags only).
+  > Screenshots: .visual/20261207-171835 (seed has no admin-written update, so the "DFS" case is covered by a test only).
+  > Next: push, then a live check.
+- B-368 · Editing an update: clearing every metric box doesn't remove the figures (0.25 day) · done 8 Dec 2026
+  > Found by Alvin during B-366 (2026-12-08); Joseph said yes to a card. PATCH /api/updates/[id] ignores an empty figure list, so clearing all boxes in edit mode leaves the figures in place. See editSlots/figureChanges in src/lib/update-edit-rules.ts.
+- B-387 · Housekeeping: drop the old single-owner columns on Team Board cards (WS118) (0.25 day) · done 8 Dec 2026
+  > Code half committed as 48a6ab5 on claude/dfs-portfolio-platform-TZMWC (17 files, not pushed). Tests 2660 pass, typecheck OK, lint 0 errors, build OK.
+  >
+  > Next: 1) push 48a6ab5 → wait for Vercel Ready → 2) Joseph runs: bash ~/GitHub/duluth/.visual/drop-owner-columns.sh (asks for the prod database address, shows server + db name, type yes, saves CSV undo copy to ~/Documents, checks the change only drops ownerId/rawOwnerName, then prisma db push --accept-data-loss, prints DONE/FAILED) → 3) mark WS118 done in the plan.
+  >
+  > Kept: legacy single-owner request shapes (JC-MO-M) — they touch no column.

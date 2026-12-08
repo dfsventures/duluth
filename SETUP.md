@@ -234,6 +234,8 @@ DATABASE_URL="<your DATABASE_URL>" npx tsx scripts/import-investment-tracker.ts 
 
 `--vehicles` is your deployment's actual fund-vehicle slugs (comma-separated, matching the spreadsheet's column headers) — pass them at run time only, never commit them. Omitting the flag falls back to a generic illustrative default that won't match a real spreadsheet.
 
+`--expect-deals=N --expect-companies=N` are an optional safety check: pass both and the import stops if the sheet holds a different number of deals or companies than you expect. The dry run prints the counts it found, so use those on the real run. Passing only one of the two is an error. Like the fund slugs, keep the numbers out of committed files.
+
 **Confidentiality note (this repo is public/MIT):** the importer takes the spreadsheet path as a CLI argument pointing *outside* the repo — never commit the source file, a fixture derived from it, its dry-run terminal output (which prints real valuations), or the real `--vehicles` value. `*.xlsx` is already in `.gitignore` as a defensive backstop. The importer is idempotent (safe to re-run; it upserts funds/companies and only creates a deal row if an identical one doesn't already exist), so a partial failure can simply be re-run with `--write` again.
 
 No new environment variables are required for the LP portal or the importer — it reuses `DATABASE_URL` and the existing Resend configuration (for the OTP email LPs receive when signing in at `/lp`).
