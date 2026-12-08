@@ -25,10 +25,10 @@
  *
  * --expect-deals=N --expect-companies=N — the verified deal and distinct-company
  * totals. Like the vehicle slugs, these are real portfolio data and are passed
- * at run time only. When both are given the importer hard-fails on any drift;
- * when neither is given it prints the counts it found (with a warning) so the
- * operator can check them and pass them on the next run. Passing only one is
- * an error.
+ * at run time only. When both are given the importer hard-fails on any drift.
+ * A real import (--write) refuses to start unless both are given. A dry run
+ * without them prints the counts it found (with a warning) so the operator can
+ * check them and pass them on the next run. Passing only one is an error.
  *
  * --vehicles=<comma-separated slugs> — the expected fund-vehicle set for this
  * deployment. Vehicle slugs are deployment-specific data and must never be
@@ -56,7 +56,8 @@ type VehicleSlug = string;
 // Expected totals are real portfolio data — never commit them. Pass them at
 // run time:  --expect-deals=N --expect-companies=N  (the dry run prints the
 // counts it found, so the operator can verify them and pass them next time).
-// The drift guard in main() runs only when BOTH flags are given.
+// The drift guard in main() runs only when BOTH flags are given; --write
+// refuses to start without them.
 function parseCountFlag(name: string): number | null {
   const arg = process.argv.find((a) => a.startsWith(`--${name}=`));
   if (!arg) return null;
@@ -459,7 +460,17 @@ async function main() {
 
   if (!path) {
     console.error(
-      "Usage: npx tsx scripts/import-investment-tracker.ts <path-to-xlsx> [--vehicles=A,B,C] [--expect-deals=N --expect-companies=N] [--write]"
+      "Usage: npx tsx scripts/import-investment-tracker.ts <path-to-xlsx> [--vehicles=A,B,C] [--expect-deals=N --expect-companies=N] [--write]\n" +
+        "       --write requires both --expect-deals=N and --expect-companies=N (a dry run prints the counts it found)."
+    );
+    process.exit(1);
+  }
+
+  // A real import never runs without the drift guard (Joseph, 2026-12-08).
+  // Checked before the workbook is read, so nothing starts.
+  if (write && (EXPECTED_DEAL_COUNT === null || EXPECTED_COMPANY_COUNT === null)) {
+    console.error(
+      "HARD FAIL: --write requires both --expect-deals=N and --expect-companies=N. Run without --write first: the dry run prints the counts it found."
     );
     process.exit(1);
   }

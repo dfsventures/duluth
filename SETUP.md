@@ -228,13 +228,13 @@ The LP portal (`/lp`) needs no setup to run — its tables are dormant until an 
 # Dry-run (default) — parses, validates, and prints what WOULD be written. Touches nothing.
 npx tsx scripts/import-investment-tracker.ts ~/Downloads/"Your Investment Tracker.xlsx" --vehicles=A,B,C
 
-# Real run — pass --write once the dry-run report looks right.
-DATABASE_URL="<your DATABASE_URL>" npx tsx scripts/import-investment-tracker.ts <path> --vehicles=A,B,C --write
+# Real run — pass --write once the dry-run report looks right, with the counts it printed.
+DATABASE_URL="<your DATABASE_URL>" npx tsx scripts/import-investment-tracker.ts <path> --vehicles=A,B,C --expect-deals=N --expect-companies=N --write
 ```
 
 `--vehicles` is your deployment's actual fund-vehicle slugs (comma-separated, matching the spreadsheet's column headers) — pass them at run time only, never commit them. Omitting the flag falls back to a generic illustrative default that won't match a real spreadsheet.
 
-`--expect-deals=N --expect-companies=N` are an optional safety check: pass both and the import stops if the sheet holds a different number of deals or companies than you expect. The dry run prints the counts it found, so use those on the real run. Passing only one of the two is an error. Like the fund slugs, keep the numbers out of committed files.
+`--expect-deals=N --expect-companies=N` are a safety check: the import stops if the sheet holds a different number of deals or companies than you expect. A real run (`--write`) refuses to start without both. The dry run works without them and prints the counts it found, so use those on the real run. Passing only one of the two is an error. Like the fund slugs, keep the numbers out of committed files.
 
 **Confidentiality note (this repo is public/MIT):** the importer takes the spreadsheet path as a CLI argument pointing *outside* the repo — never commit the source file, a fixture derived from it, its dry-run terminal output (which prints real valuations), or the real `--vehicles` value. `*.xlsx` is already in `.gitignore` as a defensive backstop. The importer is idempotent (safe to re-run; it upserts funds/companies and only creates a deal row if an identical one doesn't already exist), so a partial failure can simply be re-run with `--write` again.
 

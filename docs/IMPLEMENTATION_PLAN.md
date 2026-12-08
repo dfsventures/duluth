@@ -16252,7 +16252,7 @@ The current files are now clean of the private text the sweep found, apart from 
 
 ## WS191 — Real counts out of docs and code (F220; only if Q183 = A)
 
-**Status (2026-12-08):** built, not pushed. Q183 answered A. Step 1 (code) in `a03af85`; steps 2 (docs) in the "Docs (B-394)" commit that follows it. Step 3 waits on the card text edit in Lou and a re-export of `docs/BOARD.md`. Note from step 1: with neither `--expect-*` flag the importer now warns and prints the counts it found instead of hard-failing (as this step planned); the vehicle-set guard still runs.
+**Status (2026-12-08):** built, not pushed. Q183 answered A. Step 1 (code) in `a03af85`; steps 2 (docs) in the "Docs (B-394)" commit that follows it. Step 3 waits on the card text edit in Lou and a re-export of `docs/BOARD.md`. Note from step 1: with neither `--expect-*` flag a dry run warns and prints the counts it found instead of hard-failing (as this step planned); the vehicle-set guard still runs. Joseph decided 2026-12-08 that a real import (`--write`) refuses to start unless both flags are given (B-392 follow-up).
 
 **Goal.** The convention and the files agree: no real portfolio totals or production counts in committed text.
 
