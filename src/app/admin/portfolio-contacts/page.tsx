@@ -184,7 +184,7 @@ function AdminPortfolioContactsPageInner() {
 
   // Part 31, WS78.2 — the standing "Links" tab, moved verbatim off
   // /admin/portfolio in Part 33, WS89. Loaded lazily on first visit
-  // (JC-LK-B: in-memory scoring over ~50 rows, no need to fetch it on
+  // (JC-LK-B: in-memory scoring over a small list, no need to fetch it on
   // the default Contacts tab).
   const [linksLoaded, setLinksLoaded] = useState(false);
   const [unlinkedPortcos, setUnlinkedPortcos] = useState<UnlinkedPortfolioCompany[]>([]);

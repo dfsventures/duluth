@@ -15,7 +15,7 @@ const SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly";
 // Corrected against the live production sheet (2026-07-20) — the Part 10
 // plan text originally inherited the wrong structure from the old Excel
 // file (a "Deals" tab, header at row 15). The real sheet: tab "All Deals",
-// header at row 1, data starting row 2, 76 data rows (2-77) as of writing.
+// header at row 1, one deal per row from row 2 down.
 export const SHEET_TAB_NAME = "All Deals";
 export const SHEET_RANGE = `'${SHEET_TAB_NAME}'!A1:Z1000`; // wide enough for the not-yet-added round-size/ownership columns
 

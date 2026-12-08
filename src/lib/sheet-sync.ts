@@ -23,9 +23,9 @@ const INVESTMENT_TYPE_MAP: Record<string, string> = {
 
 // Keyed on the month name's first 3 letters, so both abbreviated ("Nov")
 // and full ("November") forms resolve identically — the live sheet
-// genuinely mixes both across its 76 rows (different people typed dates
+// genuinely mixes both across its rows (different people typed dates
 // differently over time; confirmed 2026-07-20 by reading the sheet
-// directly: 56 rows abbreviated, 20 full). A month-keyed-by-full-name-only
+// directly: some rows abbreviated, the rest full). A month-keyed-by-full-name-only
 // lookup silently dropped every abbreviated row from both this sync and
 // the one-time linking step (src/lib/sheet-link.ts) — "May" was the only
 // month that accidentally worked, since its abbreviated and full forms

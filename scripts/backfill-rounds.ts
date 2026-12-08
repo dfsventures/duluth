@@ -32,8 +32,6 @@
  */
 import { PrismaClient, type Deal } from "@prisma/client";
 
-const EXPECTED_DEAL_COUNT = 76; // informational only — prod may have grown since Part 7's import; see the printed note if it has
-
 function decNum(d: unknown): number | null {
   return d === null || d === undefined ? null : Number(d);
 }
@@ -90,7 +88,7 @@ async function dryRun(db: PrismaClient) {
   }
 
   console.log("─── Backfill dry-run report ───────────────────────────");
-  console.log(`Total deals: ${allDeals.length} (expected ${EXPECTED_DEAL_COUNT}${allDeals.length !== EXPECTED_DEAL_COUNT ? " — MISMATCH, review before proceeding" : ""})`);
+  console.log(`Total deals: ${allDeals.length} (check against the importer's verified deal total before proceeding)`);
   console.log(`Total portfolio companies: ${companies.length}`);
   console.log("");
   console.log(`Rounds to create: ${roundsToCreate} (one per deal, JC17)`);

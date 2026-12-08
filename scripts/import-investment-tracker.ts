@@ -17,11 +17,18 @@
  *
  * Usage:
  *   # dry run (default) — parses, validates, prints the report; writes nothing
- *   npx tsx scripts/import-investment-tracker.ts <path-to-xlsx> [--vehicles=A,B,C]
+ *   npx tsx scripts/import-investment-tracker.ts <path-to-xlsx> [--vehicles=A,B,C] [--expect-deals=N --expect-companies=N]
  *
  *   # real run against prod (env pulled per the house `vercel env pull
  *   # --environment=production` procedure; delete the pulled file after)
- *   DATABASE_URL="<from the pulled env>" npx tsx scripts/import-investment-tracker.ts <path> --vehicles=A,B,C --write
+ *   DATABASE_URL="<from the pulled env>" npx tsx scripts/import-investment-tracker.ts <path> --vehicles=A,B,C --expect-deals=N --expect-companies=N --write
+ *
+ * --expect-deals=N --expect-companies=N — the verified deal and distinct-company
+ * totals. Like the vehicle slugs, these are real portfolio data and are passed
+ * at run time only. When both are given the importer hard-fails on any drift;
+ * when neither is given it prints the counts it found (with a warning) so the
+ * operator can check them and pass them on the next run. Passing only one is
+ * an error.
  *
  * --vehicles=<comma-separated slugs> — the expected fund-vehicle set for this
  * deployment. Vehicle slugs are deployment-specific data and must never be
@@ -46,8 +53,23 @@ const KNOWN_VEHICLES: string[] = vehArg
   : [...DEFAULT_VEHICLES];
 type VehicleSlug = string;
 
-const EXPECTED_DEAL_COUNT = 76;
-const EXPECTED_COMPANY_COUNT = 50;
+// Expected totals are real portfolio data — never commit them. Pass them at
+// run time:  --expect-deals=N --expect-companies=N  (the dry run prints the
+// counts it found, so the operator can verify them and pass them next time).
+// The drift guard in main() runs only when BOTH flags are given.
+function parseCountFlag(name: string): number | null {
+  const arg = process.argv.find((a) => a.startsWith(`--${name}=`));
+  if (!arg) return null;
+  const raw = arg.slice(`--${name}=`.length).trim();
+  const n = Number(raw);
+  if (raw === "" || !Number.isInteger(n) || n < 0) {
+    console.error(`HARD FAIL: --${name} must be a non-negative whole number, got "${raw}".`);
+    process.exit(1);
+  }
+  return n;
+}
+const EXPECTED_DEAL_COUNT = parseCountFlag("expect-deals");
+const EXPECTED_COMPANY_COUNT = parseCountFlag("expect-companies");
 
 interface RawDeal {
   row: number; // 1-indexed spreadsheet row, for error messages
@@ -256,8 +278,8 @@ function buildReport(deals: RawDeal[], funds: FundMeta[], skipped: SkippedRow[])
   const companies = new Set(deals.map((d) => d.company));
 
   console.log("─── Import dry-run report ───────────────────────────");
-  console.log(`Total deals parsed: ${deals.length} (expected ${EXPECTED_DEAL_COUNT})`);
-  console.log(`Distinct companies: ${companies.size} (expected ${EXPECTED_COMPANY_COUNT})`);
+  console.log(`Total deals parsed: ${deals.length} (expected ${EXPECTED_DEAL_COUNT ?? "not given — pass --expect-deals"})`);
+  console.log(`Distinct companies: ${companies.size} (expected ${EXPECTED_COMPANY_COUNT ?? "not given — pass --expect-companies"})`);
   console.log(`Vehicles seen: ${[...byFund.keys()].sort().join(", ")}`);
   console.log("");
 
@@ -436,7 +458,9 @@ async function main() {
   const path = args.find((a) => !a.startsWith("--"));
 
   if (!path) {
-    console.error("Usage: npx tsx scripts/import-investment-tracker.ts <path-to-xlsx> [--vehicles=A,B,C] [--write]");
+    console.error(
+      "Usage: npx tsx scripts/import-investment-tracker.ts <path-to-xlsx> [--vehicles=A,B,C] [--expect-deals=N --expect-companies=N] [--write]"
+    );
     process.exit(1);
   }
 
@@ -444,18 +468,28 @@ async function main() {
 
   buildReport(deals, funds, skipped);
 
-  if (deals.length !== EXPECTED_DEAL_COUNT) {
-    console.error(
-      `HARD FAIL: parsed ${deals.length} deals, expected exactly ${EXPECTED_DEAL_COUNT}. The source file has drifted from the verified layout (F17) — refusing to import a partial/altered dataset. Re-verify before re-running.`
-    );
+  const distinctCompanies = new Set(deals.map((d) => d.company)).size;
+  if ((EXPECTED_DEAL_COUNT === null) !== (EXPECTED_COMPANY_COUNT === null)) {
+    console.error("HARD FAIL: pass both --expect-deals and --expect-companies, or neither. Refusing to run a half-configured drift guard.");
     process.exit(1);
   }
-  const distinctCompanies = new Set(deals.map((d) => d.company)).size;
-  if (distinctCompanies !== EXPECTED_COMPANY_COUNT) {
-    console.error(
-      `HARD FAIL: parsed ${distinctCompanies} distinct companies, expected exactly ${EXPECTED_COMPANY_COUNT}. Refusing to import.`
+  if (EXPECTED_DEAL_COUNT !== null && EXPECTED_COMPANY_COUNT !== null) {
+    if (deals.length !== EXPECTED_DEAL_COUNT) {
+      console.error(
+        `HARD FAIL: parsed ${deals.length} deals, expected exactly ${EXPECTED_DEAL_COUNT}. The source file has drifted from the verified layout (F17) — refusing to import a partial/altered dataset. Re-verify before re-running.`
+      );
+      process.exit(1);
+    }
+    if (distinctCompanies !== EXPECTED_COMPANY_COUNT) {
+      console.error(
+        `HARD FAIL: parsed ${distinctCompanies} distinct companies, expected exactly ${EXPECTED_COMPANY_COUNT}. Refusing to import.`
+      );
+      process.exit(1);
+    }
+  } else {
+    console.warn(
+      `WARNING: deal/company drift guard skipped (no --expect-deals / --expect-companies). Found ${deals.length} deals and ${distinctCompanies} companies — check them, then pass --expect-deals=${deals.length} --expect-companies=${distinctCompanies} on the next run.`
     );
-    process.exit(1);
   }
   const vehiclesSeen = new Set(deals.map((d) => d.vehicle));
   const expectedVehicles = new Set(KNOWN_VEHICLES);

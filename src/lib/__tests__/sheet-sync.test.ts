@@ -53,7 +53,7 @@ describe("parseSheetDate", () => {
   });
 
   // Regression (found 2026-07-20 live against the production sheet, which
-  // genuinely mixes both forms across its 76 rows): a full-name-only month
+  // genuinely mixes both forms across its rows): a full-name-only month
   // lookup silently dropped every abbreviated row from both the sync and
   // the one-time linking step, and "May" being identical either way made
   // it look like a partial match rate instead of an obvious total failure.

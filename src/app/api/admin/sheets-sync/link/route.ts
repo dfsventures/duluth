@@ -20,8 +20,8 @@ import { parseSheetLinkRows, matchDealsToSheetRows, type LinkableDeal } from "@/
 // — reads the live sheet + DB, reports a match per deal, writes nothing.
 // apply=true writes Deal.sheetRowId for matched deals only, and ONLY if
 // the same match pass produces zero ambiguous/unmatched deals (all-or-
-// nothing — deliberately no partial-apply-with-override; there are only
-// 76 rows and this is one-time, so the simpler/safer shape wins). Already-
+// nothing — deliberately no partial-apply-with-override; the sheet is
+// small and this is one-time, so the simpler/safer shape wins). Already-
 // linked deals (sheetRowId already set) are always skipped — idempotent,
 // safe to re-run.
 
