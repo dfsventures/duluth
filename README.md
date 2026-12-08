@@ -51,7 +51,7 @@ Molly can let the Marge Slack assistant read company, update, board and broadcas
 ### LP Fund-Report Portal
 A separate, third audience alongside founders/admins and investor-link recipients: **limited partners** of the funds an admin has configured. Admins manage funds, portfolio companies, and per-fund deals/valuations (imported once from a spreadsheet, then Molly is the source of truth — see `scripts/import-investment-tracker.ts` in SETUP.md), and author letter-style reports per fund with an explicit `@`-mention picker for portfolio companies. Publishing **freezes** valuation snapshots into the report (the LP-facing numbers never silently drift after the fact); re-publishing after an edit re-freezes fresh ones.
 
-LPs have no account and no NextAuth session. They authenticate at `/lp` with a one-time, 6-digit email code (10-minute validity, fail-closed attempt cap) and land on a ~30-day session; from there they see a library of every published report across the funds they belong to, and each report page renders portfolio-company mentions as hover/tap cards showing the multiple and dollar detail since DFS's first check. The whole `/lp` surface is public at the routing layer (`PUBLIC_PREFIXES` in `src/lib/route-access.ts`) by design — the `lp_session` cookie is the real, separate gate, checked directly by Server Components rather than by any client-side API fetch. **No new env vars or paid services are needed** — reuses the existing Resend integration and the Postgres-backed rate limiter.
+LPs have no account and no NextAuth session. They authenticate at `/lp` with a one-time, 6-digit email code (10-minute validity, fail-closed attempt cap) and land on a ~30-day session; from there they see a library of every published report across the funds they belong to, and each report page renders portfolio-company mentions as hover/tap cards showing the multiple and dollar detail since the fund's first check. The whole `/lp` surface is public at the routing layer (`PUBLIC_PREFIXES` in `src/lib/route-access.ts`) by design — the `lp_session` cookie is the real, separate gate, checked directly by Server Components rather than by any client-side API fetch. **No new env vars or paid services are needed** — reuses the existing Resend integration and the Postgres-backed rate limiter.
 
 Forks: the LP tables (`Fund`, `PortfolioCompany`, `Deal`, `LimitedPartner`, `LpSession`, `LpOtpCode`, `FundReport`, `FundReportMention`) are entirely additive and dormant until an admin creates a fund — no migration risk to running an unmodified instance without ever using this feature. The importer is a one-time CLI script; it never runs automatically and never reads or writes anything outside the path you give it.
 
@@ -115,7 +115,7 @@ scripts/
 
 ## Deployment
 
-Recommended stack for ~100 portfolio companies at **$25–75/month**:
+Recommended stack for ~100 portfolio companies at roughly **$21–30/month**:
 
 - **Vercel** for hosting ($20/mo)
 - **Neon** for PostgreSQL (free tier)
@@ -132,12 +132,23 @@ MIT — free to use, fork, and modify. See [LICENSE](./LICENSE) for details.
 A fork can rename the deployment with env vars only — no source edits needed for these five:
 
 - `NEXT_PUBLIC_ORG_NAME` — organization display name in UI copy, page titles, and emails (default `"DFS"`)
-- `NEXT_PUBLIC_ADMIN_EMAIL_DOMAIN` — email domain granted admin access via Google OAuth, no leading `@` (default `"dfs.vc"`)
-- `EMAIL_LOGO_PATH` — path under `public/` to the logo shown in transactional email headers (default `"/brand/molly-email-header.png"`; a single opaque image, 320×58 shown at 160×29 — a fork's replacement should match that size to avoid letterboxing)
+- `NEXT_PUBLIC_ADMIN_EMAIL_DOMAIN` — email domain(s) granted admin access via Google OAuth, no leading `@`, comma-separate several (default `"dfs.vc"`)
+- `EMAIL_LOGO_PATH` — path under `public/` to the logo shown in transactional email headers (default `"/brand/molly-email-wordmark.png"`; a single opaque image, 158×58 shown at 79×29 — a fork's replacement should match those proportions to avoid letterboxing). Keep it under `public/brand/`: email clients fetch it with no session.
 - `ORG_LOGO_PATH` — path under `public/` to the logo shown in the LP portal header (default `"/brand/dfs-logo-primary.png"`). Server-side only (the LP layout is a Server Component), so no `NEXT_PUBLIC_` prefix and no rebuild needed — drop your own file in `public/brand/` and point this at it.
 - `SUPPORT_EMAIL` — contact address on the public `/investors` page and the rejection email's reply-to (default `"support@dfs.vc"`)
 
 `NEXT_PUBLIC_*` vars are inlined into the client bundle at build time, so changing them requires a redeploy, not just an env edit. With none of the above set, a deploy behaves byte-identically to unconfigured DFS defaults.
+
+A fork must also set these, because their fallbacks are DFS's own addresses and names (see SETUP.md): `EMAIL_FROM`, `BROADCAST_EMAIL_FROM`, `S3_BUCKET`. Set `NEXTAUTH_URL` and `TEAM_EMAIL` too (their fallbacks are `localhost` and a placeholder inbox).
+
+Still DFS-specific in source (a fork edits these by hand today):
+- `src/app/layout.tsx` — `metadataBase` is DFS's Molly URL, so link previews (Open Graph cards) of a fork point at DFS's host.
+- `src/lib/memo-render.ts` — `INTERNAL_HOSTS` lists DFS's Molly hosts; add your own host so links to your instance are hidden on memo share pages.
+- `src/lib/digest-extraction.ts` — the digest drafting prompt and its section guide are written for DFS's team ("DFS's own funds", research and programmes).
+- `src/components/layout/sidebar.tsx` and `src/app/from-dfs/` — the founder menu item "From DFS" and its `/from-dfs` URL (the page title already uses the org name).
+- A few admin strings name DFS directly: the memo sharing panel ("Every DFS admin…", "Links for people outside DFS") and the broadcast subject placeholder.
+- `src/app/api/mcp/marge/route.ts` and `src/lib/marge-tools/types.ts` — Marge's error text and URL fallback name DFS's Molly host (only matters if you run Marge).
+- `src/lib/pdf.ts`, `src/lib/email.ts` and `src/app/globals.css` — DFS brand colours and fonts for update PDFs, emails, share links and the LP portal.
 
 Theming stays a source edit by design (not yet runtime-configurable):
 - Replace `public/brand/*` assets and `public/favicon.ico` with your own
@@ -157,4 +168,4 @@ git config core.hooksPath scripts/hooks
 cp .confidential-terms.example .confidential-terms   # then edit in your real terms
 ```
 
-`core.hooksPath` is local repo config, not committed, so this runs once per clone. `.confidential-terms` is gitignored — the real list never ships. The hook no-ops with a note if `.confidential-terms` doesn't exist yet. A genuine false positive can be bypassed with `git commit --no-verify`; set `CONFIDENTIAL_WARN_ONLY=1` to downgrade the hook to warn-only.
+`core.hooksPath` is local repo config, not committed, so this runs once per clone. `.confidential-terms` is gitignored — the real list never ships. The hook no-ops with a note if `.confidential-terms` doesn't exist yet, and the copied example has no active terms until you add your own. Matching is case-insensitive and whole-word on added lines only; commit messages and file names are not checked, so keep those clean by hand. A genuine false positive can be bypassed with `git commit --no-verify`; set `CONFIDENTIAL_WARN_ONLY=1` to downgrade the hook to warn-only.

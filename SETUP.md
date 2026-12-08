@@ -4,9 +4,11 @@ This guide walks you through getting the platform running from scratch.
 
 ## Prerequisites
 
-- **Node.js** 18+ (recommended: 20 LTS)
-- **PostgreSQL** 15+ with the `pgvector` extension
+- **Node.js** 22 or later (Vercel no longer builds new deployments on Node 20)
+- **PostgreSQL** 15+ (no extensions needed)
 - **npm** (comes with Node.js)
+
+Forking Molly for your own firm? Read **Fork Configuration** in `README.md` first: a handful of environment variables rename the organisation, the admin email domain and the logos, and the README lists what still needs a source edit.
 
 ## 1. Install dependencies
 
@@ -33,14 +35,12 @@ You need a PostgreSQL database. Two easy options:
 **Option A — Neon (free, hosted):**
 1. Go to [neon.tech](https://neon.tech) and create a free account.
 2. Create a new project.
-3. Enable the `pgvector` extension: run `CREATE EXTENSION IF NOT EXISTS vector;` in the SQL editor.
-4. Copy the connection string into `DATABASE_URL`.
+3. Copy the connection string into `DATABASE_URL`.
 
 **Option B — Local Postgres:**
 1. Install PostgreSQL locally.
-2. Create a database: `createdb dfslab`
-3. Enable pgvector: `CREATE EXTENSION IF NOT EXISTS vector;`
-4. Set `DATABASE_URL=postgresql://youruser:yourpassword@localhost:5432/dfslab`
+2. Create a database: `createdb molly`
+3. Set `DATABASE_URL=postgresql://youruser:yourpassword@localhost:5432/molly`
 
 ### Auth secret (required)
 
@@ -52,11 +52,13 @@ openssl rand -base64 32
 
 Paste the result into `AUTH_SECRET`.
 
-Set `NEXTAUTH_URL=http://localhost:3000` for local development.
+Set `NEXTAUTH_URL=http://localhost:3000` for local development. In production set it to your canonical URL: links in emails, Slack posts, Marge replies and webhook addresses are built from it.
+
+Set `CRON_SECRET` to another random value (`openssl rand -hex 32`). Vercel Cron sends it as `Authorization: Bearer <value>` to the daily jobs in `vercel.json` (reminders, metric alerts, scheduled publishing, the optional sheet syncs and the Granola sweep); without it those jobs refuse to run.
 
 ### Google OAuth (required for admin login)
 
-This lets Molly team members sign in with their `@dfslab.net` Google accounts.
+This lets your team sign in with Google accounts on your admin email domain. Set that domain in `NEXT_PUBLIC_ADMIN_EMAIL_DOMAIN` (no `@`; comma-separate several). Unset, it defaults to DFS's own domain, so a fork must set it.
 
 1. Go to [Google Cloud Console](https://console.cloud.google.com/apis/credentials).
 2. Create a new project (or use an existing one).
@@ -74,9 +76,9 @@ For storing uploaded documents and logos. Works with AWS S3, Cloudflare R2, or M
 
 **Cloudflare R2 (recommended — free egress):**
 1. Go to [Cloudflare dashboard](https://dash.cloudflare.com) > R2.
-2. Create a bucket called `dfslab-uploads`.
+2. Create a bucket (any name, for example `molly-uploads`).
 3. Create an API token with read/write access to the bucket.
-4. Fill in `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, and `S3_BUCKET`.
+4. Fill in `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, and `S3_BUCKET` (always set the bucket name: the code's fallback is DFS's own bucket name).
 
 **AWS S3:**
 1. Create an S3 bucket.
@@ -122,6 +124,8 @@ Both share the same read-only service account (`GOOGLE_SA_EMAIL` / `GOOGLE_SA_PR
 spreadsheet with that service account's email address individually. See `.env.example` for the full list of
 variables and what each one does.
 
+`SHEETS_SYNC_APPLY_ENABLED` gates real writes from the **deals** sync the same way: unset, the deals sync runs dry-run previews only. It was added after a sync created duplicate deal rows; set it to `"true"` only once the sheet's stable-ID column is linked to every existing deal (see the comment in `src/lib/sheet-sync-runner.ts`).
+
 > **The two spreadsheets can have nearly identical file names in Drive.** Always identify and configure them
 > by their ID (the long token in the URL between `/d/` and `/edit`), never by title — pasting the wrong ID into
 > the wrong variable silently points one sync at the other sheet's data.
@@ -138,15 +142,20 @@ variables and what each one does.
 1. Go to [resend.com](https://resend.com) and create a free account.
 2. Verify your sending domain (or use Resend's test domain for development).
 3. Create an API key and paste it into `RESEND_API_KEY`.
-4. Set `EMAIL_FROM` to your verified sender address.
+4. Set `EMAIL_FROM` to your verified sender address (for example `Molly <noreply@yourdomain.com>`). Unset, Molly sends from DFS's own address, which Resend will refuse for any other account.
 5. Set `TEAM_EMAIL` to the inbox that receives team notifications (new applications, published updates). If unset, Molly falls back to a placeholder address, so set it in every real deployment.
-6. Optional: set `BROADCAST_COPY_EMAIL` to an inbox that should get one `[Copy]` of every portfolio broadcast, with the recipient count (sent on the first send only, never on retries; unset means no copy). Broadcasts go out as "<first name> at <ORG_NAME>" from the address in `BROADCAST_EMAIL_FROM` (default `hello@dfs.vc`), with replies to the sender and `TEAM_EMAIL`; `BROADCAST_EMAIL_FROM` is the whole sender only when the admin has no name.
+6. Optional: set `BROADCAST_COPY_EMAIL` to an inbox that should get one `[Copy]` of every portfolio broadcast, with the recipient count (sent on the first send only, never on retries; unset means no copy). Broadcasts go out as "<first name> at <ORG_NAME>" from the address in `BROADCAST_EMAIL_FROM` (default: DFS's own `hello@` address, so a fork must set it), with replies to the sender and `TEAM_EMAIL`; `BROADCAST_EMAIL_FROM` is the whole sender only when the admin has no name.
+7. Set `SUPPORT_EMAIL` to the contact address shown on the public `/investors` page, the set-password page and the rejection email (default: DFS's support address).
 
-### OpenAI (optional — for AI chatbot)
+### Anthropic (optional — AI drafting)
 
-1. Go to [platform.openai.com](https://platform.openai.com) and create an API key.
-2. Paste it into `OPENAI_API_KEY`.
-3. The chatbot works without this — it will show a "not configured" message until you add the key.
+1. Create an API key at [console.anthropic.com](https://console.anthropic.com) and paste it into `ANTHROPIC_API_KEY`.
+2. It powers the weekly digest draft (from pasted notes or Granola calls) and, when `TEXT_FIGURES` is set, reading figures out of an update's text. Without the key, drafting a digest fails with an error and "Find figures" never appears; everything else works.
+3. `TEXT_FIGURES` (optional, off by default): `admins` lets admins use "Find figures" on updates written in Molly and see the figures list after publishing; `on` also offers it to founders after they publish. Unset or anything else = off. Each read is one small Claude call.
+
+### Metric alerts (optional tuning)
+
+The daily alerts job flags a metric that moved by 20% or more since its previous value. Set `METRIC_ALERT_CHANGE_PCT` (a number, for example `30`) to change the threshold.
 
 ### Optional integrations
 
@@ -204,14 +213,16 @@ Open [http://localhost:3000](http://localhost:3000).
 ## 5. Create your first admin account
 
 1. Go to `http://localhost:3000/login`.
-2. Click "Sign in with Google" using a `@dfslab.net` account.
+2. Click "Sign in with Google" using an account on your admin email domain (`NEXT_PUBLIC_ADMIN_EMAIL_DOMAIN`).
 3. The system will automatically create your admin account.
+
+Optional: `npx tsx prisma/seed.ts` adds the service-provider categories and a few placeholder providers (Acme ...) so the Providers directory is not empty. (`npm run db:seed` calls `ts-node`, which is not installed; use the `tsx` line instead.)
 
 Admins sign in with Google only; password sign-in is refused for any account with the ADMIN role. There is no dev bootstrap route or seeded admin password. Local dev needs a Google OAuth client and an account on your admin email domain.
 
 ## 5b. LP Fund-Report Portal (optional — one-time import)
 
-The LP portal (`/lp`) needs no setup to run — its tables are dormant until an admin creates a fund via `/admin/funds`. If you're bootstrapping DFS Lab's own data (or a fork's equivalent investment tracker), there's a one-time importer:
+The LP portal (`/lp`) needs no setup to run — its tables are dormant until an admin creates a fund via `/admin/funds`. If you're bootstrapping DFS's own data (or a fork's equivalent investment tracker), there's a one-time importer:
 
 ```bash
 # Dry-run (default) — parses, validates, and prints what WOULD be written. Touches nothing.
@@ -244,6 +255,8 @@ git config core.hooksPath scripts/hooks
 cp .confidential-terms.example .confidential-terms   # then edit in your real terms
 ```
 
+The copied file has no active terms (the examples are commented out), so the hook blocks nothing until you add your own lines. Matching is case-insensitive and whole-word, on added lines only; it does not check commit messages or file names, so keep those clean by hand. Don't list the placeholders themselves (Acme, example.com, FUND1) or plain English words.
+
 See the "Confidentiality & synthetic-data convention" at the top of `docs/IMPLEMENTATION_PLAN.md` for the full rule, and `scripts/hooks/pre-commit` for what the hook checks. `.confidential-terms` never gets committed; a false positive can be bypassed with `git commit --no-verify`.
 
 ---
@@ -255,7 +268,7 @@ See the "Confidentiality & synthetic-data convention" at the top of `docs/IMPLEM
 1. Push your code to GitHub.
 2. Import the repo in [vercel.com](https://vercel.com).
 3. Add all environment variables from `.env.local` to the Vercel project settings.
-4. Set `NEXTAUTH_URL` to your production URL (e.g. `https://portfolio.dfslab.net`).
+4. Set `NEXTAUTH_URL` to your production URL (e.g. `https://portfolio.example.com`).
 5. Update your Google OAuth redirect URI to include the production callback URL.
 6. Deploy.
 
@@ -271,8 +284,10 @@ See the "Confidentiality & synthetic-data convention" at the top of `docs/IMPLEM
 | Neon Postgres (free tier) | $0 |
 | Cloudflare R2 | ~$1-5/mo |
 | Resend (free tier, 3k emails/mo) | $0 |
-| OpenAI API (pay-as-you-go) | ~$10-50/mo |
-| **Total** | **~$25-75/mo** |
+| Anthropic API (pay-as-you-go, digest drafting) | low single digits/mo |
+| **Total** | **~$21-30/mo** |
+
+Optional Granola intake needs a Granola plan with API access; Slack and Marge add no cost on Molly's side.
 
 ---
 
@@ -286,8 +301,11 @@ src/
       companies/          # Company CRUD + metrics + updates
       updates/            # Update CRUD + comments + PDF
       documents/          # File upload/download
-      admin/              # Admin-only endpoints (approvals, dashboard)
-      ai/                 # AI chatbot endpoint
+      admin/              # Admin-only endpoints (approvals, dashboard, digest, funds, settings)
+      cron/               # Daily jobs called by Vercel Cron (see vercel.json)
+      lp/                 # LP portal sign-in (one-time email code)
+      mcp/marge/          # Optional Marge connection (off unless MARGE_MCP_MODE is set)
+      webhooks/granola/   # Optional Granola call intake
     login/                # Login page
     signup/               # Founder sign-up page
     set-password/         # Password setup page
@@ -295,7 +313,9 @@ src/
     dashboard/            # Founder dashboard
     company/              # Founder company profile + metrics pages
     updates/              # Founder update pages (create, view, download)
-    admin/                # Admin pages (dashboard, approvals, companies, chat)
+    admin/                # Admin pages (home, approvals, companies, memos = Pipeline, board, funds, settings ...)
+    lp/                   # LP portal (library and report pages)
+    share/                # Investor share links (no sign-in)
   components/
     ui/                   # Reusable UI components (Button, Input, Card, etc.)
     layout/               # Layout components (Sidebar, AppShell, PageHeader)
@@ -305,7 +325,8 @@ src/
     db.ts                 # Prisma client
     email.ts              # Email sending (Resend)
     s3.ts                 # S3 file storage
-    ai.ts                 # OpenAI RAG integration
+    org.ts                # Fork configuration (organisation name, admin domain, logo)
+    digest-extraction.ts  # Anthropic digest drafting
     pdf.ts                # Investor update PDF/HTML generation
     utils.ts              # General utilities
   types/                  # TypeScript type definitions

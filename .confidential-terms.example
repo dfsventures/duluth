@@ -1,16 +1,31 @@
 # Copy this file to .confidential-terms (gitignored) and add the REAL terms,
 # one per line. The pre-commit hook (scripts/hooks/pre-commit) blocks any commit
 # whose staged additions contain one. This .example is committed; .confidential-terms
-# is NEVER committed. Matching is case-insensitive, substring, additions-only.
+# is NEVER committed.
+#
+# How matching works: case-insensitive, WHOLE WORD (grep -iwF), added lines only.
+# "Acme" blocks "Acme" and "Acme's" but not "Acmeville". A multi-word line
+# ("Jane Founder") matches only that exact phrase, so also list a distinctive
+# surname on its own if it could appear alone. Lines starting with # are ignored.
+# The hook does not check commit messages or file names: keep those clean by hand.
 #
 # Categories to populate with your real values:
 #   - portfolio company names and their known aliases
-#   - fund / vehicle names / labels
-#   - founder and LP personal names
+#   - fund / vehicle / SPV codes and labels
+#   - founder, LP and team-member personal names (first names if distinctive)
+#   - personal email addresses (yours included) and phone numbers
 #   - vetted-vendor firm names and contact emails
+#   - internal Slack channel names and workspace / channel ids
+#   - internal hostnames, project ids, bucket names and spreadsheet ids
 #
-# Example entries (synthetic — replace, do not commit real ones here):
-Acme
-AcmeHQ
-example.com
-FUND1
+# Do NOT list the placeholders the convention asks you to use (Acme, example.com,
+# FUND1, Fund A ...): listing them would block every commit that uses them.
+# Avoid plain English words (a company named after a common word): they block
+# ordinary prose. Prefer the company's distinctive alias or domain instead.
+#
+# Example entries (synthetic, shown commented out; replace with your real ones):
+# Initrode Holdings
+# initrode.example
+# Jane Q. Founder
+# FUNDX-SPV-PRIVATE
+# private-channel-name
