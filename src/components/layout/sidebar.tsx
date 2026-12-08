@@ -43,13 +43,15 @@ import { CompanySwitcher } from "@/components/ui/company-switcher";
 import { useCompany } from "@/context/company-context";
 import { ADMIN_DASHBOARD, ADMIN_NAV_GROUPS } from "@/lib/admin-nav";
 import { openCommandPalette } from "./command-palette";
+import { ORG_NAME } from "@/lib/org";
 
 // Part 11, WS28 (Q33-B) — recurring actions first, setup-once items pushed down.
 const founderNav = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Updates", href: "/updates", icon: FileText },
-  // Read-only view of DFS broadcasts targeted at the selected company.
-  { label: "From DFS", href: "/from-dfs", icon: Megaphone },
+  // Read-only view of the firm's broadcasts targeted at the selected company. The label follows
+  // ORG_NAME ("From DFS" by default); the /from-dfs URL stays (Part 48 WS190: not worth a redirect).
+  { label: `From ${ORG_NAME}`, href: "/from-dfs", icon: Megaphone },
   { label: "Metrics", href: "/company/metrics", icon: BarChart3 },
   // Part 29, WS68 (JC-CT-C) — sits with Metrics in the analytical/modeling
   // cluster, not the "manage your records" cluster below. Deliberately

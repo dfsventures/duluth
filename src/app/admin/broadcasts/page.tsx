@@ -12,6 +12,7 @@ import { formatDate } from "@/lib/utils";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { ModalDialog as Modal } from "@/components/ui/dialog";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
+import { ORG_NAME } from "@/lib/org";
 
 interface Broadcast {
   id: string;
@@ -199,7 +200,7 @@ export default function AdminBroadcastsPage() {
               required
               value={newSubject}
               onChange={(e) => setNewSubject(e.target.value)}
-              placeholder="e.g. A quick update from the DFS team"
+              placeholder={`e.g. A quick update from the ${ORG_NAME} team`}
             />
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">

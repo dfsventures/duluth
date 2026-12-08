@@ -12,41 +12,43 @@ export const DIGEST_MODEL = "claude-sonnet-5-5";
 
 // Sections sort by topic only; status ("closed", "waiting on") lives in the sentence.
 // `guide` is what the model reads to place each item. Order is the email order.
+// The section set is written for DFS's team (research and programmes, team life);
+// a fork may want to edit the headings and guides to fit its own work.
 export const SECTION_DEFS = [
   {
     id: "fund",
     heading: "Fund and LPs",
     guide:
-      "DFS's own funds and the money going into them: LP conversations and fundraising, capital calls, fund vehicles (including funds DFS runs with a partner), fund documents and expense treatment, LP lists and one-pagers.",
+      `${ORG_NAME}'s own funds and the money going into them: LP conversations and fundraising, capital calls, fund vehicles (including funds ${ORG_NAME} runs with a partner), fund documents and expense treatment, LP lists and one-pagers.`,
   },
   {
     id: "portfolio",
     heading: "Portfolio and deals",
     guide:
-      "Named companies DFS has invested in or is evaluating: performance, raises, due diligence, side letters, closings, SAFEs, tranches, founder inbounds.",
+      `Named companies ${ORG_NAME} has invested in or is evaluating: performance, raises, due diligence, side letters, closings, SAFEs, tranches, founder inbounds.`,
   },
   {
     id: "research",
     heading: "Research and programmes",
     guide:
-      "DFS's own research, surveys, grants and partnerships not tied to one portfolio company: surveys, fieldwork, observatories, grant work, MOUs, funder and partner conversations.",
+      `${ORG_NAME}'s own research, surveys, grants and partnerships not tied to one portfolio company: surveys, fieldwork, observatories, grant work, MOUs, funder and partner conversations.`,
   },
   {
     id: "team",
     heading: "Team and tools",
-    guide: "How DFS runs itself: internal tools, the website, costs, process changes the team needs to know about.",
+    guide: `How ${ORG_NAME} runs itself: internal tools, the website, costs, process changes the team needs to know about.`,
   },
   {
     id: "news",
     heading: "Market news",
     guide:
-      "Things that happened outside DFS with no DFS action attached: regulation, macro trends, ecosystem rounds, competitor news. Never anything a DFS person did or will do.",
+      `Things that happened outside ${ORG_NAME} with no ${ORG_NAME} action attached: regulation, macro trends, ecosystem rounds, competitor news. Never anything a ${ORG_NAME} person did or will do.`,
   },
   {
     id: "travel",
     heading: "Travel, talks and events",
     guide:
-      "Where DFS people are going, speaking or showing up: who, where, when and what for. What a trip produced goes in the topic section that owns it.",
+      `Where ${ORG_NAME} people are going, speaking or showing up: who, where, when and what for. What a trip produced goes in the topic section that owns it.`,
   },
   {
     id: "life",
@@ -187,11 +189,11 @@ ${SECTION_DEFS.map((s) => `- id: "${s.id}", heading: "${s.heading}"${s.guide ? `
 Place every fact from the notes in exactly one section. To choose, take the first question that is a yes:
 1. Is it personal and not about work? Team life.
 2. Is it about where someone is going, speaking or attending (the trip, talk or event itself)? Travel, talks and events.
-3. Is it about the mechanics of a DFS fund, its LPs or its expenses? Fund and LPs.
-4. Is it about a named company DFS has invested in or is evaluating? Portfolio and deals.
-5. Is it DFS's own research, survey, grant or partnership? Research and programmes.
-6. Is it about how DFS runs internally? Team and tools.
-7. Did it happen outside DFS, with no DFS action attached? Market news.
+3. Is it about the mechanics of a ${ORG_NAME} fund, its LPs or its expenses? Fund and LPs.
+4. Is it about a named company ${ORG_NAME} has invested in or is evaluating? Portfolio and deals.
+5. Is it ${ORG_NAME}'s own research, survey, grant or partnership? Research and programmes.
+6. Is it about how ${ORG_NAME} runs internally? Team and tools.
+7. Did it happen outside ${ORG_NAME}, with no ${ORG_NAME} action attached? Market news.
 Never repeat a fact in a second section. Never move an item into a section it does not fit just to fill it; an empty section is fine and is left out of the email. Only call something done if the notes say it is done.
 
 Leave out entirely: travel logistics (flights, hotels, what is covered), scheduling of internal calls, calendar or tool-invite housekeeping, who needs briefing before an event, next-step lists (action items go in "items", not in sections), and anything with no outcome or decision (e.g. "a list was reviewed").

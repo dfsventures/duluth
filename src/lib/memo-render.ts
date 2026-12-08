@@ -5,11 +5,12 @@
 import MarkdownIt from "markdown-it";
 import { safeUrl } from "@/lib/broadcast-html";
 import type { MemoCitation } from "@/lib/memos";
+import { SITE_URL } from "@/lib/org";
 
 export type MemoSurface = "app" | "share";
 
 // JC-MM-D. A host matches if it equals an entry or is a subdomain of it ("acme.notion.site").
-export const INTERNAL_HOSTS = [
+const BASE_INTERNAL_HOSTS = [
   "molly.dfs.vc",
   "molly.dfslab.net",
   "granola.ai",
@@ -18,7 +19,27 @@ export const INTERNAL_HOSTS = [
   "docs.google.com",
   "drive.google.com",
   "slack.com",
-] as const;
+];
+
+function configuredHost(url: string | undefined): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+// Part 48 (WS190): plus this deployment's own host (NEXTAUTH_URL, and NEXT_PUBLIC_SITE_URL's host via
+// SITE_URL), so a fork's links to itself are stripped on share pages too. On DFS both resolve to a
+// host already listed, so the list is unchanged.
+export const INTERNAL_HOSTS: readonly string[] = [
+  ...new Set(
+    [...BASE_INTERNAL_HOSTS, configuredHost(process.env.NEXTAUTH_URL), configuredHost(SITE_URL)].filter(
+      (h): h is string => !!h
+    )
+  ),
+];
 
 export function isInternalHost(host: string): boolean {
   const h = host.toLowerCase().replace(/\.$/, "");

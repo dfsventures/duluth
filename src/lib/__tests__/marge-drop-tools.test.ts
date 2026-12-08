@@ -84,7 +84,7 @@ vi.mock("@/lib/db", () => {
   };
   return { db };
 });
-vi.mock("@/lib/org", () => ({ isAdminEmailDomain: (e: string) => e.toLowerCase().endsWith("@example.com") }));
+vi.mock("@/lib/org", () => ({ isAdminEmailDomain: (e: string) => e.toLowerCase().endsWith("@example.com"), SITE_URL: "https://molly.dfs.vc", SITE_HOST: "molly.dfs.vc" }));
 const audit = vi.hoisted(() => ({ logAdminAction: vi.fn() }));
 vi.mock("@/lib/audit", () => audit);
 const limiter = vi.hoisted(() => ({ checkRateLimit: vi.fn(async () => true) }));

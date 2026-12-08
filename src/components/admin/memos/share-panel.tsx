@@ -6,6 +6,7 @@ import { ModalSheet } from "@/components/ui/sheet";
 import { toast } from "@/lib/toast";
 import { ShareLinksSection } from "./share-links-section";
 import { ownerLabel, readError, type MemoView } from "./types";
+import { ORG_NAME } from "@/lib/org";
 
 /**
  * Sharing, in a Sheet. The owner sets "Share with team" (visibility PRIVATE or TEAM); everyone else
@@ -49,7 +50,7 @@ export function SharePanel({ memo, onClose, onChanged }: { memo: MemoView; onClo
               <span className="block text-sm font-medium text-foreground">Share with team</span>
               <span className="block text-xs text-muted-foreground">
                 {team
-                  ? "Every DFS admin can read this memo and edit its sections. Only the owner changes sharing."
+                  ? `Every ${ORG_NAME} admin can read this memo and edit its sections. Only the owner changes sharing.`
                   : "Private to the owner. Nobody else in Molly can see it."}
               </span>
             </span>

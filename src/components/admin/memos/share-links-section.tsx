@@ -10,6 +10,7 @@ import { EXPIRY_OPTIONS, expiryFromDays } from "@/lib/expiry-options";
 import { formatDate } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 import { readError } from "./types";
+import { ORG_NAME } from "@/lib/org";
 
 interface LinkRow {
   id: string;
@@ -105,7 +106,7 @@ export function ShareLinksSection({ memoId }: { memoId: string }) {
   return (
     <div className="space-y-4">
       <div>
-        <h3 className="font-display text-sm font-semibold text-foreground">Links for people outside DFS</h3>
+        <h3 className="font-display text-sm font-semibold text-foreground">{`Links for people outside ${ORG_NAME}`}</h3>
         <p className="mt-1 text-xs text-muted-foreground">
           Anyone with a link can read the sections marked &quot;Include in share links&quot;. No sign-in. The link always shows the latest text.
         </p>

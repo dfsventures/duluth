@@ -10,6 +10,22 @@ export const ORG_NAME = process.env.NEXT_PUBLIC_ORG_NAME || "DFS";
  *  brand copy and forks can still diverge. */
 export const ORG_FULL_NAME = process.env.NEXT_PUBLIC_ORG_NAME || "DFS";
 
+/** The app's public base URL (no trailing slash), for link previews (metadataBase)
+ *  and messages that name the host. Optional: DFS's canonical host is the default,
+ *  so an unconfigured deploy is unchanged. A fork sets NEXT_PUBLIC_SITE_URL.
+ *  (Deliberately not NEXTAUTH_URL: DFS's value there is not confirmed to be this
+ *  exact host, and DFS's output must not change — Part 48 WS190 step 1.) */
+export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://molly.dfs.vc").replace(/\/+$/, "");
+
+/** The host of SITE_URL, e.g. "molly.dfs.vc". */
+export const SITE_HOST = (() => {
+  try {
+    return new URL(SITE_URL).host;
+  } catch {
+    return SITE_URL.replace(/^[a-z]+:\/\//i, "");
+  }
+})();
+
 /** Email domains granted admin access via Google OAuth. The env var takes a
  *  comma-separated list (e.g. "dfs.vc,example.org"); a leading "@" on any
  *  entry is ignored. */

@@ -10,7 +10,7 @@ type Row = Record<string, any>;
 const h = vi.hoisted(() => ({ holder: { db: null as any }, audit: vi.fn(), emailCalls: vi.fn(), limiter: vi.fn(async () => true), auth: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ auth: () => h.auth() }));
 vi.mock("@/lib/db", () => ({ db: new Proxy({}, { get: (_t, k) => h.holder.db[k as string] }) }));
-vi.mock("@/lib/org", () => ({ isAdminEmailDomain: (e: string) => e.endsWith("@dfs.example") || e.endsWith("@example.com") }));
+vi.mock("@/lib/org", () => ({ isAdminEmailDomain: (e: string) => e.endsWith("@dfs.example") || e.endsWith("@example.com"), SITE_URL: "https://molly.dfs.vc", SITE_HOST: "molly.dfs.vc" }));
 vi.mock("@/lib/audit", () => ({ logAdminAction: (...a: unknown[]) => h.audit(...a) }));
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: () => h.limiter() }));
 vi.mock("@/lib/email", () => new Proxy({}, { get: () => h.emailCalls }));

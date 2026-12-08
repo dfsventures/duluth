@@ -129,9 +129,10 @@ MIT — free to use, fork, and modify. See [LICENSE](./LICENSE) for details.
 
 ### Fork Configuration
 
-A fork can rename the deployment with env vars only — no source edits needed for these five:
+A fork can rename the deployment with env vars only — no source edits needed for these six:
 
-- `NEXT_PUBLIC_ORG_NAME` — organization display name in UI copy, page titles, and emails (default `"DFS"`)
+- `NEXT_PUBLIC_ORG_NAME` — organization display name in UI copy, page titles, emails, the founder menu item "From …", the memo sharing panel, the broadcast subject placeholder and the weekly-digest drafting prompt (default `"DFS"`)
+- `NEXT_PUBLIC_SITE_URL` — the deployment's public URL, used for link previews (Open Graph `metadataBase`) and the host named in Marge's sign-in message (default `"https://molly.dfs.vc"`). Links to this host and to `NEXTAUTH_URL`'s host are hidden on memo share pages, like DFS's own hosts.
 - `NEXT_PUBLIC_ADMIN_EMAIL_DOMAIN` — email domain(s) granted admin access via Google OAuth, no leading `@`, comma-separate several (default `"dfs.vc"`)
 - `EMAIL_LOGO_PATH` — path under `public/` to the logo shown in transactional email headers (default `"/brand/molly-email-wordmark.png"`; a single opaque image, 158×58 shown at 79×29 — a fork's replacement should match those proportions to avoid letterboxing). Keep it under `public/brand/`: email clients fetch it with no session.
 - `ORG_LOGO_PATH` — path under `public/` to the logo shown in the LP portal header (default `"/brand/dfs-logo-primary.png"`). Server-side only (the LP layout is a Server Component), so no `NEXT_PUBLIC_` prefix and no rebuild needed — drop your own file in `public/brand/` and point this at it.
@@ -142,12 +143,8 @@ A fork can rename the deployment with env vars only — no source edits needed f
 A fork must also set these, because their fallbacks are DFS's own addresses and names (see SETUP.md): `EMAIL_FROM`, `BROADCAST_EMAIL_FROM`, `S3_BUCKET`. Set `NEXTAUTH_URL` and `TEAM_EMAIL` too (their fallbacks are `localhost` and a placeholder inbox).
 
 Still DFS-specific in source (a fork edits these by hand today):
-- `src/app/layout.tsx` — `metadataBase` is DFS's Molly URL, so link previews (Open Graph cards) of a fork point at DFS's host.
-- `src/lib/memo-render.ts` — `INTERNAL_HOSTS` lists DFS's Molly hosts; add your own host so links to your instance are hidden on memo share pages.
-- `src/lib/digest-extraction.ts` — the digest drafting prompt and its section guide are written for DFS's team ("DFS's own funds", research and programmes).
-- `src/components/layout/sidebar.tsx` and `src/app/from-dfs/` — the founder menu item "From DFS" and its `/from-dfs` URL (the page title already uses the org name).
-- A few admin strings name DFS directly: the memo sharing panel ("Every DFS admin…", "Links for people outside DFS") and the broadcast subject placeholder.
-- `src/app/api/mcp/marge/route.ts` and `src/lib/marge-tools/types.ts` — Marge's error text and URL fallback name DFS's Molly host (only matters if you run Marge).
+- `src/lib/digest-extraction.ts` — the digest's section set (research and programmes, team life, the riddle) is written for DFS's team; the firm name in it follows `NEXT_PUBLIC_ORG_NAME`.
+- `src/app/from-dfs/` — the founder page's `/from-dfs` URL (its menu label and title follow the org name).
 - `src/lib/pdf.ts`, `src/lib/email.ts` and `src/app/globals.css` — DFS brand colours and fonts for update PDFs, emails, share links and the LP portal.
 
 Theming stays a source edit by design (not yet runtime-configurable):

@@ -1,7 +1,7 @@
 {
   "name": "duluth",
   "version": "1.0.0",
-  "description": "DFS Lab portfolio management platform",
+  "description": "Molly, a portfolio platform for investment teams",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -16,12 +16,12 @@
     "db:studio": "prisma studio",
     "shoot": "tsx scripts/visual/shoot.ts",
     "shoot:mock": "node scripts/visual/shoot-mock.cjs",
-    "db:seed":"ts-node --compiler-options '{\"module\":\"CommonJS\"}' prisma/seed.ts",
+    "db:seed": "tsx prisma/seed.ts",
     "postinstall": "prisma generate"
   },
   "repository": {
     "type": "git",
-    "url": "http://local_proxy@127.0.0.1:23377/git/josephbenson/duluth"
+    "url": "https://github.com/dfsventures/duluth"
   },
   "keywords": [],
   "author": "",

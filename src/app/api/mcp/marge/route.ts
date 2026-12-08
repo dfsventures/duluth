@@ -14,6 +14,7 @@ import {
   margePortcoToolsEnabled,
 } from "@/lib/marge-tools/tiers";
 import { DROP_SENTENCES } from "@/lib/marge-tools/drop-contract";
+import { SITE_HOST } from "@/lib/org";
 
 // Part 39 (WS123). Public in route-access.ts for exactly this path; the signed assertion is the
 // real gate. Order matters: the kill switch, then the body size, then the signature, and only
@@ -27,7 +28,7 @@ const MAX_BODY = 64_000;
 const maxBody = () => (margeMemoToolsEnabled() || margePortcoToolsEnabled() ? MARGE_MEMO_MAX_BODY : MAX_BODY);
 
 const PRINCIPAL_MESSAGES = {
-  unknown_user: "Molly doesn't know your Google account. Sign in to molly.dfs.vc with Google once.",
+  unknown_user: `Molly doesn't know your Google account. Sign in to ${SITE_HOST} with Google once.`,
   identity_conflict: "Molly can't match your Google account to your Molly user. Ask an admin to check it.",
   not_admin: "You don't have admin access in Molly.",
   not_approved: "You don't have admin access in Molly.",

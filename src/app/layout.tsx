@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Space_Grotesk, IBM_Plex_Sans, JetBrains_Mono, Inter } from "next/font/google";
 import { PRE_PAINT_SCRIPT } from "@/lib/look";
 import "./globals.css";
-import { ORG_NAME, ORG_FULL_NAME } from "@/lib/org";
+import { ORG_NAME, ORG_FULL_NAME, SITE_URL } from "@/lib/org";
 import { SessionProvider } from "next-auth/react";
 import { CompanyProvider } from "@/context/company-context";
 import { Toaster } from "@/components/ui/toaster";
@@ -43,7 +43,7 @@ const DESCRIPTION = `Molly is ${ORG_FULL_NAME}'s portfolio platform. Founders po
 const OG_ALT = `Molly, from ${ORG_FULL_NAME}`;
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://molly.dfs.vc"),
+  metadataBase: new URL(SITE_URL),
   title: { default: ROOT_TITLE, template: "%s | Molly" },
   description: DESCRIPTION,
   icons: {

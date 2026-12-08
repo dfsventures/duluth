@@ -1,4 +1,5 @@
 // Part 39 (WS121). Shared shapes for the Marge tool functions. No database access here.
+import { SITE_URL } from "@/lib/org";
 
 export interface ToolOutput {
   /** What the model reads. Plain text; founder-written or meeting-derived text sits in labelled blocks. */
@@ -19,7 +20,7 @@ export class ToolError extends Error {
 
 /** The one place Molly's public origin is read for links in tool results. */
 export function mollyOrigin(): string {
-  return (process.env.NEXTAUTH_URL || "https://molly.dfs.vc").replace(/\/+$/, "");
+  return (process.env.NEXTAUTH_URL || SITE_URL).replace(/\/+$/, "");
 }
 export const companyUrl = (id: string) => `${mollyOrigin()}/admin/companies/${id}`;
 /** An update's own page (/updates/<id>); admins can open it for any company's update. */
