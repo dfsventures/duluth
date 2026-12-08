@@ -270,11 +270,14 @@ export async function PATCH(
           ? await tx.update.update({ where: { id }, data })
           : await tx.update.findUniqueOrThrow({ where: { id } });
 
-      if (Array.isArray(body.metricValues) && body.metricValues.length > 0) {
+      // B-368: an explicit list — even an empty one (every box cleared) — replaces the update's figures.
+      // No `metricValues` field at all (title-only saves, publish, schedule) leaves them alone.
+      if (Array.isArray(body.metricValues)) {
         // Remove old metric values for this update and replace with new ones.
         // A figure left unchanged keeps its provenance tag (via/quote/enteredById/
         // origin); a changed one becomes the editor's own entry.
         const old = await tx.metricValue.findMany({ where: { updateId: id } });
+        if (old.length === 0 && body.metricValues.length === 0) return result; // nothing to replace
         await tx.metricValue.deleteMany({ where: { updateId: id } });
         const incoming = body.metricValues.map(
           (mv: { metricDefinitionId: string; value: number; date: string }) => ({
@@ -285,7 +288,7 @@ export async function PATCH(
         );
         const tags = carryProvenance(old, incoming, isAdmin ? user!.id : null);
         changes = figureChanges(old, incoming);
-        await tx.metricValue.createMany({
+        if (incoming.length > 0) await tx.metricValue.createMany({
           data: incoming.map((mv: (typeof incoming)[number], i: number) => ({
             ...mv,
             updateId: id,

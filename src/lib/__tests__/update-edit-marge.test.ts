@@ -199,6 +199,65 @@ describe("PATCH audit rows (B-366, F212)", () => {
   });
 });
 
+describe("PATCH with every box cleared (B-368)", () => {
+  const two = [
+    { metricDefinitionId: "d-A", value: "5", date: new Date("2025-01-31T00:00:00Z"), via: null, quote: null, enteredById: null, origin: null },
+    { metricDefinitionId: "d-B", value: "7", date: new Date("2025-01-31T00:00:00Z"), via: null, quote: null, enteredById: null, origin: null },
+  ];
+
+  it("an explicit empty list removes the update's figures and audits the counts", async () => {
+    valueFindMany.mockResolvedValue(two);
+    const res = await call({ title: "T", metricValues: [] });
+    expect(res.status).toBe(200);
+    expect(valueDeleteMany).toHaveBeenCalledWith({ where: { updateId: "up1" } });
+    expect(valueCreateMany).not.toHaveBeenCalled();
+    expect(defFindMany).not.toHaveBeenCalled();
+    expect(vi.mocked(logAdminAction).mock.calls[0][2]!.metadata).toMatchObject({
+      metricValuesKept: 0,
+      metricValuesAdded: 0,
+      metricValuesRemoved: 2,
+      addedDefinitionIds: [],
+      removedDefinitionIds: ["d-A", "d-B"],
+    });
+  });
+
+  it("an empty list alone (no other field) still removes them", async () => {
+    valueFindMany.mockResolvedValue(two);
+    const res = await call({ metricValues: [] });
+    expect(res.status).toBe(200);
+    expect(valueDeleteMany).toHaveBeenCalledTimes(1);
+    expect(updateUpdate).not.toHaveBeenCalled();
+  });
+
+  it("no metricValues field at all leaves the figures alone", async () => {
+    valueFindMany.mockResolvedValue(two);
+    for (const body of [{ title: "T" }, { scheduledFor: null }, { body: "<p>x</p>", period: "2026-Q3" }]) {
+      updateFindUnique.mockResolvedValue({ companyId: "co-A", status: "DRAFT", sentAt: null, source: "FOUNDER", scheduledFor: null });
+      const res = await call(body);
+      expect(res.status).toBe(200);
+    }
+    expect(valueFindMany).not.toHaveBeenCalled();
+    expect(valueDeleteMany).not.toHaveBeenCalled();
+    expect(valueCreateMany).not.toHaveBeenCalled();
+    for (const c of vi.mocked(logAdminAction).mock.calls) expect(c[2]!.metadata).not.toHaveProperty("metricValuesRemoved");
+  });
+
+  it("publishing a draft (status only) leaves the figures alone", async () => {
+    updateFindUnique.mockResolvedValue({ companyId: "co-A", status: "DRAFT", sentAt: null, source: "FOUNDER", scheduledFor: null });
+    vi.mocked(publishUpdate).mockResolvedValue({ id: "up1" } as any);
+    await call({ status: "SENT" });
+    expect(valueDeleteMany).not.toHaveBeenCalled();
+  });
+
+  it("an empty list on an update with no figures writes nothing and adds no figure counts", async () => {
+    valueFindMany.mockResolvedValue([]);
+    await call({ title: "T", metricValues: [] });
+    expect(valueDeleteMany).not.toHaveBeenCalled();
+    expect(valueCreateMany).not.toHaveBeenCalled();
+    expect(vi.mocked(logAdminAction).mock.calls[0][2]!.metadata).not.toHaveProperty("metricValuesRemoved");
+  });
+});
+
 describe("update-edit-rules helpers", () => {
   it("canEditUpdate", () => {
     const now = Date.now();
