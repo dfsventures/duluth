@@ -368,7 +368,7 @@ Fix: one table with a fixed "Pending review" group above the rest (DataTable `gr
 
 **41. Raw codes and ids** · *Should fix* **[BEHAVIOUR]**
 
-Wrong: the Action column mixes readable labels ("Sign-in succeeded") with raw codes (`COMPANY_IMPORT_COMPLETED_WITH_WARNINGS…`, `MEMO_STAGE_CHANGED`); the Target column shows `Company · cmwns32ig000fbo0trxbyq4l4`, an id that means nothing. In a log you read, not grep.
+Wrong: the Action column mixes readable labels ("Sign-in succeeded") with raw codes (`COMPANY_IMPORT_COMPLETED_WITH_WARNINGS…`, `MEMO_STAGE_CHANGED`); the Target column shows `Company · c0000000000000000example`, an id that means nothing. In a log you read, not grep.
 
 Fix: Action shows a readable label from a map ("Memo stage changed"), with the raw code as a tooltip and in the Details row. Target shows the record's name when there is one ("Company A"), with the id in the tooltip. Unknown codes fall back to the code in sentence case. This changes the text shown, not the data.
 

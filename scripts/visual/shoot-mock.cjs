@@ -5,7 +5,8 @@
 const { createRequire } = require("node:module");
 const path = require("node:path");
 const fs = require("node:fs");
-const req = createRequire(path.join("/Users/josephbenson/.cache/molly-visual", "package.json"));
+const os = require("node:os");
+const req = createRequire(path.join(os.homedir(), ".cache", "molly-visual", "package.json"));
 const { chromium } = req("playwright");
 
 (async () => {

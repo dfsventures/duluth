@@ -88,7 +88,7 @@ const SHEET_VALUES: string[][] = [
   // Row 6: Net NAV — EARLY has no cell at all (undefined, not just blank string).
   ["Net NAV", "$1,000,000", "$2,500,000"],
   [],
-  // Sheet-internal, out of scope by Stephen's instruction (ground rule 5) — never read.
+  // Sheet-internal, out of scope by a DFS team member's instruction (ground rule 5) — never read.
   ["Include in CUSTOM", "TRUE", "FALSE", "TRUE"],
   [],
   // Deal table further down — a different block, located by content.

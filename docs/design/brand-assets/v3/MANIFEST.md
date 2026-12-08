@@ -6,15 +6,15 @@ Status: directions decided 2026-10-13. Nothing is installed yet and nothing is c
 Paths in the first column are relative to `docs/design/brand-assets/v3/`. `{a,b}` means one row covers each of those files.
 
 Destinations:
-- **Molly**: `/Users/josephbenson/GitHub/duluth` (Next.js app router: `src/`, `public/`).
-- **Marge**: `/Users/josephbenson/GitHub/marge` (Next.js app router at the repo root: `app/`; there is no `public/` yet). Her brand reference files go in `brand/`.
+- **Molly**: this repo (Next.js app router: `src/`, `public/`).
+- **Marge**: the Marge repo, a sibling checkout at `../marge` (Next.js app router at the repo root: `app/`; there is no `public/` yet). Her brand reference files go in `brand/`.
 
 Round 3b (2026-10-13) regenerated Marge's marks, lockups, icons, favicons, avatars, colour options and PNGs (her bubble now has a folded tail), the Molly OG card (final copy) and `family-icons`. Both wordmarks, the Molly marks, icons and email header, and the family lockups did not change.
 
 ## Read first: Molly's icons go in `public/`, not `src/app/`
 `src/middleware.ts` runs on every path except `_next/static`, `_next/image`, `favicon.ico` and `favicon.png`, and `src/lib/route-access.ts` makes only `/`, `/login`, `/signup`, `/set-password`, `/share`, `/investors`, `/lp`, `/brand` and a few API paths public. Next's file-convention icons (`src/app/icon.svg`, `src/app/apple-icon.png`) are served at `/icon.svg` and `/apple-icon.png`, which are not public, so a signed-out visitor's browser would be redirected to `/login` instead of getting the icon. Anything an outside system fetches (favicon, apple-touch, email header, OG card) must live at `public/favicon.ico` or under `public/brand/`.
 
-## Molly: install into `/Users/josephbenson/GitHub/duluth`
+## Molly: install into this repo
 
 | File | What it is for | Install as |
 |---|---|---|
@@ -54,7 +54,7 @@ twitter: { card: "summary_large_image", images: ["/brand/molly-og-card.png"] }
 | `molly/molly-mark-construction.svg`, `molly/molly-wordmark-guides.svg` | construction drawings (they carry live text labels, so they are for reading, not for shipping) |
 | `molly/brand-spec.md` | the Molly kit spec |
 
-## Marge: install into `/Users/josephbenson/GitHub/marge`
+## Marge: install into the Marge repo (`../marge`)
 
 Copy the kit into `brand/` keeping the structure, so the relative links in her spec still work:
 - `marge/` as `brand/marge/` (everything, including `png/` and `options/`)

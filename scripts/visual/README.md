@@ -22,8 +22,8 @@ Narrow a run with `--pages companies,approvals` (see PAGES in shoot.ts; `company
 
 ## One-time setup (outside the repo)
 
-Playwright is kept out of the repo, in `/Users/josephbenson/.cache/molly-visual`:
-`npm install playwright` there, then `npx playwright install chromium`.
+Playwright is kept out of the repo, in `~/.cache/molly-visual` (your home folder; both scripts look there):
+`mkdir -p ~/.cache/molly-visual && cd ~/.cache/molly-visual && npm init -y && npm install playwright`, then `npx playwright install chromium`.
 The database needs to exist once: `createdb molly_local`.
 
 ## Safety guard

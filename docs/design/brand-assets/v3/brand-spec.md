@@ -84,7 +84,7 @@ Wordmarks are outlines; never retype them. Headlines Space Grotesk 600, body IBM
 2. `src/components/ui/logo-mark.tsx`: replace the typed `_Molly` with an inline SVG of `molly/molly-wordmark.svg`, sized by height. 20px for nav, 22px for the login header. The wordmark did not change in round 3.
 3. `src/lib/email.ts`: the header image is unchanged since round 2: one image, `molly/png/molly-email-header@2x.png` installed as `public/brand/molly-email-header.png` (no `@` in a served URL), displayed 160 x 29, with alt "Molly, from DFS" (round 2 proposed "DFS Molly", which reads as a product name; the code today uses the org name). It replaces the DFS logo `<img>` plus the "Molly · Portfolio Platform" span. Make the path env-overridable like `EMAIL_LOGO_PATH`.
 4. OG: `molly/png/molly-og-card.png` (1200 x 630, new design, final copy) installed as `public/brand/molly-og-card.png` and used as the root and login `openGraph.images` (absolute URL, so `metadataBase` is needed).
-5. Marge is outside this repo. Her files go to `/Users/josephbenson/GitHub/marge` for the Slack app, the Telegram bot and marge.dfs.vc (see `MANIFEST.md` and `marge/brand-spec.md`).
+5. Marge is outside this repo. Her files go to the Marge repo (a sibling checkout, `../marge`) for the Slack app, the Telegram bot and marge.dfs.vc (see `MANIFEST.md` and `marge/brand-spec.md`).
 6. Do not retype either wordmark in CSS, do not use Clay in Molly's UI, and do not add Ochre to Molly's chrome beyond the existing attention marker.
 7. Clay is accepted: add it to the brand spec as a named token (`Clay #B56D44`, Marge's field). The product's own palette needs nothing until Marge has a UI here.
 8. Product strings (page title, meta description, login line, email footer) come from `COPY.md`.

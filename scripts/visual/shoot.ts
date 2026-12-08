@@ -10,13 +10,14 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
+import os from "node:os";
 import path from "node:path";
 import { BASE_URL, LOCAL_AUTH_SECRET, LOCAL_PORT, applyLocalEnv, localEnv } from "./env";
 
 applyLocalEnv(); // sets the local env and enforces the molly_local guard
 
 const REPO = process.cwd(); // run from the repo root
-const PLAYWRIGHT_DIR = "/Users/josephbenson/.cache/molly-visual";
+const PLAYWRIGHT_DIR = path.join(os.homedir(), ".cache", "molly-visual");
 const COOKIE_NAME = "authjs.session-token"; // Auth.js v5, plain http; the cookie name is also the JWT salt
 const LOOK_KEY = "molly.look"; // keep in step with src/lib/look.ts
 const THEME_KEY = "molly.theme";
