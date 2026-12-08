@@ -16138,3 +16138,139 @@ Effort: WS185 1 d · WS186 1.5 d · WS187 1.5 d (1.25 without WS187.1a) · WS188
 **Constraints honored:** **no new cost line** (the existing Anthropic key and account, the existing Postgres rate-limit table, no new package or service; ~1–2 cents a read); **no schema change** (one comment in `schema.prisma`, no db push); **no UX regression** (publishing, drafts, editing, emails and investor links behave as today; the list is extra, appears only when figures are found and can be ignored; nothing is recorded without a tick; email-filed updates are untouched); untrusted text can only produce suggestions, which are checked against the text and recorded only after a person ticks them; placeholders only in repo text.
 
 ---
+
+# Part 48 — Confidentiality and fork-readiness audit of the public repo (WS189–WS191, F214–F225, Q182–Q183, 2026-12-08; board B-391)
+
+_Requested by Joseph 2026-12-08: make sure nothing private is in the public repo (files or history) and that the docs work for readers and forkers. Same shape and rule as Part 27 / Part 32 F74: every finding is described by **category, file and line or commit**, never by restating the private text. Verified at `4cb9a45` plus this Part's own commits `00d46a1` and `6306ecc`._
+
+## Part 48 — what this is, in plain words
+
+The current files are now clean of the private text the sweep found, apart from real portfolio counts (a decision, Q183). Git history still holds four kinds of private text that earlier passes removed only from the current files; rewriting history is Joseph's call (Q182), and the recommendation is not to. A stranger can now follow `SETUP.md` to a working copy; rebranding still needs a handful of small code edits, listed in README and planned as WS190.
+
+## Part 48 — method
+
+- Tracked tree from `git ls-files` (861 files; `package-lock.json` checked separately). `.env*` files were not read; the only tracked env-shaped file is `.env.example` (placeholders only).
+- Searches: Joseph's local blocklist (whole word, case-insensitive, run from a gitignored scratch copy, counts only); the B-355 categories; every email-shaped string (classified one by one); Slack and Granola id shapes; production-style record ids (`c` + 24 characters); URLs and hostnames; key and token shapes (cloud keys, model-provider keys, mail-provider keys, OAuth secrets, private-key blocks, credentialed database URLs, JWTs); phone shapes; money and count shapes in prose; machine paths.
+- History: `git log --all -S / -G` per category over all 580 commits, plus a scan of every commit message and of author and committer emails. Nothing was rewritten.
+
+## Part 48 findings
+
+**F214 (MEDIUM, history) — a real fund code is still in git history.** Entered 2026-07-08 (`95d48dc`, `d99cd3a`), lived in code until Part 28 WS62 (`9d30c43`, 2026-08-06: README, `prisma/schema.prisma`, `scripts/import-investment-tracker.ts`, `src/components/fund-performance-card.tsx`, `src/lib/portfolio-metrics.ts`) and in `ROADMAP.md` / this file until B-355 (`452707d`, 2026-12-07). Nine commits add or remove it; every snapshot between 2026-07-08 and 2026-12-07 contains it. It is also in **three commit messages** (`6c873a8` and `1d8e413`, 2026-07-30; `6eb7868`, 2026-09-16). Part 28 said Joseph would run "another filter-repo pass" for the vehicle names; that pass did not cover this code (or did not run). Not in the current tree.
+
+**F215 (MEDIUM, history) — a team member's first name tied to internal fund-reporting process.** Five commits, 2026-07-30 to 2026-12-07 (`1d8e413`, `d13ae46`, `6eb7868`, `7916f21`, `452707d`), in `ROADMAP.md`, this file and one test file; also in two of the commit messages above. Removed from the docs by B-355 and from the test comment by this Part (`src/lib/__tests__/fund-metrics-sync.test.ts:91`, `00d46a1`).
+
+**F216 (LOW, history) — the owner's personal email address.** In this file's text from `0e44c99` (2026-08-06) until `452707d` (2026-12-07). Separately it is the author and committer address on **578 of 580 commits**, which GitHub shows on every commit page. Part 27 called that "unavoidable"; it is avoidable going forward (a GitHub no-reply address in this repo's local git config) and removable backward only by a history rewrite with a mailmap.
+
+**F217 (LOW, history) — smaller items.** Internal Slack channel names: four commits, 2026-10-08 to 2026-12-07 (`fd8d03e`, `112c4ec`, `1726417`, `452707d`). A real dilution amount quoted from the tracker: `95d48dc` (2026-07-08) to `452707d`. The tracker spreadsheet's real file name: `95d48dc` to this Part (`00d46a1`). A local git-proxy address as `repository.url` in `package.json`: since the first commit (`aa55cbc`, 2026-02-16), still current (F221).
+
+**Verified clean in history:** none of the distinctive portfolio-company names, personal names or vehicle codes on Joseph's local blocklist appears in any commit (the common-word entries matched only ordinary prose, in two commits), so the August rewrite (F52/F53) holds. Granola folder ids and Slack ids in history are placeholders only. No key, token or secret in any commit (Part 27's result still holds).
+
+**F218 (MEDIUM, guardrail) — the pre-commit hook has gaps.** Read at `scripts/hooks/pre-commit`:
+1. It scans **added lines only** (`:17`, `--unified=0`, `^+` minus `+++`). That is correct for its job (a removal or an unchanged context line never blocks), but it never sees **commit messages** (three carried private text, F214) or **staged file names**.
+2. It prints only the term (`:24`), not the file and line that Part 28 promised (Part 28, WS65 design notes), so a hit in a large docs commit is slow to find.
+3. Matching is case-insensitive whole word (`grep -iqwF`). One blocklist entry is a fund code that is also an ordinary public word used by the due-diligence feature in any case, so any commit adding that word is blocked; several portfolio names are common English words, so ordinary prose is blocked (this Part hit it once and reworded). There is no way to mark a term as exact-case.
+4. Joseph's local list lacks four B-355 categories (the team member's first name, the personal email, the Slack channel names, the dilution phrase), so the hook would not have caught those leaks. Only Joseph can add them (the file is local and private).
+5. `.confidential-terms.example` (fixed in `6306ecc`): its sample entries were the placeholders themselves (Acme, example.com, FUND1), so a stranger who copied it verbatim would block every commit using the convention's own placeholders; it also said "substring" while the hook matches whole words. Now the samples are commented out, the matching is described correctly and the categories cover names, personal emails, Slack names and ids, hostnames and ids.
+6. Install story: README "Confidentiality guardrail" and SETUP step 7 both document `git config core.hooksPath scripts/hooks` plus the copy step; it is local config, so each clone must run it (unchanged, now noted with what the hook does not check).
+
+**F219 (LOW, current files) — fixed in this Part (`00d46a1`).** A team member's first name in a test comment; a production-style record id in `docs/design/admin-audit-v1.md:371`; the owner's machine paths (username) in `docs/design/brand-assets/v3/MANIFEST.md`, `brand-spec.md:87`, `scripts/visual/README.md:25` and hardcoded in `scripts/visual/shoot.ts:19` and `shoot-mock.cjs:8` (now `os.homedir()`, same folder on Joseph's Mac, works for anyone); in this file, the tracker's real file name (Part 7, F17 and WS16), the real vehicle group labels and a country-variant instrument (F17), the real instrument mix with counts (Part 13), the real pipeline decision and source tallies (Part 41), a valuation example, and the convention's own hint toward the real fund-code prefix (line 44). The convention's category list now also names personal emails, Slack names and ids, production ids, machine paths and deal-flow statistics.
+
+**F220 (LOW, current files, Q183) — real portfolio shape and production counts are still written down, against the convention.** The convention (this file, line 39) forbids "the exact portfolio shape (deal/company/fund counts)", yet the real deal, company and fund totals appear on ~30 lines of Parts 7, 10, 13, 27 and 31 here, in `ROADMAP.md:180` and `:332`, and as behaviour in `scripts/import-investment-tracker.ts:49-50` (the importer's hard-fail guard) and `scripts/backfill-rounds.ts:35` (informational), plus a code comment at `src/lib/sheet-sync-runner.ts:213-219`. Production row counts (companies, ledger rows, memos imported, LP count) appear in Parts 41–42, `ROADMAP.md:50` and `:241-243`, and `docs/BOARD.md:16` (Lou writes that file from the board). Low sensitivity (aggregates, no names), but the rule and the files disagree.
+
+**F221 (LOW) — `package.json` metadata.** `repository.url` is a local git-proxy address, not the GitHub URL, and `description` says "DFS Lab"; `db:seed` runs `ts-node`, which is not installed (`npx tsx prisma/seed.ts` works). Config is outside agents' edit scope; WS190 step 8.
+
+**F222 (docs drift, fixed in `6306ecc`) — SETUP.md described a different app.** It required the `pgvector` extension (no vector column exists), documented an OpenAI chatbot, `OPENAI_API_KEY`, `src/lib/ai.ts`, `api/ai/` and an admin chat page (all removed 2026-07; `ROADMAP.md:189` already said so), told admins to sign in with the old DFS domain, recommended Node 20 (Vercel no longer builds on it), priced OpenAI in the cost table, used DFS names for the bucket, database and production URL, and never mentioned `CRON_SECRET` (all six cron routes under `src/app/api/cron/` check it; without it they answer 401, e.g. `alerts/route.ts:10-13`), `ANTHROPIC_API_KEY` beyond the README, `TEXT_FIGURES` (`src/lib/text-figure-actions.ts:22,77-80`), `METRIC_ALERT_CHANGE_PCT` (`src/lib/metric-alerts.ts:5`), `SHEETS_SYNC_APPLY_ENABLED` (`src/lib/sheet-sync-runner.ts:220`) or `SUPPORT_EMAIL`. README gave the wrong `EMAIL_LOGO_PATH` default (code: `src/lib/email.ts:19`, the wordmark image, 79×29) and a single admin domain (code takes a comma list, `src/lib/org.ts:16-21`). All corrected; SETUP now opens with a pointer to Fork Configuration.
+
+**F223 (fork readiness, code) — DFS hardcoding that a fork hits.** Verified:
+- `src/app/layout.tsx:46` — `metadataBase` is DFS's Molly URL, so a fork's link previews point at DFS's host. (Highest impact.)
+- `src/lib/memo-render.ts:13-14` — `INTERNAL_HOSTS` lists only DFS's Molly hosts; a fork's own links are not stripped from memo share pages.
+- `src/lib/digest-extraction.ts:20-49,190-194` — the digest prompt and section guide are written for DFS (it already swaps the old firm name, `:211-213`).
+- `src/components/layout/sidebar.tsx:52` — founder nav label "From DFS" (the page title at `src/app/from-dfs/page.tsx:55` already uses `ORG_NAME`).
+- `src/components/admin/memos/share-panel.tsx:52`, `share-links-section.tsx:108`, `src/app/admin/broadcasts/page.tsx:202` — admin strings naming DFS.
+- `src/app/api/mcp/marge/route.ts:30`, `src/lib/marge-tools/types.ts:22` — Marge error text and URL fallback name DFS's host.
+- `src/lib/s3.ts:28` (bucket fallback), `src/lib/email.ts:8,11` (sender fallbacks on DFS's domain), `src/app/investors/page.tsx:7`, `src/app/set-password/page.tsx:9`, `src/lib/email.ts:18` (support fallback) — documented in SETUP/README as "a fork must set".
+- Comments in `src/app/globals.css:5` and `src/lib/email.ts:22` point at a brand skill on the owner's machine, not in the repo.
+- Already configurable and correct: `ORG_NAME`, admin domains, `EMAIL_LOGO_PATH`, `ORG_LOGO_PATH`, `SUPPORT_EMAIL` (`src/lib/org.ts`, `src/lib/email.ts`).
+
+**F224 (docs drift, blocked) — `.env.example` is stale and agents cannot edit it.** Its header and `NEXT_PUBLIC_ORG_NAME` default still use the old firm name (code default is "DFS", `src/lib/org.ts:6`); the email-logo size comment contradicts itself (`:31-36`); it says `favicon.png` (the file is `public/favicon.ico`); the Granola note says "once WS110 ships" (shipped); it documents `ALLOW_DEV_BOOTSTRAP` for `POST /api/dev/bootstrap`, which no longer exists (no `src/app/api/dev/`); the Marge block appears twice (`:128-139` and `:146-149`); and it omits `MARGE_PORTCO_TOOLS`, `MARGE_COMPANY_CREATE(_PER_DAY)`, `MARGE_METRIC_FILTER`, `MARGE_DROP_TOOLS`, `PIPELINE_DEFAULT_OWNER`, `TEXT_FIGURES`, `METRIC_ALERT_CHANGE_PCT` and `SHEETS_SYNC_APPLY_ENABLED`. Lou blocks agent edits to any `.env*` file, so WS190 step 7 is for Joseph to apply (or to allow once).
+
+**F225 (verified clean, current files).** No keys, tokens or secrets. No name from Joseph's blocklist except common-word false positives and the public ecosystem word (F218.3). Emails: every one of the ~580 email-shaped strings is `example.com` / `.example` / `.test`, an obvious placeholder domain (`acme.com`, `x.com`, `gmail.com` with a dummy local part), a file name with `@2x`, or one of DFS's own public role addresses (`hello@`, `support@`, `admin@`, `noreply@` on DFS's domains); none is a real person's. No phone numbers. Slack and Granola ids are placeholders. `prisma/seed.ts` is synthetic (Part 28 WS63 holds). Public brand assets carry no editor metadata paths.
+
+## Part 48 — technical judgment calls (flagged per protocol)
+
+- **JC-AU-A — the two screenshot scripts now read Playwright from `~/.cache/molly-visual` via `os.homedir()`** instead of the owner's absolute path. Same folder on Joseph's Mac (checked: `npm run shoot:mock -- memo-page-v1` ran clean). Reversal: restore the literal path.
+- **JC-AU-B — real-data descriptions in old Parts were rewritten to neutral wording** (tracker name, group labels, instrument mix, pipeline tallies) without changing what each Part decided. Reversal: `git revert 00d46a1` (the old text is in history anyway).
+- **JC-AU-C — aggregate portfolio counts were left in place** pending Q183, because two of them are importer behaviour and a docs-only change would leave the code and the docs disagreeing.
+
+## WS189 — Hook hardening (F218)
+
+**Goal.** The guardrail also checks commit messages and staged file names, says where a hit is, and allows exact-case terms.
+
+**Confirmed decisions.** None needed beyond Part 28's Q70 (strict block, `--no-verify` the human escape, never used by agents).
+
+**Steps (Alvin).**
+1. `scripts/hooks/pre-commit`: after the `ADDED` scan, also scan `git diff --cached --name-only` against the terms. On a hit, print `file:line: "term"` using `git diff --cached --unified=0` hunk headers, or simply `git grep --cached -n -i -w -F -- "$term"` limited to staged paths (still local output only, never CI).
+2. Exact-case terms: a line starting with `=` (e.g. `=ABC1`) is matched case-sensitively (`grep -qwF` without `-i`) and the `=` is stripped. Lines without `=` keep today's case-insensitive match.
+   ```sh
+   case "$term" in
+     =*) t="${term#=}"; FLAGS="-qwF" ;;
+     *)  t="$term";      FLAGS="-iqwF" ;;
+   esac
+   if printf '%s\n' "$ADDED" | grep $FLAGS -- "$t"; then
+   ```
+3. New `scripts/hooks/commit-msg` (POSIX sh, same terms file, same `=` rule): reads `$1`, ignores `#` comment lines, blocks with the same message and the same `CONFIDENTIAL_WARN_ONLY` switch. Executable bit set.
+4. `.confidential-terms.example`: document the `=` prefix. README and SETUP: one sentence each that commit messages are now checked (remove "keep those clean by hand").
+5. Tell Joseph (in the report, not in a file) to add the four missing categories from F218.4 to his local list and to mark the fund code that collides with a public word as exact-case.
+
+**Acceptance.** A staged line with a listed term blocks and prints file and line; a removal-only commit passes; a commit message with a listed term blocks; a file named after a listed term blocks; an `=`-prefixed term blocks only its exact case; no terms file still prints the note and passes; `--no-verify` still bypasses. Test by hand in a scratch clone (no test framework for shell here).
+
+**UX impact:** none (developer tooling only). **Cost impact:** none (POSIX sh and grep). **Effort:** ~1.5 h.
+
+## WS190 — Fork-readiness code fixes (F221, F223, F224)
+
+**Goal.** A fork renames itself with environment variables only; DFS's own deployment renders byte-identical strings.
+
+**Steps (Alvin unless marked).**
+1. `src/app/layout.tsx:46`: `metadataBase: new URL(process.env.NEXTAUTH_URL || "https://molly.dfs.vc")`. Same URL on DFS production (its `NEXTAUTH_URL` is the canonical host — confirm in Vercel before shipping; if it differs, keep DFS's literal as the fallback and read a new optional `NEXT_PUBLIC_SITE_URL`).
+2. `src/lib/memo-render.ts:13-14`: build `INTERNAL_HOSTS` as today's list plus the host of `NEXTAUTH_URL` when set (dedupe). Test: a link to the configured host is stripped on share; DFS's two hosts still are.
+3. `src/components/layout/sidebar.tsx:52`: label `` `From ${ORG_NAME}` `` (import from `@/lib/org`); keep the `/from-dfs` URL (renaming a route is not worth a redirect).
+4. `share-panel.tsx:52`, `share-links-section.tsx:108`, `admin/broadcasts/page.tsx:202`, `api/mcp/marge/route.ts:30`: swap the literal firm name for `ORG_NAME`, and the host in the Marge message for the host of `NEXTAUTH_URL`.
+5. `src/lib/digest-extraction.ts`: replace the literal firm name in the prompt and section guides with `${ORG_NAME}` (the DFS output is identical because `ORG_NAME` is "DFS"); leave the section set as is and add a one-line comment that forks may want to edit the guide.
+6. `src/lib/s3.ts:28`: keep the fallback (changing it would break a deploy that relies on it); README/SETUP already say "always set `S3_BUCKET`".
+7. **Joseph (Lou blocks agents on `.env*`):** refresh `.env.example` per F224: header and org-name default "DFS"; email-logo comment "158×58 shown at 79×29"; `favicon.ico`; drop the Granola "once WS110 ships" clause; delete the `ALLOW_DEV_BOOTSTRAP` block; merge the two Marge blocks and add the missing switches as commented lines, each with a one-line meaning copied from SETUP.
+8. **Config edit (needs Joseph's yes):** `package.json` `repository.url` → the public GitHub URL, `description` → "Molly, a portfolio platform for investment teams", `db:seed` → `tsx prisma/seed.ts`.
+9. Tests: extend `src/lib/__tests__/org.test.ts` or the nearest existing test for the sidebar label and the internal-hosts rule with `NEXT_PUBLIC_ORG_NAME` unset (DFS strings unchanged) and set (fork strings).
+
+**Acceptance.** With no new env set, every page, email and share page is byte-identical (screenshot pass: `npm run shoot -- --pages dashboard,memos`, compare before/after); with `NEXT_PUBLIC_ORG_NAME=Acme Ventures` and `NEXTAUTH_URL=https://portfolio.example.com`, no rendered string names DFS except brand assets; tests, typecheck, lint pass.
+
+**UX impact:** none for DFS (same strings and URLs); forks get their own name and host. **Cost impact:** none. **Effort:** ~0.5 day (plus Joseph's `.env.example` edit, ~10 minutes).
+
+## WS191 — Real counts out of docs and code (F220; only if Q183 = A)
+
+**Goal.** The convention and the files agree: no real portfolio totals or production counts in committed text.
+
+**Steps.**
+1. `scripts/import-investment-tracker.ts:49-50`: replace the two constants with `--expect-deals=N --expect-companies=N` flags (same pattern as `--vehicles`, Part 28 Q69); the guard runs only when both are passed, and the dry-run prints the counts it found so the operator can pass them next time. `scripts/backfill-rounds.ts:35`: same flag or drop the informational constant. `src/lib/sheet-sync-runner.ts:213-219`: comment says "the duplicate rows" and "the legitimate deals" without numbers.
+2. Felix (docs): replace the real totals and production counts in this file (Parts 7, 10, 13, 27, 31, 41, 42) and `ROADMAP.md` (`:50`, `:180`, `:241-243`, `:332`) with neutral wording ("every deal in the sheet", "the production ledger"), keeping each Part's reasoning intact.
+3. `docs/BOARD.md:16` is written by Lou from card B-90's notes: edit the card text in Lou, then re-export.
+
+**Acceptance.** A grep for the real totals across tracked files returns nothing outside history; the importer's dry run still hard-fails on drift when the flags are passed.
+
+**UX impact:** none (one-time scripts and docs). **Cost impact:** none. **Effort:** ~1 h Alvin + ~1 h Felix.
+
+## Part 48 — decisions for Joseph (recommendation first)
+
+| Ref | Question | Recommended | Other options |
+|---|---|---|---|
+| **Q182** | Rewrite git history to remove F214–F217 (fund code, a team member's first name, the personal email in text and as commit author, channel names, an amount, the tracker file name)? | **B: no rewrite; forward-only.** The items are low to medium (no secrets, no portfolio or personal names, which the August rewrite already removed). A rewrite changes every commit hash after 2026-02-16: the hundreds of hashes cited in this file, `ROADMAP.md`, `docs/BOARD.md`, Lou cards and Marge's notes go stale; every clone and the deploy branch must be force-updated; forks and GitHub's cached commit pages keep the old text anyway unless GitHub support purges them. Going forward: set this repo's `git config user.email` to the GitHub no-reply address, and add the missing terms to the local list (WS189). | **A:** one `git filter-repo` pass over all F214–F217 text in file contents **and** commit messages, plus a mailmap for the author email; then force-push, re-clone everywhere, ask GitHub support to purge cached views, and accept that hashes cited in docs no longer resolve (~2 h of Joseph's time plus a docs note). **C:** make the repo private (ends the exposure at once; gives up the public, forkable intent). |
+| **Q183** | Real aggregate counts (deal, company and fund totals; production row counts) in docs and two importer constants (F220). | **A: remove them (WS191, ~2 h).** The convention already forbids them, the fix is cheap, and the importer keeps its drift guard via flags. | **B:** accept them as low sensitivity and narrow the convention's wording to match (no work beyond one docs line). |
+
+## Part 48 — what is left after this Part
+
+- Decisions Q182 and Q183.
+- WS189 and WS190 (Alvin; WS190 steps 7–8 need Joseph).
+- Joseph only: add the F218.4 categories to the local `.confidential-terms` and mark the colliding fund code exact-case once WS189 ships.
+
+**Constraints honored:** no new cost line (shell, grep and existing code only); no UX regression (DFS's strings and URLs unchanged; forks gain configurability); no schema change; no history rewritten; no private text restated here.
+
+---
