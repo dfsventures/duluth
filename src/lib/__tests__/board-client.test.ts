@@ -25,8 +25,6 @@ function card(over: Partial<BoardCardData>): BoardCardData {
     projectId: null,
     ownerIds: [],
     unmatchedOwnerNames: [],
-    ownerId: null,
-    rawOwnerName: null,
     rawProjectName: null,
     needsReview: false,
     completedAt: null,
@@ -44,14 +42,14 @@ function payload(cards: BoardCardData[]): BoardPayload {
 describe("applyCardToPayload", () => {
   it("clears the flag and recounts when an edit fixes owner/project", () => {
     const cur = payload([
-      card({ id: "a", needsReview: true, rawOwnerName: "Jayne" }),
+      card({ id: "a", needsReview: true, unmatchedOwnerNames: ["Jayne"] }),
       card({ id: "b", needsReview: true, rawProjectName: "AcmeHQ onboring" }),
     ]);
     expect(cur.needsReviewCount).toBe(2);
-    const next = applyCardToPayload(cur, card({ id: "a", needsReview: false, ownerId: "p1", rawOwnerName: null }));
+    const next = applyCardToPayload(cur, card({ id: "a", needsReview: false, ownerIds: ["p1"], unmatchedOwnerNames: [] }));
     expect(next.needsReviewCount).toBe(1);
     expect(next.cards.find((c) => c.id === "a")?.needsReview).toBe(false);
-    expect(next.cards.find((c) => c.id === "a")?.ownerId).toBe("p1");
+    expect(next.cards.find((c) => c.id === "a")?.ownerIds).toEqual(["p1"]);
   });
 
   it("removes archived cards and recounts", () => {

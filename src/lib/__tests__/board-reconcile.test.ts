@@ -3,7 +3,6 @@ import {
   normalizeName,
   resolveEntity,
   planCardWrites,
-  legacyOwnerFields,
   computeNeedsReview,
   fromSingleOwner,
   resolveOwners,
@@ -125,19 +124,6 @@ describe("planCardWrites owner fill (JC-MO-G)", () => {
   it("never fills owners onto a card that already has some", () => {
     const [p] = planCardWrites([item()], [card({ ownerIds: ["p-sam"] })]);
     expect(p.action === "fill" && p.fill.ownerIds).toBeUndefined();
-  });
-});
-
-describe("legacyOwnerFields (JC-MO-D)", () => {
-  it("uses the first owner and its raw name", () => {
-    expect(legacyOwnerFields(["a", "b"], { a: "Janey" }, ["x"])).toEqual({ ownerId: "a", rawOwnerName: "Janey" });
-    expect(legacyOwnerFields(["a"], {}, [])).toEqual({ ownerId: "a", rawOwnerName: null });
-  });
-  it("falls back to the first unmatched name", () => {
-    expect(legacyOwnerFields([], {}, ["Sam", "Ghost"])).toEqual({ ownerId: null, rawOwnerName: "Sam" });
-  });
-  it("is empty with nothing", () => {
-    expect(legacyOwnerFields([], {}, [])).toEqual({ ownerId: null, rawOwnerName: null });
   });
 });
 

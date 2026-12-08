@@ -3,7 +3,7 @@
 import { db } from "@/lib/db";
 import { logAdminAction } from "@/lib/audit";
 import { endPosition, setCardOwnersIn, moveCard, CARD_OWNER_INCLUDE, toCardData } from "@/lib/board-server";
-import { legacyOwnerFields, computeNeedsReview } from "@/lib/board-reconcile";
+import { computeNeedsReview } from "@/lib/board-reconcile";
 import {
   isBoardStatus,
   parseDueDate,
@@ -78,7 +78,6 @@ export async function createBoardCard(
       status: col,
       position: await endPosition(col),
       dueDate: due,
-      ...legacyOwnerFields(ownerIds, {}, []), // LEGACY (Part 38): dual-written, first owner
       owners: ownerIds.length ? { create: ownerIds.map((personId) => ({ personId })) } : undefined,
       projectId: projectId ? (projectId as string) : null,
       source: "MANUAL",

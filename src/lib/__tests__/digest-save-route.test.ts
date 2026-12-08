@@ -50,12 +50,14 @@ describe("POST /api/admin/digest", () => {
     expect(res.status).toBe(201);
     expect(tx.boardCard.create).toHaveBeenCalledTimes(2);
     const first = tx.boardCard.create.mock.calls[0][0].data;
-    expect(first).toMatchObject({ title: "Send deck", source: "DIGEST_PASTE", ownerId: "p1", rawOwnerName: "Jayne", needsReview: false });
+    expect(first).toMatchObject({ title: "Send deck", source: "DIGEST_PASTE", needsReview: false });
+    expect(first).not.toHaveProperty("ownerId");
+    expect(first).not.toHaveProperty("rawOwnerName");
     expect(first.owners).toEqual({ create: [{ personId: "p1", rawName: "Jayne" }] });
     expect(first.unmatchedOwnerNames).toEqual([]);
     expect(first.humanEditedAt).toBeInstanceOf(Date);
     expect(first.sourceKey).toMatch(/^paste:.+:k_senddeck$/);
-    expect(tx.boardCard.create.mock.calls[1][0].data).toMatchObject({ ownerId: null, rawOwnerName: "Sam", needsReview: true, unmatchedOwnerNames: ["Sam"], owners: { create: [] } });
+    expect(tx.boardCard.create.mock.calls[1][0].data).toMatchObject({ needsReview: true, unmatchedOwnerNames: ["Sam"], owners: { create: [] } });
     expect(mockBuild).toHaveBeenCalledWith(expect.any(String), tx);
   });
 
@@ -93,7 +95,8 @@ describe("POST /api/admin/digest", () => {
         { personId: "p2", rawName: null },
       ],
     });
-    expect(data).toMatchObject({ ownerId: "p1", rawOwnerName: "Jayne", unmatchedOwnerNames: ["Zed"], needsReview: true });
+    expect(data).toMatchObject({ unmatchedOwnerNames: ["Zed"], needsReview: true });
+    expect(data).not.toHaveProperty("ownerId");
   });
 
   it("computes needsReview on the server and ignores a lying client flag", async () => {

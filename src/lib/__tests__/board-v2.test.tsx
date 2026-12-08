@@ -32,8 +32,6 @@ const card = (over: Partial<BoardCardData> = {}): BoardCardData => ({
   projectId: null,
   ownerIds: ["p1"],
   unmatchedOwnerNames: [],
-  ownerId: null,
-  rawOwnerName: null,
   rawProjectName: null,
   needsReview: false,
   completedAt: null,

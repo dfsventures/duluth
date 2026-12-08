@@ -555,7 +555,6 @@ model BoardPerson {
   user           User?            @relation("BoardPersonUser", fields: [userId], references: [id], onDelete: SetNull)
   archivedAt     DateTime?
   createdAt      DateTime         @default(now())
-  cards          BoardCard[] // legacy relation (Part 38): first owner only; dropped in WS118
   cardOwnerships BoardCardOwner[]
   aliases        BoardAlias[]
 
@@ -571,11 +570,6 @@ model BoardCard {
   dueDate             DateTime? // date-only semantics, stored at 00:00 UTC
   projectId           String?
   project             BoardProject?    @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  // LEGACY (Part 38): dual-written, first owner only; dropped in WS118
-  ownerId             String?
-  owner               BoardPerson?     @relation(fields: [ownerId], references: [id], onDelete: SetNull)
-  // LEGACY (Part 38): dual-written, first owner only; dropped in WS118
-  rawOwnerName        String? // as extracted, when it differed from / failed to match the canonical name (Q100-a/c)
   rawProjectName      String?
   needsReview         Boolean          @default(false)
   source              String           @default("MANUAL") // "MANUAL" | "GRANOLA" | "DIGEST_PASTE" | "DIGEST_IMPORT"
@@ -594,7 +588,6 @@ model BoardCard {
   unmatchedOwnerNames String[]         @default([]) // heard owner names not yet matched to a person (Part 38)
 
   @@index([status, position])
-  @@index([ownerId])
   @@index([projectId])
   @@map("board_cards")
 }

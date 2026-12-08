@@ -570,7 +570,6 @@ async function main() {
       const c = await db.boardCard.create({
         data: {
           title, status, position, notes: "Placeholder notes for this card.",
-          ownerId: owners[0]?.id ?? null,
           projectId: position % 2 === 0 ? projA.id : projB.id,
           completedAt: status === "DONE" ? ago(2) : null,
           owners: { create: owners.map((o) => ({ personId: o.id })) },

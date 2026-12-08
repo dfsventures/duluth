@@ -18,7 +18,7 @@ import {
 } from "@/lib/granola";
 import { extractDigest, DigestExtractionError } from "@/lib/digest-extraction";
 import { loadBoardContext, buildDigestActionItems, titleKey, setCardOwnersIn } from "@/lib/board-server";
-import { planCardWrites, resolveEntity, resolveOwners, computeNeedsReview, normalizeName, legacyOwnerFields, type ResolvedItem } from "@/lib/board-reconcile";
+import { planCardWrites, resolveEntity, resolveOwners, computeNeedsReview, normalizeName, type ResolvedItem } from "@/lib/board-reconcile";
 import { plainToDigestHtml } from "@/lib/digest-html";
 import { POSITION_STEP, MAX_TITLE_LENGTH, parseDueDate, positionBetween } from "@/lib/board";
 import { sendDigestDraftReadyEmail, BASE_URL } from "@/lib/email";
@@ -212,7 +212,6 @@ async function processNote(
               status: "TODO",
               position,
               dueDate: it.dueDate,
-              ...legacyOwnerFields(it.ownerIds, it.ownerRawNames, it.unmatchedOwnerNames),
               unmatchedOwnerNames: it.unmatchedOwnerNames,
               projectId: it.projectId,
               rawProjectName: it.rawProjectName,

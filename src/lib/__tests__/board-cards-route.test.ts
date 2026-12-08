@@ -75,18 +75,18 @@ beforeEach(() => {
   m.boardCard.update.mockImplementation(async ({ data }: any) => ({ id: "c1", ...data }));
   m.boardCard.findUniqueOrThrow.mockImplementation(async () => ({
     id: "c1",
-    ownerId: "p1",
     owners: [{ personId: "p1" }, { personId: "p2" }],
   }));
 });
 
 describe("POST /api/admin/board/cards", () => {
-  it("creates with two owners: nested creates and the legacy ownerId = first", async () => {
+  it("creates with two owners as nested creates, never writing the dropped single-owner columns", async () => {
     const res = await post({ title: "Send deck", ownerIds: ["p1", "p2"] });
     expect(res.status).toBe(201);
     const data = m.boardCard.create.mock.calls[0][0].data;
     expect(data.owners).toEqual({ create: [{ personId: "p1" }, { personId: "p2" }] });
-    expect(data.ownerId).toBe("p1");
+    expect(data).not.toHaveProperty("ownerId");
+    expect(data).not.toHaveProperty("rawOwnerName");
     const body = await res.json();
     expect(body.ownerIds).toEqual(["p1", "p2"]);
     expect(body.owners).toBeUndefined();
@@ -97,7 +97,7 @@ describe("POST /api/admin/board/cards", () => {
     expect(res.status).toBe(201);
     const data = m.boardCard.create.mock.calls[0][0].data;
     expect(data.owners).toEqual({ create: [{ personId: "p1" }] });
-    expect(data.ownerId).toBe("p1");
+    expect(data).not.toHaveProperty("ownerId");
     expect((await res.json()).ownerIds).toEqual(["p1"]);
   });
 
@@ -106,7 +106,7 @@ describe("POST /api/admin/board/cards", () => {
     expect(res.status).toBe(201);
     const data = m.boardCard.create.mock.calls[0][0].data;
     expect(data.owners).toBeUndefined();
-    expect(data.ownerId).toBeNull();
+    expect(data).not.toHaveProperty("ownerId");
     expect((await res.json()).ownerIds).toEqual([]);
   });
 
@@ -133,10 +133,11 @@ describe("PATCH /api/admin/board/cards/[id]", () => {
     const res = await patch({ ownerIds: [] });
     expect(res.status).toBe(200);
     expect(m.boardCardOwner.deleteMany).toHaveBeenCalledWith({ where: { cardId: "c1", personId: { notIn: [] } } });
-    // First update is the scalar write; the helper then writes legacy fields + clears unmatched.
+    // First update is the scalar write; the helper then clears unmatched.
     expect(m.boardCard.update.mock.calls[0][0].data.needsReview).toBe(false);
     const helperData = m.boardCard.update.mock.calls[1][0].data;
-    expect(helperData).toMatchObject({ ownerId: null, rawOwnerName: null, unmatchedOwnerNames: [] });
+    expect(helperData).toMatchObject({ unmatchedOwnerNames: [] });
+    expect(helperData).not.toHaveProperty("ownerId");
   });
 
   it("keeps the flag when an unmatched project remains", async () => {
@@ -153,7 +154,7 @@ describe("PATCH /api/admin/board/cards/[id]", () => {
     expect(m.boardCard.update.mock.calls[0][0].data.needsReview).toBe(false);
   });
 
-  it("sets two owners, dual-writes the legacy first owner, keeps raw names for owners who stay", async () => {
+  it("sets two owners and keeps raw names for owners who stay", async () => {
     m.boardCard.findUnique.mockResolvedValue(baseCard({ owners: [{ personId: "p1", rawName: "Sam" }] }));
     const res = await patch({ ownerIds: ["p1", "p2"] });
     expect(res.status).toBe(200);
@@ -164,7 +165,8 @@ describe("PATCH /api/admin/board/cards/[id]", () => {
       ],
       skipDuplicates: true,
     });
-    expect(m.boardCard.update.mock.calls[1][0].data).toMatchObject({ ownerId: "p1", rawOwnerName: "Sam" });
+    expect(m.boardCard.update.mock.calls[1][0].data).not.toHaveProperty("ownerId");
+    expect(m.boardCard.update.mock.calls[1][0].data).not.toHaveProperty("rawOwnerName");
     expect((await res.json()).ownerIds).toEqual(["p1", "p2"]);
   });
 

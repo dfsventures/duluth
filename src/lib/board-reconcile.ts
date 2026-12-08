@@ -79,16 +79,6 @@ export function resolveOwners(
   return { ownerIds, ownerRawNames, unmatchedOwnerNames: unmatched };
 }
 
-/** JC-MO-D: legacy single-owner columns, dual-written until WS118. */
-export function legacyOwnerFields(
-  ownerIds: string[],
-  raw: Record<string, string | null>,
-  unmatched: string[]
-): { ownerId: string | null; rawOwnerName: string | null } {
-  if (ownerIds.length) return { ownerId: ownerIds[0], rawOwnerName: raw[ownerIds[0]] ?? null };
-  return { ownerId: null, rawOwnerName: unmatched[0] ?? null };
-}
-
 /** F117: the single rule for the review flag. */
 export function computeNeedsReview(c: {
   unmatchedOwnerNames: string[];
@@ -98,7 +88,7 @@ export function computeNeedsReview(c: {
   return c.unmatchedOwnerNames.length > 0 || (c.rawProjectName != null && c.projectId == null);
 }
 
-/** Single-owner -> arrays, for the WS113 interim and legacy inputs (JC-MO-M). */
+/** Single-owner request shape -> arrays, for legacy inputs (JC-MO-M; kept after WS118). */
 export function fromSingleOwner(r: { id: string | null; raw: string | null }) {
   return {
     ownerIds: r.id ? [r.id] : [],

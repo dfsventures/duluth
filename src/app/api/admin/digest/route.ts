@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth-guard";
 import { logAdminAction } from "@/lib/audit";
 import { buildDigestActionItems, titleKey } from "@/lib/board-server";
-import { planCardWrites, fromSingleOwner, legacyOwnerFields, computeNeedsReview, type ResolvedItem } from "@/lib/board-reconcile";
+import { planCardWrites, fromSingleOwner, computeNeedsReview, type ResolvedItem } from "@/lib/board-reconcile";
 import { POSITION_STEP, MAX_TITLE_LENGTH, MAX_NAME_LENGTH, MAX_OWNERS_PER_CARD, parseDueDate, positionBetween } from "@/lib/board";
 
 export async function GET() {
@@ -173,7 +173,6 @@ export async function POST(request: Request) {
               status: "TODO",
               position,
               dueDate: it.dueDate,
-              ...legacyOwnerFields(it.ownerIds, it.ownerRawNames, it.unmatchedOwnerNames),
               owners: {
                 create: it.ownerIds.map((personId) => ({ personId, rawName: it.ownerRawNames[personId] ?? null })),
               },

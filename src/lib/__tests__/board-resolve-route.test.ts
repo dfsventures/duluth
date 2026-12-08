@@ -79,7 +79,8 @@ describe("POST /api/admin/board/cards/[id]/resolve", () => {
       skipDuplicates: true,
     });
     const ups = updatesFor("c1");
-    expect(ups[0]).toMatchObject({ ownerId: "p1", rawOwnerName: "Jane F", unmatchedOwnerNames: [] });
+    expect(ups[0]).toMatchObject({ unmatchedOwnerNames: [] });
+    expect(ups[0]).not.toHaveProperty("ownerId");
     const last = ups[ups.length - 1];
     expect(last.needsReview).toBe(false);
     expect(last.humanEditedAt).toBeInstanceOf(Date);
@@ -132,7 +133,10 @@ describe("POST /api/admin/board/cards/[id]/resolve", () => {
     const res = await call({ owners: [{ raw: "Jane F", personId: "p1" }, { raw: "Sam P", ignore: true }] });
     expect((await res.json()).fixed).toBe(1);
     const ups = updatesFor("c2");
-    expect(ups[0]).toMatchObject({ ownerId: "p1", unmatchedOwnerNames: ["Other Person"] });
+    expect(ups[0]).toMatchObject({ unmatchedOwnerNames: ["Other Person"] });
+    expect(m.boardCardOwner.createMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.arrayContaining([expect.objectContaining({ cardId: "c2", personId: "p1" })]) })
+    );
     expect(ups[ups.length - 1].needsReview).toBe(true); // "Other Person" still waits
     // only the target gets humanEditedAt
     expect(ups.some((u) => "humanEditedAt" in u)).toBe(false);

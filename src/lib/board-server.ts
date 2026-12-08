@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
 import crypto from "crypto";
 import { positionBetween, needsRenormalize, POSITION_STEP, type BoardStatus } from "@/lib/board";
-import { normalizeName, legacyOwnerFields, type Canonical } from "@/lib/board-reconcile";
+import { normalizeName, type Canonical } from "@/lib/board-reconcile";
 
 /** Upserts a BoardPerson for every ADMIN user that lacks one. */
 export async function ensureAdminPeople(): Promise<void> {
@@ -35,7 +35,6 @@ export async function loadBoardContext() {
         id: true,
         title: true,
         status: true,
-        ownerId: true,
         projectId: true,
         sourceKey: true,
         humanEditedAt: true,
@@ -59,7 +58,6 @@ export async function loadBoardContext() {
   return {
     people: personCanon,
     projects: projectCanon,
-    // ownerId kept (legacy) until WS115 changes the prompt line; ownerIds is the Part 38 set.
     openCards: openCards.map(({ owners, ...c }) => ({ ...c, ownerIds: owners.map((o) => o.personId) })),
   };
 }
@@ -95,16 +93,11 @@ export async function setCardOwnersIn(
       skipDuplicates: true,
     });
   }
-  const unmatched =
-    unmatchedOwnerNames ??
-    (await tx.boardCard.findUniqueOrThrow({ where: { id: cardId }, select: { unmatchedOwnerNames: true } }))
-      .unmatchedOwnerNames;
+  // Always touch the card so updatedAt moves when only its owners changed
+  // (the dropped single-owner columns used to do this as a side effect).
   await tx.boardCard.update({
     where: { id: cardId },
-    data: {
-      ...legacyOwnerFields(ownerIds, raw, unmatched),
-      ...(unmatchedOwnerNames ? { unmatchedOwnerNames } : {}),
-    },
+    data: { updatedAt: new Date(), ...(unmatchedOwnerNames ? { unmatchedOwnerNames } : {}) },
   });
 }
 

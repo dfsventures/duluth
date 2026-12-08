@@ -186,8 +186,8 @@ describe("granola intake", () => {
 
   it("attendee first-name hint resolves an owner by email", async () => {
     await processGranolaIntake("i1");
-    expect(m.cardCreateMany.mock.calls[0][0].data[0].ownerId).toBe("p1");
-    // Part 38: the join row is written for the returned card (dual-write).
+    expect(m.cardCreateMany.mock.calls[0][0].data[0]).not.toHaveProperty("ownerId");
+    // Part 38: the owner lives only in the join row, written for the returned card.
     expect(m.ownerCreateMany).toHaveBeenCalledWith({
       data: [{ cardId: "new0", personId: "p1", rawName: "Jane" }],
       skipDuplicates: true,
@@ -209,7 +209,7 @@ describe("granola intake", () => {
     expect(res.cardsCreated).toBe(1);
     const data = m.cardCreateMany.mock.calls[0][0].data;
     expect(data).toHaveLength(1);
-    expect(data[0]).toMatchObject({ ownerId: "p1", unmatchedOwnerNames: [], needsReview: false });
+    expect(data[0]).toMatchObject({ unmatchedOwnerNames: [], needsReview: false });
     expect(m.ownerCreateMany).toHaveBeenCalledWith({
       data: [
         { cardId: "new0", personId: "p1", rawName: null },
@@ -226,7 +226,7 @@ describe("granola intake", () => {
     });
     await processGranolaIntake("i1");
     const data = m.cardCreateMany.mock.calls[0][0].data;
-    expect(data[0]).toMatchObject({ ownerId: "p1", unmatchedOwnerNames: ["Sam Partnr"], needsReview: true });
+    expect(data[0]).toMatchObject({ unmatchedOwnerNames: ["Sam Partnr"], needsReview: true });
     expect(m.ownerCreateMany.mock.calls[0][0].data).toHaveLength(1);
   });
 

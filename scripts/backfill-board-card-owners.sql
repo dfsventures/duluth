@@ -1,3 +1,4 @@
+-- HISTORICAL: already run (2026-10-12). Reads "ownerId"/"rawOwnerName", which WS118 drops; do not re-run after that.
 -- Part 38 (WS112.3). Run in the Neon SQL editor AFTER the WS113 deploy is Ready.
 -- Idempotent: deterministic ids + ON CONFLICT, and the UPDATE only touches empty arrays.
 BEGIN;
