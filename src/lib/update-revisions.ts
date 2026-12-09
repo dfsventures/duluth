@@ -49,6 +49,97 @@ function sameFigures(a: FigureSnapshot[], b: FigureSnapshot[]): boolean {
   return ka.every((k, i) => k === kb[i]);
 }
 
+// ─── Part 49 (WS193): the history list ─────────────────────
+
+type Pair<T> = { before: T; after: T };
+
+export type HistoryEntry =
+  | {
+      kind: "edit";
+      at: string;
+      by: string;
+      changed: RevisionField[];
+      title: Pair<string>;
+      period: Pair<string>;
+      body: Pair<string>;
+      figures: Pair<FigureSnapshot[]>;
+    }
+  | { kind: "edit_untracked"; at: string; by: string }
+  | { kind: "figures_recorded"; at: string; by: string; count: number }
+  | { kind: "figure_deleted"; at: string; by: string };
+
+export type RevisionRow = {
+  createdAt: Date;
+  editedByEmail: string;
+  editedBy: { name: string | null; email: string } | null;
+  changed: string[];
+  titleBefore: string;
+  titleAfter: string | null;
+  periodBefore: string;
+  periodAfter: string | null;
+  bodyBefore: string;
+  bodyAfter: string | null;
+  figuresBefore: unknown;
+  figuresAfter: unknown;
+};
+
+export type HistoryAuditRow = {
+  action: string;
+  createdAt: Date;
+  actorId: string | null;
+  actorEmail: string;
+  metadata: unknown;
+};
+
+const FIELDS: RevisionField[] = ["title", "period", "body", "figures"];
+const asFigures = (v: unknown): FigureSnapshot[] => (Array.isArray(v) ? (v as FigureSnapshot[]) : []);
+const meta = (v: unknown): Record<string, unknown> =>
+  v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+
+/**
+ * Revision rows plus the older audit rows (JC-EH-I), newest first. "after" is filled with "before" for an
+ * unchanged field, so the client never guesses. An UPDATE_EDITED row that points at a revision is not
+ * listed twice; one for a draft-time edit (wasPublished false) isn't an edit of the published update.
+ * `names` maps an audit actorId to the user's name (falls back to actorEmail).
+ */
+export function mergeHistory(
+  updateId: string,
+  revisions: RevisionRow[],
+  auditRows: HistoryAuditRow[],
+  names: Map<string, string | null>
+): HistoryEntry[] {
+  const out: HistoryEntry[] = revisions.map((r) => {
+    const figuresBefore = asFigures(r.figuresBefore);
+    return {
+      kind: "edit" as const,
+      at: r.createdAt.toISOString(),
+      by: r.editedBy?.name || r.editedBy?.email || r.editedByEmail,
+      changed: FIELDS.filter((f) => r.changed.includes(f)),
+      title: { before: r.titleBefore, after: r.titleAfter ?? r.titleBefore },
+      period: { before: r.periodBefore, after: r.periodAfter ?? r.periodBefore },
+      body: { before: r.bodyBefore, after: r.bodyAfter ?? r.bodyBefore },
+      figures: { before: figuresBefore, after: r.figuresAfter == null ? figuresBefore : asFigures(r.figuresAfter) },
+    };
+  });
+
+  for (const a of auditRows) {
+    const m = meta(a.metadata);
+    const at = a.createdAt.toISOString();
+    const by = (a.actorId ? names.get(a.actorId) : null) || a.actorEmail;
+    if (a.action === "UPDATE_EDITED") {
+      if (m.revisionId || m.wasPublished !== true) continue;
+      out.push({ kind: "edit_untracked", at, by });
+    } else if (a.action === "UPDATE_FIGURES_RECORDED") {
+      out.push({ kind: "figures_recorded", at, by, count: typeof m.written === "number" ? m.written : 0 });
+    } else if (a.action === "METRIC_VALUE_DELETED") {
+      if (m.updateId !== updateId) continue; // the query filters this too; never list another update's figure
+      out.push({ kind: "figure_deleted", at, by });
+    }
+  }
+
+  return out.sort((x, y) => y.at.localeCompare(x.at));
+}
+
 export type RevisionField = "title" | "period" | "body" | "figures";
 
 export type RevisionDraft = {
