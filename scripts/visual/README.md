@@ -15,6 +15,14 @@ else sees it. Nothing here touches production, the network, or any real data.
    only when the words after `--` are plain (letters, digits and . _ : , = + @ -): no quotes, slashes or paths.
 3. `npm run shoot:mock -- <mockup-name>` (for example `memo-page-v1`) screenshots docs/design/<mockup-name>.html
    into `.visual/mock-<mockup-name>/`.
+4. `npm run shoot:mock -- emails` renders every email type from `src/lib/email.ts` with placeholder data
+   (`render-emails.ts`; nothing is sent, the network is never called) and screenshots each at 375 and 680 wide,
+   light and dark, plus a Gmail-forward imitation (no `<style>`, 12px margin). Output in `.visual/emails/`:
+   the pictures, the HTML, `widths.txt` (text column, button size, which wordmark shows, sideways scroll),
+   `sizes.txt` (bytes, for Gmail's ~102KB clip) and `wording-check.txt` (visible words compared with the
+   pre-B-429 templates). The samples live in `src/lib/__tests__/fixtures/email-samples.ts`.
+5. `npm run shoot:mock -- email-wordmark` re-exports the transparent email wordmark pair
+   (`public/brand/molly-email-wordmark-light.png` and `-dark.png`, 176 x 56) from the v3 brand SVG.
 
 Narrow a run with `--pages companies,approvals` (see PAGES in shoot.ts; `company`, `update`, `memo`, `fund`, `deal` open a single record),
 `--looks new` (new, old), `--viewports desktop,phone` (desktop 1440x900, wide 1920x1080, phone 390x844),
