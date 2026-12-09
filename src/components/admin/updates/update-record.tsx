@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Download, Eye, FileText, Globe, Pencil, Trash2, Calendar, Sparkles, X } from "lucide-react";
+import { Download, Eye, FileText, Globe, History, Pencil, Trash2, Calendar, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
@@ -70,6 +70,8 @@ interface Props {
   comments: ReactNode;
   /** Part 47 (WS187.4): admins only, given by the page when the update can be read for figures. */
   onFindFigures?: () => void;
+  /** Part 49 (WS194): admins only, on a published update; opens the edit history. */
+  onShowHistory?: () => void;
 }
 
 /**
@@ -96,6 +98,7 @@ export function UpdateRecord({
   notices,
   comments,
   onFindFigures,
+  onShowHistory,
 }: Props) {
   const draft = update.status === "DRAFT";
   const filed = update.source === "EMAIL_VIA_MARGE";
@@ -161,6 +164,7 @@ export function UpdateRecord({
     schedule: draft && !update.scheduledFor,
     cancelSchedule: draft && !!update.scheduledFor,
     findFigures: !!onFindFigures && isAdmin && !filed,
+    history: !!onShowHistory && isAdmin && update.status === "SENT",
     pdf: primary !== "pdf",
     deleteDraft: draft,
     removeFiled: canRemoveFiled,
@@ -192,6 +196,12 @@ export function UpdateRecord({
         <DropdownMenuItem onSelect={onFindFigures}>
           <Sparkles aria-hidden className="h-3.5 w-3.5" />
           Find figures
+        </DropdownMenuItem>
+      )}
+      {show.history && (
+        <DropdownMenuItem onSelect={onShowHistory}>
+          <History aria-hidden className="h-3.5 w-3.5" />
+          Edit history
         </DropdownMenuItem>
       )}
       {show.pdf && (

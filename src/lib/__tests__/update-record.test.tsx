@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { readFileSync } from "fs";
+import { join } from "path";
 
 // B-133 (update page in the new look). Placeholder data only.
 vi.mock("next/navigation", () => ({
@@ -182,6 +184,46 @@ describe("B-413: the ⋯ menu shows only when it has something in it", () => {
   it("an editable published update (primary Edit) gets the ⋯ for Download PDF", () => {
     const html = render({}, { isAdmin: false, canEdit: true });
     expect(html).toContain(MORE);
+  });
+});
+
+describe("Part 49 (WS194): Edit history in the ⋯ menu", () => {
+  const MORE = 'aria-label="More actions"';
+  const withHistory = (update: Partial<RecordUpdate>, isAdmin: boolean) =>
+    renderToStaticMarkup(
+      <UpdateRecord
+        update={{ ...base, ...update }}
+        isAdmin={isAdmin}
+        canEdit={false}
+        deleting={false}
+        sending={false}
+        onEdit={noop}
+        onPublish={noop}
+        onToggleSchedule={noop}
+        onCancelSchedule={noop}
+        onRemoveFiled={noop}
+        onDeleteDraft={noop}
+        onDownloadDoc={noop}
+        notices={null}
+        comments={<section>COMMENTS</section>}
+        onShowHistory={noop}
+      />
+    );
+
+  it("an admin on a published update gets the ⋯ (Edit history) even when nothing else is in it", () => {
+    expect(render({}, { isAdmin: true })).not.toContain(MORE);
+    expect(withHistory({}, true)).toContain(MORE);
+  });
+
+  it("a founder never gets it: the page stays as it was", () => {
+    expect(withHistory({}, false)).toBe(render({}, { isAdmin: false }));
+  });
+
+  it("the item is only for admins on published updates (menu items render on open, so check the rule)", () => {
+    const s = readFileSync(join(process.cwd(), "src/components/admin/updates/update-record.tsx"), "utf8");
+    expect(s).toContain('history: !!onShowHistory && isAdmin && update.status === "SENT",');
+    expect(s).toContain("{show.history && (");
+    expect(s).toContain("Edit history");
   });
 });
 

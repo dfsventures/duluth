@@ -41,6 +41,10 @@ const PAGES: Record<string, string> = {
   "update-figures": "/admin/updates",
   "update-figures-reading": "/admin/updates",
   "update-figures-failed": "/admin/updates",
+  // Part 49 (WS194): the first update's page with ⋯ → Edit history open, from a MOCKED history response
+  // (the local database needs no update_revisions rows): the list, and one edit's "See changes".
+  "update-history": "/admin/updates",
+  "update-history-changes": "/admin/updates",
   reports: "/admin/reports",
   broadcasts: "/admin/broadcasts",
   digest: "/admin/digest",
@@ -134,6 +138,7 @@ const PAGE_TYPE: Record<string, "list" | "detail" | "editor"> = {
   lps: "list", audit: "list", contacts: "list", "contacts-links": "list", providers: "list", links: "list",
   diligence: "list",
   fund: "detail", company: "detail", deal: "detail", memo: "detail", update: "detail", settings: "detail",
+  "update-history": "detail", "update-history-changes": "detail",
   "settings-storage": "detail", "settings-integrations": "detail", "settings-metrics": "detail", "digest-detail": "detail", "broadcast-sent": "detail",
   "broadcast-detail": "editor", "report-detail": "editor", "report-preview": "editor", "digest-new": "editor",
   "company-new": "editor", "memo-new": "editor", "memo-template": "editor", "update-new": "editor",
@@ -165,6 +170,38 @@ async function mockFigures(page: any, key: string) {
     if (key === "update-figures-failed") return route.fulfill({ status: 502, json: { error: "read_failed" } });
     return route.fulfill({ status: 200, json: { figures: MOCK_FIGURE_ROWS } });
   });
+}
+
+// Part 49 (WS194). A placeholder edit history for the update page: one edit of the title, text and
+// figures, figures recorded from the text, an older edit whose details weren't kept, and Published.
+const MOCK_HISTORY_FIG = (definitionId: string, name: string, unit: string | null, value: string) => ({
+  definitionId, name, unit, value, date: "2026-09-30T00:00:00.000Z", via: null, origin: null,
+});
+const MOCK_HISTORY = {
+  published: { at: "2026-12-02T09:15:00.000Z", by: "Jane Founder" },
+  entries: [
+    { kind: "figures_recorded", at: "2026-12-09T16:20:00.000Z", by: "Sam Admin", count: 3 },
+    {
+      kind: "edit",
+      at: "2026-12-09T14:05:00.000Z",
+      by: "Sam Admin",
+      changed: ["title", "body", "figures"],
+      title: { before: "November update", after: "November update (corrected)" },
+      period: { before: "2026-11", after: "2026-11" },
+      body: {
+        before: "<p>Placeholder update. Revenue grew and the team hired two engineers.</p><ul><li>Closed three pilot customers</li></ul>",
+        after: "<p>Placeholder update. Revenue grew and the team hired three engineers.</p><ul><li>Closed four pilot customers</li></ul>",
+      },
+      figures: {
+        before: [MOCK_HISTORY_FIG("d1", "MRR", "USD", "40000")],
+        after: [MOCK_HISTORY_FIG("d1", "MRR", "USD", "42000"), MOCK_HISTORY_FIG("d2", "Customers", null, "4")],
+      },
+    },
+    { kind: "edit_untracked", at: "2026-12-08T10:00:00.000Z", by: "Sam Admin" },
+  ],
+};
+async function mockHistory(page: any) {
+  await page.route(/\/api\/updates\/[^/]+\/history$/, (route: any) => route.fulfill({ status: 200, json: MOCK_HISTORY }));
 }
 
 // The alignment check. After a page loads in the new look, measure the marked elements (data-align,
@@ -741,6 +778,7 @@ async function main() {
         const page = await context.newPage();
         watch(page, `${key} ${tag}`);
         if (key.startsWith("update-figures")) await mockFigures(page, key);
+        if (key.startsWith("update-history")) await mockHistory(page);
         let ok = await open(page, `${key} ${tag}`, PAGES[key]);
         // Detail pages open their list first, then follow its first row (ids are random).
         const DETAIL: Record<string, { prefix: string; parts: number; exclude?: string[]; list: string }> = {
@@ -752,6 +790,8 @@ async function main() {
           "update-figures": { prefix: "/updates/", parts: 3, exclude: ["/new"], list: "/admin/updates" },
           "update-figures-reading": { prefix: "/updates/", parts: 3, exclude: ["/new"], list: "/admin/updates" },
           "update-figures-failed": { prefix: "/updates/", parts: 3, exclude: ["/new"], list: "/admin/updates" },
+          "update-history": { prefix: "/updates/", parts: 3, exclude: ["/new"], list: "/admin/updates" },
+          "update-history-changes": { prefix: "/updates/", parts: 3, exclude: ["/new"], list: "/admin/updates" },
         };
         if (ok && DETAIL[key]) {
           const d = DETAIL[key];
@@ -779,6 +819,24 @@ async function main() {
         if (ok && vpKey === "phone" && process.argv.includes("--tall")) {
           await page.evaluate(TALL_JS).catch(() => {});
           await page.waitForTimeout(200);
+        }
+        // Part 49 (WS194): ⋯ → Edit history (the first update must be published), then See changes.
+        if (ok && key.startsWith("update-history")) {
+          await page.locator('button[aria-label="More actions"]:visible').first().click().catch(() => {});
+          const item = page.getByRole("menuitem", { name: "Edit history" });
+          await item.waitFor({ timeout: 5000 }).catch(() => {});
+          if ((await item.count()) === 0) {
+            console.warn(`  ${key}: no Edit history item in the ⋯ menu (is the first update published?)`);
+            ok = false;
+          } else {
+            await item.click();
+            await page.getByText("Edited by Sam Admin").first().waitFor({ timeout: 8000 }).catch(() => console.warn(`  ${key}: history list did not appear`));
+            if (key === "update-history-changes") {
+              await page.getByRole("button", { name: "See changes" }).first().click().catch(() => {});
+              await page.getByText("Back to history").first().waitFor({ timeout: 5000 }).catch(() => console.warn(`  ${key}: changes view did not appear`));
+            }
+            await page.waitForTimeout(300);
+          }
         }
         // WS181.7: steps that happen before the picture.
         if (ok && (key === "memos-add" || key === "memos-add-close")) {

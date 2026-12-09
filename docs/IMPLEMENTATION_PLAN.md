@@ -16284,7 +16284,13 @@ The current files are now clean of the private text the sweep found, apart from 
 
 # Part 49 — Edit history for published updates (WS192–WS195, F227–F229, Q184–Q188, 2026-12-09; board B-430)
 
-**Status: PLAN ONLY. Not approved for build.** Joseph agreed on 2026-12-09 that this is the next piece of work (ROADMAP "Open now": "Update edit history: who changed a published update and what changed"). Verified against the code at `7f2f45b`.
+**Approved 2026-12-09 (H-1490):** the plan, Q184–Q188 all A, and the WS194.4 wording as written. Joseph agreed on 2026-12-09 that this is the next piece of work (ROADMAP "Open now": "Update edit history: who changed a published update and what changed"). Verified against the code at `7f2f45b`.
+
+**Facts found while building (the steps below stand; these refine them):**
+- WS192.3: the old `if (old.length === 0 && body.metricValues.length === 0) return result;` inside the transaction would have skipped the revision write; it is now an `if` block around the figure replacement, same behaviour.
+- WS192.3 step 4: `status` can be in `data` on a published update (the client resends `status: "SENT"`); it counts as changed only when it differs from the stored value. Same rule for `scheduledFor`.
+- WS193: `mergeHistory(updateId, revisions, auditRows, names)` also skips `UPDATE_EDITED` rows with `wasPublished: false` (draft-time edits, Q185) and re-checks `metadata.updateId` on deleted-figure rows. `published` is `null` for an update with no `sentAt`.
+- WS194.5: the screenshot states are `update-history` and `update-history-changes` in `scripts/visual/shoot.ts` (mocked history response; the first seeded update must be published). The dialog takes an optional `initial` prop for tests and screenshots.
 
 ## Part 49 — what this is, in plain words
 

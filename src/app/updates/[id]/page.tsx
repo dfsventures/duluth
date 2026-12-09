@@ -24,6 +24,7 @@ import { canEditUpdate, buildEditMetricValues, editSlots } from "@/lib/update-ed
 import { periodFigureDate } from "@/lib/update-metric-entries";
 import { UpdateRecord } from "@/components/admin/updates/update-record";
 import { TextFiguresPanel } from "@/components/updates/text-figures-panel";
+import { UpdateHistoryDialog } from "@/components/admin/updates/update-history-dialog";
 
 interface MetricDefinition {
   id: string;
@@ -99,6 +100,8 @@ export default function UpdateDetailPage() {
   const [showSchedule, setShowSchedule] = useState(false);
   const [scheduleDate, setScheduleDate] = useState("");
   const [scheduling, setScheduling] = useState(false);
+  // Part 49 (WS194): the admin-only edit history dialog.
+  const [showHistory, setShowHistory] = useState(false);
 
   // Edit mode state
   const [editing, setEditing] = useState(false);
@@ -595,7 +598,11 @@ export default function UpdateDetailPage() {
           notices={hasNotices ? notices : null}
           comments={comments}
           onFindFigures={isAdminUser && update.figuresAvailable ? () => openFigures(false, update.companyId) : undefined}
+          onShowHistory={isAdminUser && update.status === "SENT" ? () => setShowHistory(true) : undefined}
         />
+        {showHistory && (
+          <UpdateHistoryDialog updateId={update.id} title={update.title} onClose={() => setShowHistory(false)} />
+        )}
       </AppShell>
     );
   }
