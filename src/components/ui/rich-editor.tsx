@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "@/lib/toast";
+import { normaliseLinkInput, LINK_ERROR_MESSAGE } from "@/lib/editor-link";
 
 interface RichEditorProps {
   value: string;
@@ -130,13 +131,19 @@ export function RichEditor({
   const setLink = useCallback(() => {
     if (!editor) return;
     const prev = editor.getAttributes("link").href as string | undefined;
-    const url = window.prompt("URL", prev ?? "https://");
-    if (url === null) return;
-    if (url === "") {
+    const input = normaliseLinkInput(window.prompt("URL", prev ?? "https://"));
+    if (input.kind === "cancel") return;
+    if (input.kind === "unlink") {
       editor.chain().focus().extendMarkRange("link").unsetLink().run();
       return;
     }
-    editor.chain().focus().extendMarkRange("link").setLink({ href: url }).run();
+    // B-412: a schemeless address gets https://; anything else unusable
+    // shows a message instead of silently adding no link.
+    if (input.kind === "invalid") {
+      toast.error(LINK_ERROR_MESSAGE);
+      return;
+    }
+    editor.chain().focus().extendMarkRange("link").setLink({ href: input.href }).run();
   }, [editor]);
 
   const handleImageUpload = useCallback(
