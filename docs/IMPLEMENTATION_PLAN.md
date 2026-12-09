@@ -16281,3 +16281,285 @@ The current files are now clean of the private text the sweep found, apart from 
 **Constraints honored:** no new cost line (shell, grep and existing code only); no UX regression (DFS's strings and URLs unchanged; forks gain configurability); no schema change; no history rewritten; no private text restated here.
 
 ---
+
+# Part 49 — Edit history for published updates (WS192–WS195, F227–F229, Q184–Q188, 2026-12-09; board B-430)
+
+**Status: PLAN ONLY. Not approved for build.** Joseph agreed on 2026-12-09 that this is the next piece of work (ROADMAP "Open now": "Update edit history: who changed a published update and what changed"). Verified against the code at `7f2f45b`.
+
+## Part 49 — what this is, in plain words
+
+1. **Every save of a published update keeps a copy of what it replaced.** Title, period, text and figures, before and after, plus who saved it and when. Saves of drafts are not kept (they autosave every few seconds).
+2. **Admins get "Edit history" in the update's ⋯ menu.** It lists "Published" and each edit ("Edited by Sam Example · 9 Dec 2026, 14:05 · Changed: text, figures"). "See changes" shows the old and new title and period, the text with added words in green and removed words struck through, and a small before/after table of figures.
+3. **Nothing else changes.** Share links, the PDF, the digest and the publish email keep showing the current update only; founders' and investors' screens are unchanged (unless Joseph chooses to show the history to founders, Q184).
+4. **Edits made before this ships can't be recovered.** Molly never kept the old text. Those edits still appear as one line each ("Details of this edit weren't kept"), from the audit rows added on 2026-12-08.
+
+No new service, no model call. One new database table (additive; Joseph runs the database step).
+
+## Part 49 — what is stored today when a published update is edited (verified)
+
+| Piece | Where | What survives an edit today |
+|---|---|---|
+| Edit rule | `src/lib/update-edit-rules.ts:19-25` (`canEditUpdate`) | Drafts always; published only within 3 days of `sentAt` (`EDIT_WINDOW_MS`, `:4`); admins may edit an email-filed update (`source = "EMAIL_VIA_MARGE"`) at any time (`isMargeAdminException`, `:14-16`). The page uses the same rule (`src/app/updates/[id]/page.tsx:471`). |
+| Title, period, text | `PATCH /api/updates/[id]`, `src/app/api/updates/[id]/route.ts:198-200`, written in place at `:270` (`tx.update.update`) | **Nothing.** The old values are overwritten. `Update` has no version column (`prisma/schema.prisma:199-227`). |
+| Figures | same route `:275-301` | The update's figures are **deleted and re-created** (`deleteMany` `:281`, `createMany` `:291`). An unchanged figure keeps its tags via `carryProvenance` (`update-edit-rules.ts:101-118`); a changed figure loses its old value with no trace. New `MetricValue` ids each time. |
+| Attachments | none | Not editable after creation: the edit screen has no attachment control (`page.tsx:603-684`); attachments are only uploaded by the composers (`src/app/updates/new/page.tsx:152-156`). Out of scope (but see F229). |
+| Comments | `Comment` model, own routes | Not part of the update's content; unchanged by an edit. |
+| Audit row | route `:306-330`, `logAdminAction` (`src/lib/audit.ts:7-26`) | One `UPDATE_EDITED` row per save (B-366, F212): `fieldsChanged`, `wasPublished`, figure counts and metric ids. **Never words or values, by design** (comment at `:306-307`; test `src/lib/__tests__/update-edit-marge.test.ts:151-175`). Admins read it at `/admin/audit`, where it shows as "Update edited" (sentence-cased fallback, `src/app/admin/audit/audit-table.tsx:108-119`). |
+| Publish email | `src/lib/publish-update.ts:22-44` → `sendUpdatePublishedEmail` (`src/lib/email.ts:192`) | The DFS team's inboxes hold the **as-published** title, text and figures (sent once, at publish). |
+
+**Other paths that change a published update's figures** (no `PATCH`): recording figures from the text (`recordFigures`, `src/lib/text-figure-actions.ts:247-332`, audited as `UPDATE_FIGURES_RECORDED` with `targetId = updateId`, `:316-326`); and an admin deleting one figure on the Metrics tab (`src/app/api/companies/[id]/metrics/definitions/[metricId]/values/[valueId]/route.ts:29-35`, audited as `METRIC_VALUE_DELETED` with `metadata.updateId`). Marge files updates (`update_create`, `src/lib/marge-tools/server.ts:246`; `fileEmailUpdate`, `src/lib/founder-update-actions.ts`) but has **no tool that edits an update**: the full tool list (`server.ts:75-281`) has `update_create` and `metric_value_set`, and `metric_value_set` never links a figure to an update (the only `updateId` writes in that file are inside `fileEmailUpdate`, `:657`, `:663`). The only writes to an update's title, period or text in the whole app are the `PATCH` route (`route.ts:270`) and the publish flip (`publish-update.ts:17-20`, status and dates only).
+
+**Readers that must keep showing only the current update** (each reads `Update` directly and will never see the new table): `src/app/api/share/[token]/route.ts`, `src/app/api/share/[token]/attachment/[docId]/route.ts`, `src/lib/pdf.ts`, `src/app/api/updates/[id]/pdf/route.ts`, the digest and Marge reads (`src/lib/marge-tools/read.ts`, `portco.ts`), admin lists. None of them is changed by this Part.
+
+**Precedents in the codebase.** Two revision tables already exist and are the model for this one: `CompanyNoteRevision` (`schema.prisma:423-437`, written on every note save, read by `GET /api/companies/[id]/notes/[noteId]/revisions`, admin only) and `MemoSectionRevision` (`schema.prisma:1230-1248`, written in the same transaction as the save, `src/lib/memo-actions.ts:617-645`). Two history dialogs already show a word diff with the `diff` package: `src/components/admin/company/note-history-dialog.tsx` and `src/components/admin/memos/history-dialog.tsx` (both `require("diff")`, `diffWords`; `diff` is in `package.json:67`). `htmlToPlainText` (`src/lib/plain-text.ts:31-45`) is pure and keeps paragraph breaks, so it can run in the browser.
+
+## Part 49 review findings
+
+**F227 (LOW) — the `UPDATE_EDITED` audit row lists the fields that were sent, not the ones that changed.** `fieldsChanged` is "every key present in `data`" (`route.ts:308`), and `data` gets `title`, `period` and `body` whenever the request carries them (`:198-200`). The edit screen always sends all three plus the figures (`page.tsx:297-306`), so every save of an update is logged as "title, period, body changed", even when only one figure moved. The test pins the behaviour for a request that sends only two fields (`update-edit-marge.test.ts:156-167`), so it didn't catch this. Fixed in WS192 (compare with the stored values).
+
+**F228 (INFO) — nothing keeps the old text of a published update, and edits made before this Part ships can't be recovered.** See the table above. The audit rows since 2026-12-08 (B-366) say that an edit happened and who made it; they don't say what changed. History therefore starts at the first edit after WS192 ships; older edits appear as "details not kept" lines (WS193).
+
+**F229 (LOW, out of scope) — the attachment confirm route doesn't check the update an attachment is linked to.** `POST /api/documents/confirm` takes `updateId` straight from the request (`src/app/api/documents/upload/validate.ts:85` → `confirm/route.ts:45`) and checks access to `companyId` only (`:21`), not that the update belongs to that company or is still a draft. The screens never send a mismatched id, but the API would link a file to another company's update id, or to a published update. Suggested as its own small card (check `update.companyId === companyId` before the create); not part of this Part.
+
+## Part 49 technical judgment calls (flagged per protocol, each with a cheap reversal)
+
+- **JC-EH-A — one row per save of a published update, holding the full "before" and only the changed "after" fields.** Each row is self-contained: it shows exactly what that save changed, even when figures were recorded from the text between two edits (a "before only" design would blame the next editor for those). Unchanged fields store `null` in their "after" column, so a figure-only edit doesn't store the text twice. Reversal: store full "after" too (one column rule).
+- **JC-EH-B — no row when nothing changed.** The edit screen always resends everything (F227), so "Save Changes" with no change would otherwise create empty entries. The comparison: title, period and text as exact strings; figures as the sorted list of `metric id | value | day` (the same key `carryProvenance` and `figureChanges` use, `update-edit-rules.ts:92-94`). The audit row follows the same rule (F227 fix): no `UPDATE_EDITED` row for a save that changed nothing. Reversal: drop the guard.
+- **JC-EH-C — the row is written inside the edit's transaction.** If the history row can't be written, the edit fails too, so history can never silently miss an edit (same as memo sections, `memo-actions.ts:617-645`). Reversal: move it after the transaction, best-effort.
+- **JC-EH-D — the `PATCH` takes the same per-update lock the figures list uses** (`pg_advisory_xact_lock(hashtext('update-figures:' || id))`, `text-figure-actions.ts:256`), so two saves, or a save and "Record figures", can't interleave and produce a wrong "before". Costs nothing measurable. Reversal: remove one line.
+- **JC-EH-E — figures are stored as a small JSON snapshot with the metric's name and unit at the time** (`[{ definitionId, name, unit, value, date, via, origin }]`, value as a string to keep the decimal exact). A later rename or deletion of the metric doesn't change history. The founder's quoted words (`quote`) are not copied: they're admin-only on the live page and not needed to see what changed. Reversal: add `quote` to the snapshot.
+- **JC-EH-F — the editor is a nullable link to the user, `onDelete: SetNull`, plus the editor's email copied at write time** (as `AuditLog.actorEmail`). Deleting a user account never deletes or blocks history. Reversal: none needed.
+- **JC-EH-G — rows are deleted with their update** (`onDelete: Cascade`). The only way a published update is deleted is an admin removing an email-filed update (`route.ts:34-44` → `removeEmailUpdate`), which is already audited (`UPDATE_REMOVED`, `founder-update-actions.ts:846-850`). Keeping history for an update that no longer exists would show text nobody can see anywhere else. Reversal: `SetNull` and a nullable `updateId`.
+- **JC-EH-H — no size cap, no automatic clean-up.** A row is at most about twice the update's size; web updates are small (images are links, not inline; `src/lib/update-html.ts:50`) and edits are rare (3-day window, admins on email-filed updates). Even 1,000 edits of a 20 KB update is about 40 MB on Neon, well inside the current plan. The request itself is capped by Vercel's 4.5 MB body limit. Reversal: a cap or a prune job later, if the table ever grows.
+- **JC-EH-I — the history screen reads the old audit rows for two kinds of one-line entries:** edits before this ships (`UPDATE_EDITED` rows with no `revisionId`, F228) and figure changes made outside the edit screen (`UPDATE_FIGURES_RECORDED` for this update; `METRIC_VALUE_DELETED` whose `metadata.updateId` is this update). No new writes for those paths. Reversal: drop the audit query; the edit entries still work.
+- **JC-EH-J — the diff is shown on plain text**, converted with `htmlToPlainText` in the browser, word by word with `diffWords`, as the two existing history dialogs do. Formatting-only changes (bold, a link's address) don't show; the entry still says "Changed: text" and the before/after copies are kept. Reversal: a formatting-aware diff later.
+
+## WS192 — Keep a copy of each change to a published update, ~0.5 day
+
+**Goal.** Every `PATCH` that changes a published update writes one `UpdateRevision` row in the same transaction; drafts, publishing and no-change saves write none. The audit row reports real changes and points at the revision.
+
+**Confirmed decisions.** Joseph's go-ahead to plan (2026-12-09). Q185 (drafts not kept) and Q184 (who sees it) don't change this workstream.
+
+**WS192.1 `prisma/schema.prisma`** (additive; new table only; the two relation lines create no columns):
+
+```prisma
+// Part 49 (WS192). One row per save of a PUBLISHED update: the full "before", and "after" only for
+// what changed (null = unchanged). Admin-facing history; never read by share, PDF, digest or Marge.
+model UpdateRevision {
+  id            String   @id @default(cuid())
+  updateId      String
+  editedById    String?
+  editedByEmail String // copied at write time, as AuditLog.actorEmail
+  changed       String[] // subset of ["title","period","body","figures"], in that order
+  titleBefore   String
+  titleAfter    String?
+  periodBefore  String
+  periodAfter   String?
+  bodyBefore    String   @db.Text
+  bodyAfter     String?  @db.Text
+  figuresBefore Json // FigureSnapshot[] (src/lib/update-revisions.ts)
+  figuresAfter  Json?
+  createdAt     DateTime @default(now())
+
+  update   Update @relation(fields: [updateId], references: [id], onDelete: Cascade)
+  editedBy User?  @relation("UpdateRevisions", fields: [editedById], references: [id], onDelete: SetNull)
+
+  @@index([updateId, createdAt])
+  @@map("update_revisions")
+}
+```
+
+Add `revisions UpdateRevision[]` to `Update` (after `shareableLinkSelections`, `:224`) and `updateRevisions UpdateRevision[] @relation("UpdateRevisions")` to `User` (after `memoRevisions`, `:80`). **Joseph runs `npx prisma db push` against production (Vercel project molly, production `DATABASE_URL`, Neon) before the code is pushed** (WS195): the new `PATCH` writes to this table, so code without the table would fail every edit of a published update.
+
+**WS192.2 `src/lib/update-revisions.ts`** (new, pure, no db):
+
+```ts
+// Part 49 (WS192). What a save of a published update changed, for UpdateRevision. Pure.
+export type FigureSnapshot = {
+  definitionId: string; name: string; unit: string | null;
+  value: string; date: string; via: string | null; origin: string | null;
+};
+
+type FigureRow = {
+  metricDefinitionId: string; value: { toString(): string } | number; date: Date;
+  via: string | null; origin: string | null;
+  metricDefinition: { name: string; unit: string | null };
+};
+
+/** Sorted by metric name, then date, so two snapshots of the same figures compare equal. */
+export function figureSnapshot(rows: FigureRow[]): FigureSnapshot[] { /* map + sort */ }
+
+const figureKey = (f: FigureSnapshot) => `${f.definitionId}|${Number(f.value)}|${f.date.slice(0, 10)}`;
+
+export type RevisionDraft = {
+  changed: ("title" | "period" | "body" | "figures")[];
+  titleAfter: string | null; periodAfter: string | null; bodyAfter: string | null;
+  figuresAfter: FigureSnapshot[] | null;
+};
+
+/** null when nothing changed (JC-EH-B). Figures compare by metric, value and day (as figureChanges). */
+export function revisionDraft(
+  before: { title: string; period: string; body: string; figures: FigureSnapshot[] },
+  after: { title: string; period: string; body: string; figures: FigureSnapshot[] }
+): RevisionDraft | null { /* … */ }
+```
+
+**WS192.3 `src/app/api/updates/[id]/route.ts` `PATCH`** (only the transaction and the audit block change; checks and publish stay as they are):
+
+1. Inside `db.$transaction` (`:267`), first line: when `existing.status === "SENT"`, take the lock (JC-EH-D) and read the "before":
+   ```ts
+   const keep = existing.status === "SENT"; // Part 49: history for published updates only (Q185)
+   if (keep) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`update-figures:${id}`}))`;
+   const before = keep
+     ? await tx.update.findUniqueOrThrow({
+         where: { id },
+         select: { title: true, period: true, body: true,
+           metricValues: { select: { metricDefinitionId: true, value: true, date: true, via: true, origin: true,
+             metricDefinition: { select: { name: true, unit: true } } } } },
+       })
+     : null;
+   ```
+2. Leave the field write (`:268-271`) and the figure replacement (`:275-301`) as they are.
+3. At the end of the transaction, when `keep`, re-read the same `select` ("after"), compute `revisionDraft(...)`, and if it isn't null create the row:
+   ```ts
+   const rev = await tx.updateRevision.create({
+     data: {
+       updateId: id, editedById: user!.id, editedByEmail: user!.email ?? "unknown",
+       changed: draft.changed,
+       titleBefore: before.title, periodBefore: before.period, bodyBefore: before.body,
+       figuresBefore: figureSnapshot(before.metricValues),
+       titleAfter: draft.titleAfter, periodAfter: draft.periodAfter, bodyAfter: draft.bodyAfter,
+       figuresAfter: draft.figuresAfter ?? undefined,
+     },
+     select: { id: true },
+   });
+   ```
+   Return `{ result, revisionId, changedFields }` from the transaction instead of `result` alone; `updated` stays the update row.
+4. F227: `fieldsChanged` becomes the fields whose stored value actually differs. For published updates use `draft.changed` minus `"figures"` (plus `status`/`scheduledFor` when in `data`, which can't happen on a SENT update). For drafts compare `data.title/period/body` against the row read by `tx.update.update`'s pre-image: simplest is to select `title, period, body` from `existing` (add them to the `select` at `:174`) and filter `k in data && data[k] !== existing[k]`. Skip the audit row when `fieldsChanged` is empty and the figures moved nothing (`added === 0 && removed === 0`). Add `revisionId` to the metadata when a revision was written (that is how WS193 tells old edits from new ones).
+5. Nothing changes for drafts, for publishing (`justPublished`), for scheduling, or for the response shape.
+
+**WS192.4 Tests** — extend `src/lib/__tests__/update-edit-marge.test.ts` (the `tx` mock gains `updateRevision.create` and `$executeRaw`; `update.findUniqueOrThrow` returns before/after rows) and add `src/lib/__tests__/update-revisions.test.ts` for the pure helpers:
+- a title-only change on a published update writes one row: `changed = ["title"]`, `titleAfter` set, the other "after" fields null, `figuresBefore` holds the figures with names;
+- a figure value change writes `changed = ["figures"]` with both snapshots; an unchanged figure resent with a new id doesn't count as a change;
+- a save that changes nothing writes no row and no audit row;
+- a draft edit, a publish (`{ status: "SENT" }`) and a schedule write no row;
+- the row is written inside the transaction (a throwing `updateRevision.create` makes the `PATCH` return 500 and `logAdminAction` is not called);
+- F227: the audit row's `fieldsChanged` lists only what changed, carries `revisionId`, and still never holds words or values (keep the existing assertion style, `:152-175`);
+- `revisionDraft` compares figures by metric, value and day, not by row id; `figureSnapshot` sorts.
+
+**Acceptance.** `npm test`, typecheck and lint pass; on a local database (`npx prisma db push` locally), editing a published update's text creates one `update_revisions` row with the old and new text; saving again with no change creates none; editing a draft creates none.
+
+**UX impact:** none visible (the edit screen, responses and timings are unchanged; one extra read inside the save). **Cost impact:** none (one Postgres table on the existing Neon database; a few KB per edit). **Effort:** ~0.5 day.
+
+## WS193 — Read the history (admins), ~0.25 day
+
+**Goal.** One read endpoint that returns an update's history, newest first, merged from revision rows and the older audit rows (JC-EH-I).
+
+**WS193.1 `src/app/api/updates/[id]/history/route.ts`** (new; pattern of `notes/[noteId]/revisions/route.ts`):
+
+```ts
+export const dynamic = "force-dynamic";
+// Part 49 (WS193). An update's edit history. Admins only (Q184 A). Never used by share, PDF or digest.
+export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const { error } = await requireAdmin();          // Q184 B: requireCompanyAccess(update.companyId) instead
+  if (error) return error;
+  const update = await db.update.findUnique({ where: { id }, select: { id: true, status: true, sentAt: true,
+    createdBy: { select: { name: true, email: true } } } });
+  if (!update) return NextResponse.json({ error: "Update not found" }, { status: 404 });
+  // revisions (take 200, createdAt desc, editedBy name/email), and the audit rows:
+  //   action UPDATE_EDITED, targetId = id, metadata has no revisionId     -> { kind: "edit_untracked" }
+  //   action UPDATE_FIGURES_RECORDED, targetId = id                       -> { kind: "figures_recorded", count }
+  //   action METRIC_VALUE_DELETED, metadata.updateId = id (Prisma JSON path filter) -> { kind: "figure_deleted" }
+  // Audit actor names: look up actorId in users (name), fall back to actorEmail.
+  return NextResponse.json({ published: { at: update.sentAt, by: … }, entries });
+}
+```
+
+Response entry shapes (sorted by `at` desc):
+- `{ kind: "edit", at, by, changed, title: { before, after }, period: { before, after }, body: { before, after }, figures: { before, after } }` (`after` = `before` when that field didn't change, filled in by the server so the client never guesses);
+- `{ kind: "edit_untracked", at, by }`; `{ kind: "figures_recorded", at, by, count }`; `{ kind: "figure_deleted", at, by }`.
+
+A merged list is built in a small pure function `mergeHistory(revisions, auditRows)` in `src/lib/update-revisions.ts`, so it's unit-tested without a database.
+
+**WS193.2 Tests** (`src/lib/__tests__/update-history-route.test.ts`, mocked db and auth like `update-edit-marge.test.ts`): admin 200 with entries newest first; founder 403 (or 200 for a member if Q184 = B, 403 for a non-member); unknown id 404; an `UPDATE_EDITED` row with `revisionId` is not listed twice; a `METRIC_VALUE_DELETED` row for another update is not listed; `GET /api/updates/[id]` is unchanged (no history fields, so share, PDF and founder views carry nothing new).
+
+**Acceptance.** Tests pass; the response for an update with no edits is `{ published, entries: [] }`.
+
+**UX impact:** none (new admin-only endpoint). **Cost impact:** none (three indexed or small queries per open of the dialog; `audit_logs` has a `createdAt` index only, and the JSON-path filter is limited with `targetType: "MetricValue"` and `createdAt >= update.sentAt`). **Effort:** ~0.25 day.
+
+## WS194 — "Edit history" on the update page, ~0.5 day
+
+**Goal.** An admin opens a published update's history from the ⋯ menu and sees who changed what.
+
+**WS194.1 `src/components/admin/updates/update-history-dialog.tsx`** (new; follows `src/components/admin/memos/history-dialog.tsx`: `Dialog`/`DialogContent`/`DialogBody`, load on open, `readError`-style error line):
+- **List view.** One row per entry, newest first, ending with the "Published" row. Edit rows have a "See changes" button. Untracked edits and figure events have no button.
+- **Changes view.** "Back to history"; then, only for the fields in `changed`: Title (old struck through, new), Period (same, through `formatPeriod`), Text (one pane, `diffWords(htmlToPlainText(before, 200_000), htmlToPlainText(after, 200_000))`, the same `mark` classes as `history-dialog.tsx:161-175`), Figures (a three-column list: metric, before, after; "(none)" for added or removed figures; values formatted as on the page, dates with `formatFigureDate`).
+- Lazy-load `diff` with `require("diff")` inside the component, exactly as the two existing dialogs do (keeps it out of the page's first load).
+
+**WS194.2 `src/components/admin/updates/update-record.tsx`.** Add `onShowHistory?: () => void` to `Props` (`:54-73`); add `history: !!onShowHistory && isAdmin && update.status === "SENT"` to the `show` list (`:159-167`, so the B-413 empty-menu rule keeps working); render it after "Find figures" (`:191-196`) with the `History` icon from `lucide-react`. Note: `src/lib/__tests__/text-figures-panel.test.tsx` reads this file's source text; re-run it and keep its expectations intact.
+
+**WS194.3 `src/app/updates/[id]/page.tsx`.** `const [showHistory, setShowHistory] = useState(false)`; pass `onShowHistory={isAdminUser && update.status === "SENT" ? () => setShowHistory(true) : undefined}` to `UpdateRecord` (`:582-598`); render `<UpdateHistoryDialog updateId={update.id} title={update.title} onClose={() => setShowHistory(false)} />` when open. After a save in edit mode nothing else changes (the dialog fetches fresh each time it opens).
+
+**WS194.4 Wording (draft for Joseph's approval; Nosa's pass optional).** All new; no existing text changes.
+
+| Where | Text |
+|---|---|
+| ⋯ menu item | Edit history |
+| Dialog heading / subheading | {update title} / Edit history |
+| Published row | Published · 2 Dec 2026, 09:15 |
+| Edit row | Edited by Sam Example · 9 Dec 2026, 14:05 |
+| Edit row, second line | Changed: title, text, figures (words: title, period, text, figures) |
+| Edit row button | See changes |
+| Older edit row | Edited by Sam Example · 8 Dec 2026, 10:00 — Details of this edit weren't kept. |
+| Figures recorded row | Sam Example recorded 3 figures from the text · 9 Dec 2026 (singular: "1 figure") |
+| Figure deleted row | Sam Example deleted one of this update's figures on the Metrics page · 9 Dec 2026 |
+| Changes view | Back to history · Title · Period · Text · Figures · Before · After · (none) |
+| Legend | added · removed (same as the memo history) |
+| Load error | Couldn't load the history. |
+
+**WS194.5 Tests and screenshots.** A component test for the dialog (list renders the four kinds; "See changes" shows struck-through and added words; figures before/after; error line). An `update-record` test: admin + published shows "Edit history"; admin + draft doesn't; founder never (Q184 A). Then `npm run shoot:mock` with an update page state that opens the dialog (add a mock state if `scripts/visual` has none for the update page), and look at it at phone and desktop widths before handover.
+
+**Acceptance.** As an admin on a published update edited after the ship: ⋯ → Edit history lists the edit with name and time; See changes shows exactly what changed. On a draft there is no item; as a founder there is no item and the page is pixel-identical to before; a share link and the PDF of the same update show only the current text.
+
+**UX impact:** additive for admins (one menu item, one dialog); none for founders and investors. **Cost impact:** none (the `diff` package is already installed). **Effort:** ~0.5 day.
+
+## WS195 — Ship, ~0.25 day (mostly Joseph's steps and a live check)
+
+1. Alvin: one commit per workstream; tests, typecheck, lint; screenshots checked.
+2. **Joseph:** `npx prisma db push` against production (Vercel project molly, production `DATABASE_URL`, Neon). Additive: a new table only, so no `--accept-data-loss`. **Before** the code push.
+3. **Joseph:** push the commits; wait for Vercel to show Ready; reload.
+4. Live check (Joseph or an admin): edit a published update's text (an email-filed one is editable any time; or one published in the last 3 days), save, open ⋯ → Edit history, See changes. Then open the same update's share link or PDF: current text only.
+5. Felix or the lead: move "Update edit history" from ROADMAP "Open now" ideas into "Existing Features"; note F229 as a card idea.
+
+**UX impact:** none beyond WS194. **Cost impact:** none. **Effort:** ~0.25 day.
+
+## Part 49 sequencing, deploys and effort
+
+WS192 → WS193 → WS194 in one Alvin run, then WS195. The database step must come before the code push. **Total: ~1.5 days** (WS192 0.5, WS193 0.25, WS194 0.5, WS195 0.25), inside the roadmap's 1–2 days. If Joseph picks Q184 B, add ~0.1 day; Q186 B (restore) adds ~0.5 day.
+
+## Part 49 — Marge
+
+**No change to Marge's tools or contract.** Marge has no tool that edits an update (verified above), so there is nothing to record on her side. `update_create` makes a new update, which is not an edit. Removing an email-filed update deletes its history rows with it (JC-EH-G); that removal is already audited. Nothing to tell Marge's lead.
+
+## Part 49 — decisions for Joseph (recommendation first)
+
+| Ref | Question | Recommended | Other options |
+|---|---|---|---|
+| **Q184** | Who can see an update's edit history? | **A: DFS admins only.** History can hold words a founder removed on purpose; admins already received the as-published text by email at publish time, so showing it to them reveals nothing new. | **B:** admins, plus the founders of that company (they'd see what an admin changed in their update; ~0.1 day more). Investors on share links never see it under either option. |
+| **Q185** | Keep history for drafts too? | **A: published updates only.** Drafts autosave every few seconds, so their history would be noise, and nobody outside the writer has seen a draft. | **B:** drafts too (many near-identical rows; the list would need grouping). |
+| **Q186** | A "Restore this version" button? | **A: not now, view only.** A restore would also have to restore figures and respect the 3-day rule; an admin can copy old text from the history if it's ever needed. | **B:** restore, as memos have (~0.5 day more). |
+| **Q187** | Should share links, the PDF or the founder's page say "Edited"? | **A: no, unchanged.** They keep showing the current update only, exactly as today. | **B:** a small "Edited 9 Dec" line on the update page for everyone who can see it (not share links). |
+| **Q188** | If a founder asks for text to be removed from history (pasted something private by mistake), what then? | **A: no button now; on request, an engineer deletes the row** (one SQL statement, Joseph runs it). It should be rare: admins only can see history. | **B:** an admin "Delete this entry" button with an audit row (~0.25 day more). |
+
+Also for Joseph's approval: the new wording in WS194.4.
+
+## Part 49 — what is left after this Part
+
+- Decisions Q184–Q188 and the wording.
+- After approval: WS192–WS194 (Alvin), WS195 (Joseph: database step, push, live check).
+- F229 as its own small card (attachment link check), if Joseph wants it.
+
+**Constraints honored:** no new cost line (Postgres table on the existing database, existing `diff` package, no model call); no UX regression (founders, investors, share links, PDF and digest unchanged; admins gain one menu item); schema change is additive only (one new table, nullable and defaulted columns, relation lines create no columns); placeholders only ("Sam Example", made-up dates).
+
+---
