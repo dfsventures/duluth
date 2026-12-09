@@ -15,10 +15,19 @@ const updateFindUniqueOrThrow = vi.fn();
 const valueCreateMany = vi.fn();
 const valueDeleteMany = vi.fn();
 const valueFindMany = vi.fn();
+const revisionCreate = vi.fn();
+const executeRaw = vi.fn();
 const tx = {
   update: { update: updateUpdate, findUniqueOrThrow: updateFindUniqueOrThrow },
   metricValue: { createMany: valueCreateMany, deleteMany: valueDeleteMany, findMany: valueFindMany },
+  updateRevision: { create: revisionCreate },
+  $executeRaw: executeRaw,
 };
+// Part 49: the "before" and "after" reads of a published update (calls with a `select`) take rows from
+// this queue; with an empty queue both reads return ROW, so nothing changed.
+type Row = { title: string; period: string; body: string; metricValues: unknown[] };
+const ROW: Row = { title: "T", period: "2026-Q3", body: "<p>x</p>", metricValues: [] };
+let revRows: Row[] = [];
 vi.mock("@/lib/db", () => ({
   db: {
     metricDefinition: { findMany: (...a: unknown[]) => defFindMany(...a) },
@@ -50,7 +59,11 @@ beforeEach(() => {
   access.mockResolvedValue({ user: ADMIN, error: null } as any);
   updateFindUnique.mockResolvedValue(sent("EMAIL_VIA_MARGE"));
   updateUpdate.mockResolvedValue({ id: "up1" });
-  updateFindUniqueOrThrow.mockResolvedValue({ id: "up1" });
+  revRows = [];
+  updateFindUniqueOrThrow.mockImplementation(async (a: { select?: unknown }) =>
+    a?.select ? (revRows.shift() ?? ROW) : { id: "up1" }
+  );
+  revisionCreate.mockResolvedValue({ id: "rev1" });
   defFindMany.mockResolvedValue([{ id: "d-A", companyId: "co-A" }]);
   valueFindMany.mockResolvedValue([]);
 });
@@ -153,6 +166,7 @@ describe("PATCH audit rows (B-366, F212)", () => {
     valueFindMany.mockResolvedValue([
       { metricDefinitionId: "d-A", value: "5", date: new Date("2025-01-01T00:00:00Z"), via: null, quote: null, enteredById: null, origin: null },
     ]);
+    revRows = [ROW, { ...ROW, title: "Acme private title", body: "<p>Acme words</p>" }];
     await call({ title: "Acme private title", body: "<p>Acme words</p>", metricValues: [{ metricDefinitionId: "d-A", value: 9, date: "2025-01-01" }] });
     expect(logAdminAction).toHaveBeenCalledTimes(1);
     const [actor, action, opts] = vi.mocked(logAdminAction).mock.calls[0];
@@ -166,6 +180,7 @@ describe("PATCH audit rows (B-366, F212)", () => {
         updateId: "up1",
         fieldsChanged: ["title", "body"],
         wasPublished: true,
+        revisionId: "rev1",
         metricValuesKept: 0,
         metricValuesAdded: 1,
         metricValuesRemoved: 1,
@@ -251,10 +266,107 @@ describe("PATCH with every box cleared (B-368)", () => {
 
   it("an empty list on an update with no figures writes nothing and adds no figure counts", async () => {
     valueFindMany.mockResolvedValue([]);
+    revRows = [{ ...ROW, title: "Old" }, ROW];
     await call({ title: "T", metricValues: [] });
     expect(valueDeleteMany).not.toHaveBeenCalled();
     expect(valueCreateMany).not.toHaveBeenCalled();
     expect(vi.mocked(logAdminAction).mock.calls[0][2]!.metadata).not.toHaveProperty("metricValuesRemoved");
+  });
+});
+
+describe("PATCH keeps a copy of each change to a published update (Part 49, WS192)", () => {
+  const fig = (value: string, id = "mv1") => ({
+    id,
+    metricDefinitionId: "d-A",
+    value,
+    date: new Date("2025-01-31T00:00:00Z"),
+    via: "marge",
+    origin: "email",
+    metricDefinition: { name: "MRR", unit: "USD" },
+  });
+  const DRAFT = { companyId: "co-A", status: "DRAFT", sentAt: null, source: "FOUNDER", scheduledFor: null, title: "T", period: "2026-Q3", body: "<p>x</p>" };
+
+  it("a title-only change writes one row: title after set, the rest null, figures before with names", async () => {
+    revRows = [{ ...ROW, metricValues: [fig("5")] }, { ...ROW, title: "New title", metricValues: [fig("5")] }];
+    const res = await call({ title: "New title" });
+    expect(res.status).toBe(200);
+    expect(executeRaw).toHaveBeenCalledTimes(1);
+    expect(revisionCreate).toHaveBeenCalledTimes(1);
+    const data = revisionCreate.mock.calls[0][0].data;
+    expect(data).toMatchObject({
+      updateId: "up1",
+      editedById: "a1",
+      changed: ["title"],
+      titleBefore: "T",
+      titleAfter: "New title",
+      periodBefore: "2026-Q3",
+      periodAfter: null,
+      bodyBefore: "<p>x</p>",
+      bodyAfter: null,
+    });
+    expect(data.figuresAfter).toBeUndefined();
+    expect(data.figuresBefore).toEqual([
+      { definitionId: "d-A", name: "MRR", unit: "USD", value: "5", date: "2025-01-31T00:00:00.000Z", via: "marge", origin: "email" },
+    ]);
+  });
+
+  it("a figure value change writes changed = [figures] with both snapshots", async () => {
+    revRows = [{ ...ROW, metricValues: [fig("5")] }, { ...ROW, metricValues: [fig("6", "mv2")] }];
+    await call({ metricValues: [{ metricDefinitionId: "d-A", value: 6, date: "2025-01-31" }] });
+    const data = revisionCreate.mock.calls[0][0].data;
+    expect(data.changed).toEqual(["figures"]);
+    expect(data.figuresBefore[0].value).toBe("5");
+    expect(data.figuresAfter[0].value).toBe("6");
+  });
+
+  it("an unchanged figure re-created with a new id is not a change: no row, no audit row", async () => {
+    valueFindMany.mockResolvedValue([{ ...fig("5"), quote: null, enteredById: null }]);
+    revRows = [{ ...ROW, metricValues: [fig("5")] }, { ...ROW, metricValues: [fig("5.0", "mv9")] }];
+    const res = await call({ title: "T", period: "2026-Q3", body: "<p>x</p>", metricValues: [{ metricDefinitionId: "d-A", value: 5, date: "2025-01-31" }] });
+    expect(res.status).toBe(200);
+    expect(revisionCreate).not.toHaveBeenCalled();
+    expect(logAdminAction).not.toHaveBeenCalled();
+  });
+
+  it("a draft edit, a publish and a schedule write no row", async () => {
+    vi.mocked(publishUpdate).mockResolvedValue({ id: "up1" } as any);
+    for (const body of [{ title: "Changed" }, { status: "SENT" }, { scheduledFor: new Date(Date.now() + 864e5).toISOString() }]) {
+      updateFindUnique.mockResolvedValue(DRAFT);
+      const res = await call(body);
+      expect(res.status).toBe(200);
+    }
+    expect(executeRaw).not.toHaveBeenCalled();
+    expect(revisionCreate).not.toHaveBeenCalled();
+  });
+
+  it("the row is written inside the transaction: a failed write fails the save and logs nothing", async () => {
+    revRows = [ROW, { ...ROW, title: "New title" }];
+    revisionCreate.mockRejectedValue(new Error("no table"));
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await call({ title: "New title" });
+    spy.mockRestore();
+    expect(res.status).toBe(500);
+    expect(logAdminAction).not.toHaveBeenCalled();
+  });
+
+  it("F227: the audit row lists only what changed (published), with the revision id and no words", async () => {
+    revRows = [ROW, { ...ROW, period: "2026-Q4" }];
+    await call({ title: "T", period: "2026-Q4", body: "<p>x</p>" });
+    const meta = vi.mocked(logAdminAction).mock.calls[0][2]!.metadata!;
+    expect(meta.fieldsChanged).toEqual(["period"]);
+    expect(meta.revisionId).toBe("rev1");
+    expect(JSON.stringify(meta)).not.toContain("2026-Q4");
+  });
+
+  it("F227: a draft save compares with the stored row; an unchanged draft save logs nothing", async () => {
+    updateFindUnique.mockResolvedValue(DRAFT);
+    await call({ title: "T", period: "2026-Q3", body: "<p>new</p>" });
+    expect(vi.mocked(logAdminAction).mock.calls[0][2]!.metadata).toMatchObject({ fieldsChanged: ["body"], wasPublished: false });
+    expect(vi.mocked(logAdminAction).mock.calls[0][2]!.metadata).not.toHaveProperty("revisionId");
+    vi.mocked(logAdminAction).mockClear();
+    updateFindUnique.mockResolvedValue(DRAFT);
+    await call({ title: "T", period: "2026-Q3", body: "<p>x</p>" });
+    expect(logAdminAction).not.toHaveBeenCalled();
   });
 });
 

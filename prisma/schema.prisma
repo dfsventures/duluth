@@ -78,6 +78,7 @@ model User {
   boardPerson          BoardPerson?            @relation("BoardPersonUser")
   ownedMemos           Memo[]                  @relation("OwnedMemos")
   memoRevisions        MemoSectionRevision[]   @relation("MemoRevisions")
+  updateRevisions      UpdateRevision[]        @relation("UpdateRevisions")
 
   @@map("users")
 }
@@ -222,8 +223,34 @@ model Update {
   documents               Document[]
   metricValues            MetricValue[]
   shareableLinkSelections ShareableLinkUpdate[]
+  revisions               UpdateRevision[]
 
   @@map("updates")
+}
+
+// Part 49 (WS192). One row per save of a PUBLISHED update: the full "before", and "after" only for
+// what changed (null = unchanged). Admin-facing history; never read by share, PDF, digest or Marge.
+model UpdateRevision {
+  id            String   @id @default(cuid())
+  updateId      String
+  editedById    String?
+  editedByEmail String // copied at write time, as AuditLog.actorEmail
+  changed       String[] // subset of ["title","period","body","figures"], in that order
+  titleBefore   String
+  titleAfter    String?
+  periodBefore  String
+  periodAfter   String?
+  bodyBefore    String   @db.Text
+  bodyAfter     String?  @db.Text
+  figuresBefore Json // FigureSnapshot[] (src/lib/update-revisions.ts)
+  figuresAfter  Json?
+  createdAt     DateTime @default(now())
+
+  update   Update @relation(fields: [updateId], references: [id], onDelete: Cascade)
+  editedBy User?  @relation("UpdateRevisions", fields: [editedById], references: [id], onDelete: SetNull)
+
+  @@index([updateId, createdAt])
+  @@map("update_revisions")
 }
 
 // ─── Metrics ──────────────────────────────────────────────

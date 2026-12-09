@@ -9,6 +9,24 @@ import { logAdminAction } from "@/lib/audit";
 import { removeEmailUpdate } from "@/lib/founder-update-actions";
 import { UPDATE_SOURCE_EMAIL } from "@/lib/marge-tools/portco-contract";
 import { textFiguresAvailable } from "@/lib/text-figure-actions";
+import { figureSnapshot, revisionDraft, type RevisionDraft } from "@/lib/update-revisions";
+
+// Part 49 (WS192): what an edit history row compares, read before and after a save of a published update.
+const REVISION_SELECT = {
+  title: true,
+  period: true,
+  body: true,
+  metricValues: {
+    select: {
+      metricDefinitionId: true,
+      value: true,
+      date: true,
+      via: true,
+      origin: true,
+      metricDefinition: { select: { name: true, unit: true } },
+    },
+  },
+} as const;
 
 export async function DELETE(
   _request: Request,
@@ -171,7 +189,10 @@ export async function PATCH(
 
     const existing = await db.update.findUnique({
       where: { id },
-      select: { companyId: true, status: true, sentAt: true, source: true, scheduledFor: true },
+      select: {
+        companyId: true, status: true, sentAt: true, source: true, scheduledFor: true,
+        title: true, period: true, body: true, // Part 49 (F227): to log only the fields that really changed
+      },
     });
 
     if (!existing) {
@@ -264,7 +285,13 @@ export async function PATCH(
     // Update fields and optionally replace metric values in a transaction
     // (the publish flip itself happens after, via publishUpdate())
     let changes: ReturnType<typeof figureChanges> | null = null;
-    let updated = await db.$transaction(async (tx) => {
+    const saved = await db.$transaction(async (tx) => {
+      // Part 49 (WS192): history for published updates only (Q185). The per-update lock (the same one the
+      // figures list takes) keeps two saves, or a save and "Record figures", from mixing up the "before".
+      const keep = existing.status === "SENT";
+      if (keep) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`update-figures:${id}`}))`;
+      const before = keep ? await tx.update.findUniqueOrThrow({ where: { id }, select: REVISION_SELECT }) : null;
+
       const result =
         Object.keys(data).length > 0
           ? await tx.update.update({ where: { id }, data })
@@ -277,37 +304,84 @@ export async function PATCH(
         // A figure left unchanged keeps its provenance tag (via/quote/enteredById/
         // origin); a changed one becomes the editor's own entry.
         const old = await tx.metricValue.findMany({ where: { updateId: id } });
-        if (old.length === 0 && body.metricValues.length === 0) return result; // nothing to replace
-        await tx.metricValue.deleteMany({ where: { updateId: id } });
-        const incoming = body.metricValues.map(
-          (mv: { metricDefinitionId: string; value: number; date: string }) => ({
-            metricDefinitionId: mv.metricDefinitionId,
-            value: mv.value,
-            date: new Date(mv.date),
-          })
-        );
-        const tags = carryProvenance(old, incoming, isAdmin ? user!.id : null);
-        changes = figureChanges(old, incoming);
-        if (incoming.length > 0) await tx.metricValue.createMany({
-          data: incoming.map((mv: (typeof incoming)[number], i: number) => ({
-            ...mv,
-            updateId: id,
-            ...(tags[i].enteredById ? { enteredById: tags[i].enteredById } : {}),
-            ...(tags[i].via ? { via: tags[i].via } : {}),
-            ...(tags[i].quote ? { quote: tags[i].quote } : {}),
-            ...(tags[i].origin ? { origin: tags[i].origin } : {}),
-          })),
-        });
+        // Nothing to replace when there were no figures and none came in.
+        if (old.length > 0 || body.metricValues.length > 0) {
+          await tx.metricValue.deleteMany({ where: { updateId: id } });
+          const incoming = body.metricValues.map(
+            (mv: { metricDefinitionId: string; value: number; date: string }) => ({
+              metricDefinitionId: mv.metricDefinitionId,
+              value: mv.value,
+              date: new Date(mv.date),
+            })
+          );
+          const tags = carryProvenance(old, incoming, isAdmin ? user!.id : null);
+          changes = figureChanges(old, incoming);
+          if (incoming.length > 0) await tx.metricValue.createMany({
+            data: incoming.map((mv: (typeof incoming)[number], i: number) => ({
+              ...mv,
+              updateId: id,
+              ...(tags[i].enteredById ? { enteredById: tags[i].enteredById } : {}),
+              ...(tags[i].via ? { via: tags[i].via } : {}),
+              ...(tags[i].quote ? { quote: tags[i].quote } : {}),
+              ...(tags[i].origin ? { origin: tags[i].origin } : {}),
+            })),
+          });
+        }
       }
 
-      return result;
+      // Part 49 (WS192): one revision row when a published update really changed (JC-EH-A/B), written in
+      // this transaction so history can't silently miss an edit (JC-EH-C).
+      let revisionId: string | null = null;
+      let draft: RevisionDraft | null = null;
+      if (before) {
+        const after = await tx.update.findUniqueOrThrow({ where: { id }, select: REVISION_SELECT });
+        const beforeFigures = figureSnapshot(before.metricValues);
+        draft = revisionDraft(
+          { title: before.title, period: before.period, body: before.body, figures: beforeFigures },
+          { title: after.title, period: after.period, body: after.body, figures: figureSnapshot(after.metricValues) }
+        );
+        if (draft) {
+          const rev = await tx.updateRevision.create({
+            data: {
+              updateId: id,
+              editedById: user!.id,
+              editedByEmail: user!.email ?? "unknown",
+              changed: draft.changed,
+              titleBefore: before.title,
+              periodBefore: before.period,
+              bodyBefore: before.body,
+              figuresBefore: beforeFigures,
+              titleAfter: draft.titleAfter,
+              periodAfter: draft.periodAfter,
+              bodyAfter: draft.bodyAfter,
+              figuresAfter: draft.figuresAfter ?? undefined,
+            },
+            select: { id: true },
+          });
+          revisionId = rev.id;
+        }
+      }
+
+      return { result, revisionId, draft };
     });
+    let updated = saved.result;
 
     // B-366 (F212): audit rows for a web edit and a web publish. Ids, counts and flags only: never the
-    // update's words, metric names or figures.
-    const fieldsChanged = (["title", "period", "body", "status", "scheduledFor"] as const).filter((k) => k in data);
+    // update's words, metric names or figures. Part 49 (F227): only the fields whose stored value really
+    // changed (a published update: the revision's list; a draft: compared with the stored row).
+    const fieldsChanged = (["title", "period", "body", "status", "scheduledFor"] as const).filter((k) => {
+      if (!(k in data)) return false;
+      if (k === "scheduledFor") {
+        const next = data.scheduledFor as Date | null;
+        return (next ? next.getTime() : null) !== (existing.scheduledFor ? existing.scheduledFor.getTime() : null);
+      }
+      if (k === "status") return data.status !== existing.status;
+      if (existing.status === "SENT") return !!saved.draft?.changed.includes(k);
+      return data[k] !== existing[k];
+    });
     const figures = changes as ReturnType<typeof figureChanges> | null;
-    if (fieldsChanged.length > 0 || figures) {
+    const figuresMoved = !!figures && (figures.added > 0 || figures.removed > 0);
+    if (fieldsChanged.length > 0 || figuresMoved || saved.revisionId) {
       await logAdminAction(user!, "UPDATE_EDITED", {
         targetType: "Update",
         targetId: id,
@@ -316,6 +390,7 @@ export async function PATCH(
           updateId: id,
           fieldsChanged,
           wasPublished: existing.status === "SENT",
+          ...(saved.revisionId ? { revisionId: saved.revisionId } : {}),
           ...(figures
             ? {
                 metricValuesKept: figures.kept,
