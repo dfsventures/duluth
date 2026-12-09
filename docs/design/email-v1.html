@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Molly email, concept v1 (B-429)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* This is the review page only. The emails themselves are built in the script below and shown in iframes,
+   so a 375px frame is a real 375px viewport: the media queries in the email fire exactly as they would on a phone. */
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font:14px/20px Inter,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#15181D;background:#E3E5E9;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:12px 24px;background:#fff;border-bottom:1px solid rgba(18,24,38,.1);position:sticky;top:0;z-index:5}
+.bar h1{font-size:14px;line-height:20px;font-weight:600;margin:0 8px 0 0}
+.bar h1 span{font-weight:400;color:#5A616C}
+.seg{display:inline-flex;background:#E6E9ED;border-radius:6px;padding:2px;gap:2px}
+.seg button{border:0;background:transparent;padding:4px 10px;border-radius:5px;height:28px;font-size:13px}
+.seg button[aria-pressed="true"]{background:#fff;box-shadow:0 0 0 1px rgba(18,24,38,.09);font-weight:500}
+.seg button:focus-visible{outline:2px solid #44688E;outline-offset:1px}
+.lab{font-size:12px;color:#5A616C;margin-right:6px}
+.grp{display:inline-flex;align-items:center}
+main{padding:24px}
+section.tab{display:none}
+section.tab.on{display:block}
+.note{max-width:760px;margin:0 0 24px;color:#474D57}
+.note b{color:#15181D;font-weight:600}
+h2.cap{font-size:12px;line-height:18px;font-weight:600;color:#5A616C;margin:32px 0 12px}
+.row{display:flex;flex-wrap:wrap;gap:32px;align-items:flex-start}
+figure{margin:0}
+figcaption{margin-top:8px;font-size:12px;line-height:18px;color:#5A616C;max-width:375px}
+figcaption b{color:#15181D;font-weight:600;font-variant-numeric:tabular-nums}
+.shell{position:relative;background:#fff;box-shadow:0 0 0 1px rgba(18,24,38,.12),0 16px 40px -16px rgba(18,24,38,.3)}
+.shell iframe{display:block;border:0;width:100%;background:#fff}
+.guides{position:absolute;inset:0;pointer-events:none;display:none}
+body[data-guides="on"] .guides{display:block}
+.guides i{position:absolute;top:0;bottom:0;width:0;border-left:1px dashed #E5484D}
+.guides u{position:absolute;top:6px;text-decoration:none;font-size:11px;line-height:16px;background:#E5484D;color:#fff;padding:0 5px;border-radius:3px;font-variant-numeric:tabular-nums}
+body[data-view="phone"] .wide{display:none}
+.inbox{width:375px;background:#fff;border-radius:10px 10px 0 0;padding:10px 16px;display:flex;gap:10px;box-shadow:0 0 0 1px rgba(18,24,38,.12);margin-bottom:-1px;position:relative;z-index:1}
+.inbox .dot{width:8px;height:8px;border-radius:50%;background:#007AFF;margin-top:7px;flex:none}
+.inbox .t{min-width:0;font-size:14px;line-height:19px}
+.inbox .t b{font-weight:600}
+.inbox .t .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inbox .t .p{color:#6b6f76;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.inbox .tm{margin-left:auto;font-size:12px;color:#6b6f76;flex:none}
+.spec{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;max-width:1240px}
+.card{background:#fff;border-radius:10px;padding:16px 20px;box-shadow:0 0 0 1px rgba(18,24,38,.08)}
+.card h3{margin:0 0 8px;font-size:14px;line-height:20px;font-weight:600}
+table.t{width:100%;border-collapse:collapse;font-size:12px;line-height:18px}
+table.t td,table.t th{padding:5px 8px 5px 0;border-top:1px solid rgba(18,24,38,.08);text-align:left;vertical-align:top;font-weight:400}
+table.t th{color:#5A616C;border-top:0}
+table.t .sw{display:inline-block;width:14px;height:14px;border-radius:3px;box-shadow:inset 0 0 0 1px rgba(18,24,38,.18);vertical-align:-3px;margin-right:6px}
+table.t .r{font-variant-numeric:tabular-nums}
+.card.col .r{white-space:nowrap}
+.card{min-width:0}
+.ok{color:#1B7448}
+.tag{display:inline-block;font-size:11px;line-height:16px;padding:0 6px;border-radius:4px;background:#E6E9ED;color:#474D57;margin-left:6px}
+</style>
+</head>
+<body data-guides="on" data-view="desktop">
+
+<div class="bar">
+  <h1>Molly email <span>concept v1 · B-429</span></h1>
+  <span class="grp" data-g="dir" role="group" aria-label="Email"><span class="seg">
+    <button data-v="a" aria-pressed="true">Frame</button>
+    <button data-v="b" aria-pressed="false">Broadcast</button>
+    <button data-v="c" aria-pressed="false">Update published</button>
+    <button data-v="d" aria-pressed="false">Weekly digest</button>
+    <button data-v="e" aria-pressed="false">Forwarded</button>
+  </span></span>
+  <span class="grp"><span class="lab">Theme</span><span class="seg" data-g="theme" role="group" aria-label="Theme">
+    <button data-v="light" aria-pressed="true">Light</button><button data-v="dark" aria-pressed="false">Dark</button></span></span>
+  <span class="grp"><span class="lab">Look</span><span class="seg" data-g="look" role="group" aria-label="Look">
+    <button data-v="now" aria-pressed="true">New</button><button data-v="old" aria-pressed="false">Before</button></span></span>
+  <span class="grp"><span class="lab">Show</span><span class="seg" data-g="view" role="group" aria-label="View">
+    <button data-v="desktop" aria-pressed="true">Phone + wide</button><button data-v="phone" aria-pressed="false">Phone only</button></span></span>
+  <span class="grp"><span class="lab">Text column</span><span class="seg" data-g="guides" role="group" aria-label="Guides">
+    <button data-v="on" aria-pressed="true">Mark</button><button data-v="off" aria-pressed="false">Hide</button></span></span>
+</div>
+
+<main>
+  <section class="tab on" id="tab-a">
+    <p class="note"><b>The frame.</b> One wrapper for all 19 emails. White column, 16px side padding on a phone (32px from 600px up), 16/24 body text. <b>Before</b> shows today's wrapper with the same words. Wording is Molly's own; names, addresses and figures are placeholders.</p>
+    <div class="row" id="a1"></div>
+    <h2 class="cap">The other parts the 19 emails use (field rows, access code, comment quote, list with sub-heading)</h2>
+    <div class="row" id="a2"></div>
+    <h2 class="cap">The numbers</h2>
+    <div class="spec" id="spec"></div>
+  </section>
+  <section class="tab" id="tab-b">
+    <p class="note"><b>Broadcast.</b> Long rich text from the editor: two heading levels, bold, lists, links (one very long), an image with no size, a quote, a rule, a code span. The editor's own classes do nothing in email, so every tag gets inline styles from a small rewriter (reference code at the bottom of this page). The body text is sample text; the eyebrow, greeting and the closing line are the real template wording.</p>
+    <div class="row" id="b1"></div>
+  </section>
+  <section class="tab" id="tab-c">
+    <p class="note"><b>Update published.</b> The internal notice to the team when a founder publishes an update. A metrics table that wraps instead of boxing, then the founder's text, then the button.</p>
+    <div class="row" id="c1"></div>
+  </section>
+  <section class="tab" id="tab-d">
+    <p class="note"><b>Weekly digest.</b> The digest's to-do list was built on <code>display:flex</code>, which Gmail and Outlook ignore. It is now a table: a 20px box, the text, and who and which project on the same line, wrapping.</p>
+    <div class="row" id="d1"></div>
+  </section>
+  <section class="tab" id="tab-e">
+    <p class="note"><b>Forwarded.</b> The same email after a forward, as best I can model it: Gmail drops the <code>&lt;style&gt;</code> block (only inline styles survive); Apple and iOS Mail add a quote bar and indent; a reply to a forward adds a second level. These are my approximations of each client's chrome, so test on real devices. Pick the email, then flip <b>Before</b> to see what the old wrapper left for text.</p>
+    <p class="note"><span class="grp"><span class="lab">Email</span><span class="seg" data-g="email" role="group" aria-label="Email to forward">
+      <button data-v="broadcast" aria-pressed="true">Broadcast</button><button data-v="update" aria-pressed="false">Update published</button><button data-v="digest" aria-pressed="false">Weekly digest</button></span></span></p>
+    <div class="row" id="e1"></div>
+  </section>
+  <section class="tab on" id="tab-ref" style="margin-top:48px">
+    <h2 class="cap">Reference code: the body-tag rewriter (what Alvin ports to TypeScript)</h2>
+    <div class="card" style="max-width:1000px"><pre id="refcode" style="margin:0;font:12px/18px ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;color:#474D57"></pre></div>
+  </section>
+</main>
+
+<script>
+/* ===================================================================== tokens */
+const FONT = "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif";
+const MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace";
+/* Light values are the app's own tokens (src/app/globals.css, redesign-v1.md section 3). */
+const N = { canvas:"#F4F5F7", card:"#FFFFFF", ink:"#15181D", ink2:"#474D57", muted:"#5A616C", accent:"#44688E",
+            onAccent:"#FFFFFF", line:"#E3E6EA", soft:"#F4F5F7", ctl:"#858C97", sky:"#5B8DC5" };
+const D = { canvas:"#0E1013", card:"#14171B", ink:"#E9ECF0", ink2:"#A7AEB9", muted:"#9AA1AC", accent:"#7BA9DD",
+            onAccent:"#0C1522", line:"#2A2F36", soft:"#20242A" };
+const OLD = { paper:"#EBE8DE", bone:"#D8D6CB", cocoa:"#C9B08A", obsidian:"#14140F", tide:"#56544B", muted:"#8A887E", sky:"#5B8DC5", white:"#FFFFFF" };
+const ORG = "DFS", BASE = "https://molly.dfs.vc", TTL = 7;
+
+/* The one dark block. In the real email it sits inside @media (prefers-color-scheme: dark){ ... }.
+   Here it is also written unwrapped when "Dark" is pressed, so the same rules are what you see. */
+const DARK_RULES = `
+.bg-canvas{background-color:${D.canvas}!important}
+.bg-card{background-color:${D.card}!important}
+.bg-soft{background-color:${D.soft}!important}
+.bg-line{background-color:${D.line}!important}
+.bg-btn{background-color:${D.accent}!important}
+.btn-a{color:${D.onAccent}!important}
+.c-ink,.mb h2,.mb h3,.mb h4{color:${D.ink}!important}
+.c-ink2{color:${D.ink2}!important}
+.c-muted{color:${D.muted}!important}
+.c-link,.mb a{color:${D.accent}!important}
+.b-line{border-color:${D.line}!important}
+.mb hr{border-top-color:${D.line}!important}
+.mb blockquote,.mb pre,.mb code{background-color:${D.soft}!important}
+.mb pre code{background-color:transparent!important}
+.only-light{display:none!important;max-height:0!important;overflow:hidden!important;mso-hide:all!important}
+.only-dark{display:block!important;max-height:none!important;overflow:visible!important;mso-hide:none!important}`;
+
+/* ======================================================= wordmark (SVG here; transparent PNG pair in production) */
+const WM_PATHS = `<path d="M0 107.41H66.48V125.54H0Z" fill="#5B8DC5"/><path d="M81.58 0H102.13L122.68 66.67L143.23 0H163.78V100H143.23V66.67L132.95 100H112.41L102.13 66.67V100H81.58ZM207.61 101.37Q197.61 101.37 190.21 97.6Q182.82 93.84 178.78 87.05Q174.73 80.27 174.73 71.23V53.42Q174.73 44.38 178.78 37.6Q182.82 30.82 190.21 27.05Q197.61 23.29 207.61 23.29Q217.75 23.29 225.08 27.05Q232.41 30.82 236.45 37.6Q240.49 44.38 240.49 53.42V71.23Q240.49 80.27 236.45 87.05Q232.41 93.84 225.08 97.6Q217.75 101.37 207.61 101.37ZM335.69 124.66 345.97 96.3 317.75 24.66H340.08L351.45 57.53Q352.68 61.23 353.98 66.51Q355.28 71.78 355.97 75.07Q356.65 71.78 357.95 66.51Q359.26 61.23 360.49 57.53L371.45 24.66H392.82L357.2 124.66ZM251.45 0H272V100H251.45ZM284.6 0H305.15V100H284.6ZM207.61 83.56Q213.64 83.56 216.79 80.34Q219.94 77.12 219.94 71.23V53.42Q219.94 47.4 216.79 44.25Q213.64 41.1 207.61 41.1Q201.72 41.1 198.5 44.25Q195.28 47.4 195.28 53.42V71.23Q195.28 77.12 198.5 80.34Q201.72 83.56 207.61 83.56Z" fill="INK"/>`;
+const wm = ink => "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 392.82 125.54" width="392.82" height="125.54">${WM_PATHS.replace("INK", ink)}</svg>`);
+const SAMPLE_IMG = "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><rect width="1200" height="630" fill="#DCE3EB"/><g fill="#B7C4D4"><rect x="80" y="90" width="520" height="40"/><rect x="80" y="160" width="360" height="24"/><rect x="80" y="230" width="1040" height="2"/><rect x="80" y="280" width="1040" height="2"/><rect x="80" y="330" width="1040" height="2"/><rect x="80" y="380" width="1040" height="2"/></g><text x="600" y="540" font-family="Arial" font-size="28" fill="#6B7A8C" text-anchor="middle">Sample image, 1200 × 630 (no width in the HTML)</text></svg>`);
+
+/* ================================================== the body-tag rewriter (REFERENCE for the TS port) */
+const TAG = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
+const STY = {
+  p:  "margin:0 0 16px;",
+  h2: `margin:32px 0 8px;font-size:18px;line-height:26px;font-weight:600;color:${N.ink};`,
+  h3: `margin:24px 0 8px;font-size:16px;line-height:24px;font-weight:600;color:${N.ink};`,
+  ul: "margin:0 0 16px;padding:0 0 0 20px;",
+  ol: "margin:0 0 16px;padding:0 0 0 24px;",
+  li: "margin:0 0 8px;",
+  blockquote: `margin:0 0 16px;padding:16px 16px 4px;background-color:${N.soft};border-radius:6px;`,
+  pre: `margin:0 0 16px;padding:12px 16px;background-color:${N.soft};border-radius:6px;font-family:${MONO};font-size:14px;line-height:20px;white-space:pre-wrap;word-break:break-word;`,
+  code: `font-family:${MONO};font-size:14px;background-color:${N.soft};padding:1px 4px;border-radius:4px;word-break:break-word;`,
+  a:  `color:${N.accent};text-decoration:underline;word-break:break-word;overflow-wrap:anywhere;`,
+  img:`display:block;max-width:100%;height:auto;border:0;border-radius:6px;margin:16px 0;`,
+  hr: `border:0;border-top:1px solid ${N.line};height:0;margin:24px 0;`,
+};
+STY.h4 = STY.h3;
+function inlineBody(html) {
+  const stack = [];
+  return html.replace(TAG, (m, close, rawName, rest) => {
+    const name = rawName.toLowerCase();
+    const VOID = name === "br" || name === "hr" || name === "img";
+    if (close) { const i = stack.lastIndexOf(name); if (i > -1) stack.length = i; return m; }
+    let base = STY[name];
+    if (!base) { if (!VOID) stack.push(name); return m; }
+    if (name === "p" && stack.includes("li")) base = "margin:0;";               // TipTap puts a <p> inside every <li>
+    else if (name === "p" && stack.includes("blockquote")) base = "margin:0 0 12px;";
+    if (name === "code" && stack.includes("pre")) base = "font-family:" + MONO + ";font-size:inherit;background:none;padding:0;";
+    if (name === "li" && stack[stack.length - 1] === "li") base = "margin:0 0 8px;";
+    const existing = (/\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(rest) || [])[1] || "";
+    const attrs = rest.replace(/\s(?:class|style)\s*=\s*(?:"[^"]*"|'[^']*')/gi, "");  // drop editor classes, re-add style
+    if (!VOID) stack.push(name);
+    return `<${name}${attrs} style="${base}${existing}">`;
+  });
+}
+document.getElementById("refcode").textContent = "const TAG = " + TAG + ";\nconst STY = " + JSON.stringify(STY, null, 2).replace(/\\"/g, '"') + ";\n\n" + inlineBody.toString();
+
+/* ================================================================= helpers */
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const textOf = h => h.replace(/<br\s*\/?>/g, " ").replace(/<[^>]+>/g, "").replace(/&mdash;/g, "—").replace(/&middot;/g, "·").replace(/&rsquo;/g, "’").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+function preheaderOf(html) {                      // rule: first real paragraph (not the eyebrow, not a greeting, 30+ characters), cut at about 100 characters on a word boundary; if there is none, the heading
+  const ps = [...html.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/g)].map(m => textOf(m[1])).slice(1);
+  const h1 = /<h1\b[^>]*>([\s\S]*?)<\/h1>/.exec(html);
+  let t = ps.find(p => p.length >= 30 && !/^Hi\b.*,$|^Hello,$/.test(p)) || (h1 ? textOf(h1[1]) : "");
+  if (t.length > 100) t = t.slice(0, 100).replace(/\s+\S*$/, "") + "…";
+  return t;
+}
+const PAD = "&#847;&zwnj;&nbsp;".repeat(45);
+
+/* ====================================================== NEW look: components */
+const NEW = {
+  eyebrow: t => `<p class="c-muted" style="margin:0 0 4px;font-size:13px;line-height:18px;font-weight:600;color:${N.muted};">${t}</p>`,
+  h1: t => `<h1 class="c-ink" style="margin:0 0 12px;font-size:24px;line-height:30px;font-weight:600;letter-spacing:-0.01em;color:${N.ink};">${t}</h1>`,
+  h2: t => `<h2 class="c-ink" style="margin:32px 0 8px;font-size:18px;line-height:26px;font-weight:600;color:${N.ink};">${t}</h2>`,
+  small: (t, m = "24px 0 0") => `<p class="c-muted" style="margin:${m};font-size:13px;line-height:20px;color:${N.muted};">${t}</p>`,
+  meta: t => `<p class="c-muted" style="margin:0 0 20px;font-size:14px;line-height:20px;color:${N.muted};">${t}</p>`,
+  hr: () => `<div class="bg-line" style="height:1px;line-height:1px;font-size:1px;background-color:${N.line};margin:24px 0;">&nbsp;</div>`,
+  button: (href, label) => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" class="btn-table" style="border-collapse:separate;"><tr><td class="bg-btn" bgcolor="${N.accent}" style="background-color:${N.accent};border-radius:6px;mso-padding-alt:14px 24px;"><a href="${href}" class="btn-a" style="display:inline-block;padding:14px 24px;font-family:${FONT};font-size:16px;line-height:20px;font-weight:600;color:${N.onAccent};text-decoration:none;text-align:center;border-radius:6px;">${label}</a></td></tr></table>`,
+  fallback: link => `<p class="c-muted" style="margin:24px 0 0;font-size:13px;line-height:20px;color:${N.muted};">Having trouble? Copy and paste this URL into your browser:<br><span class="c-link" style="color:${N.accent};word-break:break-all;">${link}</span></p>`,
+  fields: rows => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;border-collapse:collapse;">${rows.map(([l, v], i) => `<tr><td class="b-line" style="padding:12px 0;border-top:1px solid ${N.line};${i === rows.length - 1 ? `border-bottom:1px solid ${N.line};` : ""}"><p class="c-muted" style="margin:0 0 2px;font-size:13px;line-height:18px;color:${N.muted};">${l}</p><p class="c-ink" style="margin:0;font-size:16px;line-height:24px;font-weight:600;color:${N.ink};word-break:break-word;">${esc(v)}</p></td></tr>`).join("")}</table>`,
+  quote: t => `<div class="bg-soft" style="background-color:${N.soft};border-radius:6px;padding:16px;margin:0 0 24px;"><p style="margin:0;font-size:16px;line-height:24px;">${esc(t)}</p></div>`,
+  otp: c => `<p style="margin:0 0 24px;text-align:center;"><span class="bg-soft c-ink" style="display:inline-block;padding:16px 24px 16px 29px;background-color:${N.soft};border-radius:6px;font-family:${MONO};font-size:32px;line-height:40px;font-weight:600;letter-spacing:0.15em;color:${N.ink};">${c}</span></p>`,
+  note: t => `<p class="bg-soft c-muted" style="margin:0 0 24px;padding:12px 16px;background-color:${N.soft};border-radius:6px;font-size:13px;line-height:20px;color:${N.muted};">${t}</p>`,
+  li: t => `<li style="margin:0 0 8px;">${t}</li>`,
+  ul: items => `<ul style="margin:0 0 16px;padding:0 0 0 20px;">${items}</ul>`,
+  metrics: ms => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0;border-collapse:collapse;"><tr><th align="left" class="c-muted b-line" style="padding:0 16px 8px 0;border-bottom:1px solid ${N.line};font-size:13px;line-height:18px;font-weight:600;text-align:left;color:${N.muted};">Metric</th><th align="right" class="c-muted b-line" style="padding:0 0 8px;border-bottom:1px solid ${N.line};font-size:13px;line-height:18px;font-weight:600;text-align:right;color:${N.muted};">Value</th></tr>${ms.map(m => `<tr><td class="b-line" style="padding:12px 16px 12px 0;border-bottom:1px solid ${N.line};font-size:16px;line-height:24px;">${esc(m.name)}</td><td class="b-line c-ink" style="padding:12px 0;border-bottom:1px solid ${N.line};font-size:16px;line-height:24px;font-weight:600;text-align:right;white-space:nowrap;color:${N.ink};font-variant-numeric:tabular-nums;">${Number(m.value).toLocaleString()}${m.unit ? `<span class="c-muted" style="font-weight:400;font-size:13px;color:${N.muted};"> ${esc(m.unit)}</span>` : ""}</td></tr>`).join("")}</table>`,
+  todos: ts => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">${ts.map((t, i) => `<tr><td width="32" valign="top" class="b-line" style="width:32px;padding:14px 0 12px;border-top:1px solid ${N.line};${i === ts.length - 1 ? `border-bottom:1px solid ${N.line};` : ""}"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="20" height="20" align="center" valign="middle" style="width:20px;height:20px;border:2px solid ${t.completed ? N.accent : N.ctl};border-radius:4px;background-color:${t.completed ? N.accent : N.card};color:#FFFFFF;font-size:12px;line-height:16px;">${t.completed ? "✓" : "&nbsp;"}</td></tr></table></td><td valign="top" class="b-line ${t.completed ? "c-muted" : ""}" style="padding:12px 0;border-top:1px solid ${N.line};${i === ts.length - 1 ? `border-bottom:1px solid ${N.line};` : ""}font-size:16px;line-height:24px;color:${t.completed ? N.muted : N.ink2};"><span style="${t.completed ? "text-decoration:line-through;" : ""}">${esc(t.text)}</span>${t.assigneeName ? ` <span class="c-muted" style="font-size:13px;color:${N.muted};text-decoration:none;display:inline-block;">— ${esc(t.assigneeName)}</span>` : ""}${t.projectLabel ? ` <span class="c-muted" style="font-size:13px;color:${N.muted};display:inline-block;">· ${esc(t.projectLabel)}</span>` : ""}</td></tr>`).join("")}</table>`,
+  body: html => `<div class="mb">${inlineBody(html)}</div>`,
+};
+
+/* =============================================== OLD look: today's helpers, copied from src/lib/email.ts */
+const FD = "'Space Grotesk','Segoe UI',Helvetica,Arial,sans-serif", FB = "'IBM Plex Sans',Calibri,Helvetica,Arial,sans-serif", FM = "'JetBrains Mono','Courier New',monospace";
+const O = OLD;
+const OLDL = {
+  eyebrow: (t, c = O.sky) => `<p style="margin:0 0 6px;font-family:${FM};font-size:11px;font-weight:600;color:${c};text-transform:uppercase;letter-spacing:0.1em;">${t}</p>`,
+  h1: t => `<h1 style="margin:0 0 12px;font-family:${FD};font-size:24px;font-weight:700;color:${O.obsidian};line-height:1.2;">${t}</h1>`,
+  h2: t => `<h2 style="margin:28px 0 10px;font-family:${FD};font-size:15px;font-weight:600;color:${O.obsidian};">${t}</h2>`,
+  small: (t, m = "24px 0 0") => `<p style="margin:${m};font-size:13px;color:${O.muted};">${t}</p>`,
+  meta: t => `<p style="margin:0 0 20px;font-size:14px;color:${O.muted};">${t}</p>`,
+  hr: () => `<div style="height:1px;background:${O.bone};margin:24px 0;"></div>`,
+  button: (href, label) => `<p><a href="${href}" style="display:inline-block;background:${O.sky};color:#ffffff;padding:13px 26px;text-decoration:none;font-family:${FM};font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;">${label}</a></p>`,
+  fallback: link => `<p style="margin:24px 0 0;font-size:13px;color:${O.muted};">Having trouble? Copy and paste this URL into your browser:<br><span style="color:${O.sky};word-break:break-all;">${link}</span></p>`,
+  fields: rows => `<table cellpadding="0" cellspacing="0" style="margin:0 0 24px;width:100%;">${rows.map(([l, v]) => `<tr><td style="padding:12px 16px;background:${O.paper};border:1px solid ${O.bone};"><p style="margin:0 0 3px;font-family:${FM};font-size:10px;color:${O.muted};text-transform:uppercase;letter-spacing:0.06em;">${l}</p><p style="margin:0;font-size:15px;font-weight:600;color:${O.obsidian};">${esc(v)}</p></td></tr><tr><td style="height:8px;"></td></tr>`).join("")}</table>`,
+  quote: t => `<div style="border-left:3px solid ${O.sky};background:${O.paper};padding:14px 18px;margin:0 0 28px;"><p style="margin:0;font-size:14px;line-height:1.65;color:${O.tide};">${esc(t)}</p></div>`,
+  otp: c => `<p style="margin:0 0 24px;text-align:center;"><span style="display:inline-block;padding:16px 28px;background:${O.paper};border:1px solid ${O.cocoa};font-family:${FM};font-size:32px;font-weight:600;letter-spacing:0.15em;color:${O.obsidian};">${c}</span></p>`,
+  note: t => `<p style="margin:0 0 24px;padding:10px 14px;border:1px solid ${O.bone};background:${O.paper};font-size:13px;color:${O.muted};">${t}</p>`,
+  li: t => `<li style="margin:0 0 4px;">${t}</li>`,
+  ul: items => `<ul style="margin:0 0 16px;padding-left:20px;">${items}</ul>`,
+  metrics: ms => `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:24px 0;border:1px solid ${O.bone};"><thead><tr style="background:${O.bone};"><th style="text-align:left;padding:10px 16px;font-family:${FM};font-size:11px;font-weight:600;color:${O.obsidian};text-transform:uppercase;letter-spacing:0.06em;">Metric</th><th style="text-align:right;padding:10px 16px;font-family:${FM};font-size:11px;font-weight:600;color:${O.obsidian};text-transform:uppercase;letter-spacing:0.06em;">Value</th></tr></thead><tbody>${ms.map((m, i) => `<tr style="background:${i % 2 === 0 ? O.white : O.paper};"><td style="padding:10px 16px;font-size:14px;color:${O.tide};border-bottom:1px solid ${O.bone};">${esc(m.name)}</td><td style="padding:10px 16px;font-family:${FM};font-size:14px;font-weight:600;color:${O.obsidian};text-align:right;border-bottom:1px solid ${O.bone};">${Number(m.value).toLocaleString()}${m.unit ? `<span style="font-family:${FB};font-weight:400;color:${O.muted};font-size:12px;"> ${esc(m.unit)}</span>` : ""}</td></tr>`).join("")}</tbody></table>`,
+  todos: ts => `<ul style="margin:0;padding:0;list-style:none;">${ts.map(t => `<li style="display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-bottom:1px solid ${O.bone};font-size:14px;color:${t.completed ? O.muted : O.tide};"><span style="flex-shrink:0;margin-top:2px;width:16px;height:16px;border:2px solid ${t.completed ? O.sky : O.bone};background:${t.completed ? O.sky : "transparent"};display:inline-block;text-align:center;line-height:12px;color:#fff;font-size:10px;">${t.completed ? "✓" : ""}</span><span style="${t.completed ? "text-decoration:line-through;" : ""}">${esc(t.text)}${t.assigneeName ? `<span style="margin-left:8px;font-size:12px;color:${O.muted};">— ${esc(t.assigneeName)}</span>` : ""}${t.projectLabel ? `<span style="margin-left:8px;font-size:12px;color:${O.muted};">· ${esc(t.projectLabel)}</span>` : ""}</span></li>`).join("")}</ul>`,
+  body: html => html,   // today: raw editor HTML, editor classes do nothing, no inline styles
+};
+
+/* ============================================================ the two wrappers */
+const FOOT = `${ORG} | Molly, our portfolio platform<br>Questions? Reply to this email. It reaches a person.`;
+
+function wrapNew(inner, pre) {
+  const style = `
+html{-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%}
+body{margin:0;padding:0;width:100%!important}
+table{border-collapse:collapse;mso-table-lspace:0;mso-table-rspace:0}
+img{border:0;outline:none;text-decoration:none;-ms-interpolation-mode:bicubic;max-width:100%;height:auto}
+a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important}
+u+#body a{color:inherit}
+.only-dark{display:none;max-height:0;overflow:hidden;mso-hide:all}
+@media (min-width:601px){
+  .outer{padding:32px 16px!important}
+  .px{padding-left:32px!important;padding-right:32px!important}
+  .card{border:1px solid ${N.line}!important;border-radius:8px!important}
+}
+@media (max-width:600px){
+  .btn-table{width:100%!important}
+  .btn-a{display:block!important}
+}`;
+  const body = `
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:${N.canvas};opacity:0;">${esc(pre)}${PAD}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="bg-canvas" bgcolor="${N.canvas}" style="width:100%;background-color:${N.canvas};"><tr><td align="center" class="outer" style="padding:0;">
+<!--[if mso]><table role="presentation" align="center" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="card bg-card" bgcolor="${N.card}" style="width:100%;max-width:600px;background-color:${N.card};border-collapse:separate;">
+  <tr><td class="px" style="padding:24px 16px 0;text-align:left;">
+    <img src="${wm(N.ink)}" alt="Molly" width="88" height="28" class="only-light" style="display:block;width:88px;height:28px;">
+    <img src="${wm(D.ink)}" alt="Molly" width="88" height="28" class="only-dark" style="display:none;width:88px;height:28px;">
+  </td></tr>
+  <tr><td class="px c-ink2" data-measure style="padding:24px 16px 32px;text-align:left;font-family:${FONT};font-size:16px;line-height:24px;color:${N.ink2};">${inner}</td></tr>
+</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;"><tr><td class="px c-muted" style="padding:24px 16px 40px;text-align:left;font-family:${FONT};font-size:13px;line-height:20px;color:${N.muted};">${FOOT}</td></tr></table>
+<!--[if mso]></td></tr></table><![endif]-->
+</td></tr></table>`;
+  return { style, body };
+}
+
+function wrapOld(inner, pre) {
+  // Today's wrapper has only the font import. The img rule below is NOT in today's code: it is added here so the
+  // column can be measured (without it a 1200px image makes today's email 1200px wide). It is dropped in the Gmail forward.
+  const style = `@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap');img{max-width:100%;height:auto}`;
+  const body = `
+<table width="100%" cellpadding="0" cellspacing="0" style="background-color:${O.paper};padding:48px 16px;"><tr><td align="center">
+<table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;">
+<tr><td style="padding:0 4px 20px;"><img src="../../public/brand/molly-email-wordmark.png" alt="Molly" width="79" height="29" style="display:block;border:0;"></td></tr>
+<tr><td data-measure style="background:${O.white};border:1px solid ${O.cocoa};padding:40px;"><div style="font-family:${FB};font-size:15px;line-height:1.65;color:${O.tide};">${inner}</div></td></tr>
+<tr><td style="padding:20px 4px 0;"><p style="margin:0;font-family:${FB};font-size:12px;color:${O.muted};line-height:1.6;">${FOOT}</p></td></tr>
+</table></td></tr></table>`;
+  return { style, body };
+}
+
+/* the full document. dark = force the dark rules on (otherwise they sit in the media query, as in production) */
+function emailParts(email, look, dark) {
+  const L = look === "old" ? OLDL : NEW;
+  const { inner, pre } = email.build(L);
+  return (look === "old" ? wrapOld : wrapNew)(inner, pre || preheaderOf(inner));
+}
+function docFrom({ parts, look, dark, subject, chrome = "", chromeEnd = "", stripStyle = false, bodyStyle = "margin:0;" }) {
+  const isNew = look !== "old";
+  const dm = isNew ? (dark ? DARK_RULES : `@media (prefers-color-scheme:dark){${DARK_RULES}}`) : "";
+  const head = `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(subject)}</title><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">`;
+  return `<!DOCTYPE html><html lang="en"><head>${head}${stripStyle ? "" : `<style>${parts.style}${dm}</style>`}</head><body id="body" style="${bodyStyle}">${chrome}${parts.body}${chromeEnd}</body></html>`;
+}
+
+/* ====================================================================== sample content */
+const LINK = `${BASE}/set-password?token=Wk3pQ9xT1vLr7sBn2HdYc5aUe8GfZm4JiOq6RtNy0Vs`;
+const LONGURL = "https://example.com/events/2026/december/founder-office-hours/agenda-and-sign-up-sheet?utm_source=broadcast&utm_medium=email&utm_campaign=quarterly-notes-for-portfolio-founders";
+const BROADCAST_BODY = `
+<p>Thanks for the work this quarter. A few notes on what is coming up, and where we could use your help.</p>
+<h2>What is coming up</h2>
+<p>We are planning <strong>three</strong> things before the end of the year, and one thing we would like you to <em>start</em> now:</p>
+<ul><li><p>Founder office hours, open to every company in the portfolio</p></li><li><p>A written update from each company, even a short one, by the 15th</p></li><li><p>A call with the team to plan next year, booked through the <a href="https://example.com/calendar">shared calendar</a></p></li></ul>
+<h3>How to get on the calendar</h3>
+<ol><li><p>Open the <a href="https://example.com/office-hours">office hours page</a> and pick a slot</p></li><li><p>Add a line about what you want to cover</p></li><li><p>Confirm by replying to the invite</p></li></ol>
+<img src="${SAMPLE_IMG}" alt="Calendar for December showing three office hours blocks">
+<blockquote><p>Honestly the most useful hour I spent all quarter.</p><p>A founder at another portfolio company</p></blockquote>
+<hr>
+<p>The full agenda and sign-up sheet is here: <a href="${LONGURL}">${LONGURL}</a></p>
+<p>Questions about any of it? Write to <a href="mailto:office-hours@example.com">office-hours@example.com</a>, or use the reference <code>OH-2026-12</code> if you are asking about a booking.</p>`;
+
+const UPDATE_BODY = `
+<p>Revenue grew again this quarter and we closed two new enterprise customers.</p>
+<h3>Highlights</h3>
+<ul><li><p>Signed two enterprise contracts, both annual</p></li><li><p>Cut onboarding from three weeks to nine days</p></li><li><p>Hired a head of customer success</p></li></ul>
+<h3>Blockers</h3>
+<p>Hiring a second backend engineer is taking longer than planned. We would welcome introductions.</p>`;
+
+const E = {
+  approved: { from: "Molly from DFS", subject: "You're approved — set up your Molly account", build: L => ({ inner: `
+    ${L.eyebrow("Access Approved")}
+    ${L.h1("Welcome aboard")}
+    <p style="margin:0 0 16px;">Good news &mdash; you're in. We're glad to have you on Molly.</p>
+    <p style="margin:0 0 24px;">Set a password and you're ready to go: share updates, track your metrics, and keep your investors in the loop from one place.</p>
+    ${L.button(LINK, "Set Your Password →")}
+    ${L.small(`This link expires in <strong>${TTL} days</strong>. If you didn't apply for a Molly account, you can safely ignore this email.`)}
+    ${L.fallback(LINK)}` }) },
+  signup: { from: "Molly from DFS", subject: "New access request: Jo Sample", build: L => ({ inner: `
+    ${L.eyebrow("New Application")}
+    ${L.h1("Someone applied for access")}
+    ${L.fields([["Name", "Jo Sample"], ["Email", "jo.sample@example.com"]])}
+    ${L.button(BASE + "/admin/approvals", "Review Application →")}` }) },
+  otp: { from: "Molly from DFS", subject: "Your DFS access code", build: L => ({ inner: `
+    ${L.eyebrow("LP Portal Access")}
+    ${L.h1("Your access code")}
+    <p style="margin:0 0 24px;">Use this code to sign in to the ${ORG} fund report portal:</p>
+    ${L.otp("482916")}
+    ${L.small("This code expires in 10 minutes.", "0 0 8px")}
+    ${L.small("If you didn&rsquo;t request this, you can safely ignore this email.", "0")}` }) },
+  comment: { from: "Molly from DFS", subject: "New comment on Acme Ltd: Quarterly update", build: L => ({ inner: `
+    ${L.eyebrow("New Comment")}
+    ${L.h1("Hi Jo, you have a reply")}
+    <p style="margin:0 0 24px;"><strong>Sam Sample</strong> left a comment on <strong>Quarterly update</strong> (Q3 2026) for <strong>Acme Ltd</strong>:</p>
+    ${L.quote("Thanks for the detail on onboarding. Could you say more about what changed between week one and week three? It would help us explain it to the other companies.")}
+    ${L.button(BASE + "/dashboard", "View Comment →")}
+    ${L.small("You're receiving this because you're a member of <strong>Acme Ltd</strong> on Molly.")}` }) },
+  diligence: { from: "Molly from DFS", subject: "Acme Ltd — next step: due diligence", build: L => ({ inner: `
+    ${L.eyebrow("Due Diligence")}
+    ${L.h1("We're moving forward")}
+    <p style="margin:0 0 16px;">Good news — we'd like to move ahead with an investment in <strong>Acme Ltd</strong>. The next step is diligence. Here's what we'll ask for:</p>
+    ${L.h2("Documents")}
+    ${L.ul([ "A passport for each founder", "Cap table / investor documents <span class=\"c-muted\" style=\"color:" + (L === OLDL ? O.muted : N.muted) + ";\">(if available)</span>", "Recent bank statements <span class=\"c-muted\" style=\"color:" + (L === OLDL ? O.muted : N.muted) + ";\">(if available)</span>", "Certificate of incorporation <span class=\"c-muted\" style=\"color:" + (L === OLDL ? O.muted : N.muted) + ";\">(if available)</span>", "Business license <span class=\"c-muted\" style=\"color:" + (L === OLDL ? O.muted : N.muted) + ";\">(if available)</span>" ].map(L.li).join(""))}
+    <p style="margin:0 0 16px;"><strong>Plus</strong> one quick question about where the company is incorporated.</p>
+    <p style="margin:0 0 24px;">We've set up Acme Ltd's account on Molly &mdash; the same platform you'll use to share updates with us for as long as we're working together. Set a password and you can get started right away.</p>
+    ${L.button(LINK, "Get Started →")}
+    ${L.small(`This link expires in <strong>${TTL} days</strong>.`)}
+    ${L.fallback(LINK)}` }) },
+  broadcast: { from: "Sam at DFS", subject: "Notes from this quarter (sample subject)", build: L => ({ inner: `
+    ${L.eyebrow("From " + ORG)}
+    ${L.h1("Hi Amara,")}
+    <div style="font-size:${L === OLDL ? "15px" : "16px"};line-height:${L === OLDL ? "1.7" : "24px"};">${L.body(BROADCAST_BODY)}</div>
+    ${L.small(`You're receiving this because ${ORG} works with your company. Just hit reply if you'd like to talk.`, "32px 0 0")}` }) },
+  update: { from: "Molly from DFS", subject: "[Acme Ltd] Quarterly update — Q3 2026", build: L => ({ inner: `
+    ${L.eyebrow("Portfolio Update")}
+    ${L.h1("Acme Ltd")}
+    ${L.meta("Quarterly update &middot; Q3 2026")}
+    ${L.metrics([{ name: "Monthly recurring revenue", unit: "USD", value: 48200 }, { name: "Active customers", unit: null, value: 312 }, { name: "Gross margin", unit: "%", value: 71 }, { name: "Cash runway", unit: "months", value: 18 }])}
+    <div style="font-size:${L === OLDL ? "15px" : "16px"};line-height:${L === OLDL ? "1.7" : "24px"};">${L.body(UPDATE_BODY)}</div>
+    <div style="margin-top:32px;">${L.button(BASE + "/admin/companies/c1", "View in Dashboard →")}</div>` }) },
+  digest: { from: "Molly from DFS", subject: "Weekly digest: week of Dec 7 (sample title)", build: L => {
+    const sec = (h, c) => `<div style="margin-bottom:24px;">${L.h2(esc(h))}<div style="font-size:${L === OLDL ? "14px" : "16px"};line-height:${L === OLDL ? "1.7" : "24px"};">${L.body(c)}</div></div>`;
+    return { inner: `
+    ${L.eyebrow("Weekly Digest")}
+    ${L.h1("Weekly digest: week of Dec 7")}
+    ${L.hr()}
+    ${sec("Portfolio news", "<p>Two companies published updates this week. Both reported growth in recurring revenue.</p><p>One company is behind on its update and has been reminded.</p>")}
+    ${sec("Fundraising", "<p>Three companies are in conversations with new investors.<br>Introductions are open for one of them.</p>")}
+    <div style="margin-top:8px;">${L.h2("This Week's Todos")}${L.todos([
+      { text: "Send the follow-up note to the company that is behind on its update", completed: false, assigneeName: "Jo Sample", projectLabel: "Acme Ltd" },
+      { text: "Share the investor introductions", completed: false, assigneeName: "Sam Sample", projectLabel: null },
+      { text: "Review the draft quarterly letter", completed: true, assigneeName: "Alex Sample", projectLabel: "Fund report" },
+      { text: "Book the December office hours", completed: true, assigneeName: null, projectLabel: null },
+    ])}</div>
+    <div style="margin-top:32px;">${L.button(BASE + "/admin/digest", "View in Molly →")}</div>` };
+  } },
+};
+
+/* ====================================================== frame + page logic */
+const S = { dir: "a", theme: "light", view: "desktop", look: "now", guides: "on", email: "broadcast" };
+const $ = (s, r = document) => r.querySelector(s);
+
+function addFrame(host, { doc, width, kind, caption, inbox }) {
+  const fig = document.createElement("figure");
+  if (kind === "wide") fig.className = "wide";
+  if (inbox) fig.insertAdjacentHTML("beforeend", `<div class="inbox"><i class="dot"></i><div class="t"><div class="s"><b>${esc(inbox.from)}</b></div><div class="s">${esc(inbox.subject)}</div><div class="p">${esc(inbox.pre)}</div></div><span class="tm">9:41</span></div>`);
+  const shell = document.createElement("div");
+  shell.className = "shell"; shell.style.width = width + "px";
+  const ifr = document.createElement("iframe");
+  ifr.setAttribute("title", caption); ifr.style.height = "600px";
+  const guides = document.createElement("div"); guides.className = "guides";
+  shell.append(ifr, guides);
+  const cap = document.createElement("figcaption");
+  fig.append(shell, cap); host.append(fig);
+  ifr.srcdoc = doc;
+  const fit = () => {
+    try {
+      const d = ifr.contentDocument; if (!d || !d.body) return;
+      ifr.style.height = Math.ceil(d.body.getBoundingClientRect().height) + "px";
+      const td = d.querySelector("[data-measure]");
+      if (td) {
+        const r = td.getBoundingClientRect(), cs = d.defaultView.getComputedStyle(td);
+        const pl = parseFloat(cs.paddingLeft), pr = parseFloat(cs.paddingRight), tw = Math.round(r.width - pl - pr), left = Math.round(r.left + pl);
+        const over = d.documentElement.scrollWidth > width + 1;   // something is wider than the screen
+        if (over) { guides.innerHTML = ""; cap.innerHTML = `${caption} · <b style="color:#B3362A">wider than the screen</b>: the page scrolls sideways (${d.documentElement.scrollWidth} px)`; }
+        else {
+          guides.innerHTML = `<i style="left:${left - 1}px"></i><i style="left:${left + tw}px"></i><u style="left:${left + 6}px">${tw} px</u>`;
+          cap.innerHTML = `${caption} · text column <b>${tw}</b> px`;
+        }
+      } else cap.textContent = caption;
+    } catch (e) { cap.textContent = caption; }
+  };
+  ifr.addEventListener("load", () => { fit(); setTimeout(fit, 500); setTimeout(fit, 1500); });
+}
+
+function pair(host, key, { wide = true, label = "" } = {}) {
+  const email = E[key], dark = S.theme === "dark";
+  const parts = emailParts(email, S.look, dark);
+  const pre = preheaderOf(email.build(S.look === "old" ? OLDL : NEW).inner);
+  const doc = docFrom({ parts, look: S.look, dark, subject: email.subject });
+  addFrame(host, { doc, width: 375, kind: "phone", caption: `Phone · 375 px${label}`, inbox: { from: email.from, subject: email.subject, pre } });
+  if (wide) addFrame(host, { doc, width: 680, kind: "wide", caption: `Wide · 680 px${label}` });
+}
+
+function forwarded(host, key) {
+  const email = E[key], dark = S.theme === "dark", look = S.look;
+  const parts = emailParts(email, look, dark);
+  const head = (c) => `<div style="font:400 14px/20px Roboto,Arial,sans-serif;color:${c};padding:0 0 12px;">---------- Forwarded message ---------<br>From: <b style="font-weight:500">${esc(email.from)}</b> &lt;hello@dfs.vc&gt;<br>Subject: ${esc(email.subject)}<br>To: &lt;you@example.com&gt;</div>`;
+  const bg = dark ? "#1f1f1f" : "#fff", fg = dark ? "#e8eaed" : "#202124", ag = dark ? "#000" : "#fff", af = dark ? "#fff" : "#000";
+  const bq = (n) => { const o = `<blockquote type="cite" style="margin:0 0 0 4px;padding:0 0 0 12px;border-left:1px solid ${dark ? "#555" : "#b9b9be"};">`; return [o.repeat(n), "</blockquote>".repeat(n)]; };
+  const sc = (title, doc, c) => addFrame(host, { doc, width: 375, kind: "phone", caption: c });
+  sc("gmail", docFrom({ parts, look, dark, subject: email.subject, stripStyle: true, bodyStyle: `margin:0;background:${bg};`, chrome: `<div style="padding:12px;">${head(fg)}`, chromeEnd: "</div>" }),
+     "Gmail app, forwarded · ~12px page margin, style block dropped");
+  const wrapA = `<div style="padding:16px;background:${ag};color:${af};font:16px/22px -apple-system,Helvetica,sans-serif;">`;
+  let [o1, c1] = bq(1);
+  sc("apple", docFrom({ parts, look, dark, subject: email.subject, bodyStyle: `margin:0;background:${ag};`, chrome: `${wrapA}<div style="padding:0 0 12px;">Begin forwarded message:</div>${o1}`, chromeEnd: `${c1}</div>` }),
+     "Apple / iOS Mail, forwarded · 16px margin + quote bar and 12px indent");
+  let [o2, c2] = bq(2);
+  sc("apple2", docFrom({ parts, look, dark, subject: email.subject, bodyStyle: `margin:0;background:${ag};`, chrome: `${wrapA}<div style="padding:0 0 12px;">Sam wrote:</div>${o2}`, chromeEnd: `${c2}</div>` }),
+     "A reply to a forward · two quote levels, the narrowest case");
+}
+
+/* ----- the numbers (colours with live contrast) */
+function lum(h) { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4)); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; }
+const ratio = (a, b) => { const x = lum(a), y = lum(b); return ((Math.max(x, y) + .05) / (Math.min(x, y) + .05)).toFixed(1); };
+function spec() {
+  const rows = [
+    ["Column and header", N.card, D.card, null],
+    ["Canvas, footer band", N.canvas, D.canvas, null],
+    ["Soft block (quote, code, note)", N.soft, D.soft, null],
+    ["Hairline", N.line, D.line, null],
+    ["Ink: headings, button text on dark", N.ink, D.ink, ["ink on column", N.ink, N.card, D.ink, D.card]],
+    ["Ink 2: body text", N.ink2, D.ink2, ["body on column", N.ink2, N.card, D.ink2, D.card]],
+    ["Muted: meta, fine print, footer", N.muted, D.muted, ["muted on footer band", N.muted, N.canvas, D.muted, D.canvas]],
+    ["Accent: links, button", N.accent, D.accent, ["link on column", N.accent, N.card, D.accent, D.card]],
+    ["On accent: button label", N.onAccent, D.onAccent, ["label on button", N.onAccent, N.accent, D.onAccent, D.accent]],
+    ["Checkbox edge", N.ctl, "#6E7681", ["edge on column", N.ctl, N.card, "#6E7681", D.card]],
+  ];
+  const sw = h => `<span class="sw" style="background:${h}"></span>${h}`;
+  const colour = `<div class="card col"><h3>Colour <span class="tag">light | dark</span></h3><table class="t"><tr><th>Role</th><th>Light</th><th>Dark</th><th>Contrast</th></tr>${rows.map(r => `<tr><td>${r[0]}</td><td class="r">${sw(r[1])}</td><td class="r">${sw(r[2])}</td><td class="r">${r[3] ? `<span class="ok">${ratio(r[3][1], r[3][2])}</span> | <span class="ok">${ratio(r[3][3], r[3][4])}</span>` : ""}</td></tr>`).join("")}<tr><td>Wordmark underscore</td><td class="r">${sw(N.sky)}</td><td class="r">${sw(N.sky)}</td><td class="r">fixed brand Sky</td></tr></table><p style="margin:8px 0 0;color:#5A616C">Light values are the app's own (<code>globals.css</code>); dark are the app's dark tier. Text pairs 4.5:1 or better; the checkbox edge 3:1.</p></div>`;
+  const type = `<div class="card"><h3>Type <span class="tag">Inter, then the system font</span></h3><table class="t"><tr><th>Role</th><th>Size / line</th><th>Weight</th><th>Colour</th></tr>
+  <tr><td>Title (h1)</td><td class="r">24 / 30, −0.01em</td><td>600</td><td>Ink</td></tr>
+  <tr><td>Section head (h2)</td><td class="r">18 / 26</td><td>600</td><td>Ink</td></tr>
+  <tr><td>Sub-head (h3)</td><td class="r">16 / 24</td><td>600</td><td>Ink</td></tr>
+  <tr><td>Body</td><td class="r">16 / 24</td><td>400</td><td>Ink 2</td></tr>
+  <tr><td>Button</td><td class="r">16 / 20</td><td>600</td><td>On accent</td></tr>
+  <tr><td>Eyebrow, labels, table head</td><td class="r">13 / 18</td><td>600</td><td>Muted</td></tr>
+  <tr><td>Fine print, footer</td><td class="r">13 / 20</td><td>400</td><td>Muted</td></tr>
+  <tr><td>Access code</td><td class="r">32 / 40, mono</td><td>600</td><td>Ink</td></tr></table></div>`;
+  const space = `<div class="card"><h3>Space <span class="tag">4px steps</span></h3><table class="t"><tr><th>Part</th><th>Phone (default)</th><th>600px and up</th></tr>
+  <tr><td>Page around the column</td><td class="r">0</td><td class="r">32 top and bottom, 16 sides, grey canvas</td></tr>
+  <tr><td>Column</td><td class="r">100% wide, no border</td><td class="r">600 max, 1px hairline, 8px radius</td></tr>
+  <tr><td>Side padding</td><td class="r"><b>16</b></td><td class="r">32</td></tr>
+  <tr><td>Wordmark</td><td class="r" colspan="2">88 × 28, 24 from the top, 24 to the content</td></tr>
+  <tr><td>Paragraph gap</td><td class="r" colspan="2">16 (24 before a button; 32 before sections)</td></tr>
+  <tr><td>Button</td><td class="r">full width, 48 high, 6px radius</td><td class="r">auto width, 48 high</td></tr>
+  <tr><td>Footer</td><td class="r" colspan="2">24 above, 40 below, on the canvas</td></tr></table></div>`;
+  $("#spec").innerHTML = colour + type + space;
+}
+
+function render() {
+  document.body.dataset.view = S.view; document.body.dataset.guides = S.guides;
+  document.querySelectorAll("section.tab[id^=tab-]").forEach(s => { if (s.id !== "tab-ref") s.classList.toggle("on", s.id === "tab-" + S.dir); });
+  document.querySelectorAll("[data-g]").forEach(g => g.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(S[g.dataset.g] === b.dataset.v))));
+  ["a1", "a2", "b1", "c1", "d1", "e1"].forEach(id => $("#" + id).replaceChildren());
+  if (S.dir === "a") { pair($("#a1"), "approved"); ["signup", "otp", "comment", "diligence"].forEach(k => pair($("#a2"), k, { wide: false })); spec(); }
+  if (S.dir === "b") pair($("#b1"), "broadcast");
+  if (S.dir === "c") pair($("#c1"), "update");
+  if (S.dir === "d") pair($("#d1"), "digest");
+  if (S.dir === "e") forwarded($("#e1"), S.email);
+}
+document.querySelectorAll("[data-g]").forEach(g => g.addEventListener("click", e => { const b = e.target.closest("button[data-v]"); if (!b) return; S[g.dataset.g] = b.dataset.v; render(); }));
+if (/^#[a-e]$/.test(location.hash)) { S.dir = location.hash.slice(1); }   // a link such as email-v1.html#e opens a tab directly
+render();
+</script>
+</body>
+</html>
