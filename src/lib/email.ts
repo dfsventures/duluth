@@ -2,6 +2,8 @@ import { Resend } from "resend";
 import { ORG_NAME, ORG_FULL_NAME } from "@/lib/org";
 import { sanitizeDigestHtml } from "@/lib/digest-html";
 import { SETUP_TOKEN_TTL_DAYS } from "@/lib/setup-token";
+import { EMAIL_LIGHT, EMAIL_DARK, EMAIL_FONT, EMAIL_FONT_MONO, emailDarkRules } from "@/lib/email-theme";
+import { inlineEmailBody } from "@/lib/email-body";
 
 const resend = new Resend(process.env.RESEND_API_KEY || "re_placeholder");
 
@@ -16,27 +18,19 @@ const BROADCAST_FROM = process.env.BROADCAST_EMAIL_FROM || `${ORG_NAME} <hello@d
 const TEAM_EMAIL = process.env.TEAM_EMAIL || "team@example.com";
 export const BASE_URL = process.env.NEXTAUTH_URL || "http://localhost:3000";
 const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL || "support@dfs.vc";
-const EMAIL_LOGO_PATH = process.env.EMAIL_LOGO_PATH || "/brand/molly-email-wordmark.png"; // Molly only, no DFS logo (2026-10-19)
+// Molly only, no DFS logo (2026-10-19). Transparent 2x PNG pair (B-429): dark letters
+// for light mode, light letters for dark mode. The old opaque molly-email-wordmark.png
+// stays in public/brand for emails already sent.
+const EMAIL_LOGO_PATH = process.env.EMAIL_LOGO_PATH || "/brand/molly-email-wordmark-light.png";
+const EMAIL_LOGO_DARK_PATH = process.env.EMAIL_LOGO_DARK_PATH || "/brand/molly-email-wordmark-dark.png";
 
 // ---------------------------------------------------------------------------
-// DFS brand tokens (see ~/.claude/skills/dfs-brand-style)
+// Look (B-429, docs/design/email-v1.md): tokens live in email-theme.ts
 // ---------------------------------------------------------------------------
 
-const C = {
-  paper: "#EBE8DE", // canvas
-  bone: "#D8D6CB", // secondary surface / dividers
-  cocoa: "#C9B08A", // hairlines
-  obsidian: "#14140F", // primary text
-  tide: "#56544B", // secondary text
-  muted: "#8A887E", // tertiary / meta text
-  sky: "#5B8DC5", // single accent
-  laterite: "#A65A3E", // rejection / risk accent
-  white: "#FFFFFF",
-};
-
-const FONT_DISPLAY = "'Space Grotesk', 'Segoe UI', Helvetica, Arial, sans-serif";
-const FONT_BODY = "'IBM Plex Sans', Calibri, Helvetica, Arial, sans-serif";
-const FONT_MONO = "'JetBrains Mono', 'Courier New', monospace";
+const C = EMAIL_LIGHT;
+const FONT = EMAIL_FONT;
+const FONT_MONO = EMAIL_FONT_MONO;
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -59,88 +53,162 @@ function escapeHtml(text: string): string {
     .replace(/"/g, "&quot;");
 }
 
-/** Small-caps mono eyebrow label — DFS's section-number pattern, minus the number. */
-function eyebrow(label: string, color: string = C.sky): string {
-  return `<p style="margin: 0 0 6px; font-family: ${FONT_MONO}; font-size: 11px; font-weight: 600; color: ${color}; text-transform: uppercase; letter-spacing: 0.1em;">${label}</p>`;
+/** One quiet grey line above the title, the same in every email (decision 3). */
+function eyebrow(label: string): string {
+  return `<p class="c-muted" style="margin:0 0 4px;font-size:13px;line-height:18px;font-weight:600;color:${C.muted};">${label}</p>`;
 }
 
+// --- Preheader (decision 7): the first real paragraph, no new copy -----------
+
+function textOf(html: string): string {
+  return html
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&mdash;/g, "—")
+    .replace(/&middot;/g, "·")
+    .replace(/&rsquo;/g, "’")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * The grey line beside the subject in the inbox: the first paragraph after the
+ * eyebrow that is 30+ characters and not a greeting, cut at about 100 characters
+ * on a word boundary; the heading if there is none. Plain text, unescaped.
+ */
+export function preheaderOf(content: string): string {
+  const ps = Array.from(content.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi), (m) => textOf(m[1])).slice(1);
+  const h1 = /<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(content);
+  let t = ps.find((p) => p.length >= 30 && !/^Hi\b.*,$|^Hello,$/.test(p)) ?? (h1 ? textOf(h1[1]) : "");
+  if (t.length > 100) t = t.slice(0, 100).replace(/\s+\S*$/, "") + "…";
+  return t;
+}
+
+// Spacer after the preheader so mail apps do not pull the email's first words in after it.
+const PREHEADER_PAD = "&#847;&zwnj;&nbsp;".repeat(45);
+
+const WRAPPER_STYLE = `
+html{-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%}
+body{margin:0;padding:0;width:100%!important}
+table{border-collapse:collapse;mso-table-lspace:0;mso-table-rspace:0}
+img{border:0;outline:none;text-decoration:none;-ms-interpolation-mode:bicubic;max-width:100%;height:auto}
+a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important}
+u+#body a{color:inherit}
+.only-dark{display:none;max-height:0;overflow:hidden;mso-hide:all}
+@media (min-width:601px){
+.outer{padding:32px 16px!important}
+.px{padding-left:32px!important;padding-right:32px!important}
+.card{border:1px solid ${C.line}!important;border-radius:8px!important}
+}
+@media (max-width:600px){
+.btn-table{width:100%!important}
+.btn-a{display:block!important}
+}
+@media (prefers-color-scheme:dark){
+${emailDarkRules()}
+.card{border-color:${EMAIL_DARK.line}!important}
+}`;
+
+/**
+ * The frame every email shares (docs/design/email-v1.md section 4). Phone layout is
+ * the inline default; the <style> block only enhances (wide padding, full-width
+ * button, dark mode), because Gmail's forward and IMAP accounts drop it. Colours
+ * sit on their own cells, never on <body>, which mail apps drop when forwarding.
+ */
 function emailWrapper(content: string): string {
+  const pre = preheaderOf(content);
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <style>
-    @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap');
-  </style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="x-apple-disable-message-reformatting" />
+<meta name="color-scheme" content="light dark" />
+<meta name="supported-color-schemes" content="light dark" />
+<style>
+:root{color-scheme:light dark;supported-color-schemes:light dark}${WRAPPER_STYLE}
+</style>
 </head>
-<body style="margin: 0; padding: 0; background-color: ${C.paper};">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background-color: ${C.paper}; padding: 48px 16px;">
-    <tr>
-      <td align="center">
-        <table width="600" cellpadding="0" cellspacing="0" style="max-width: 600px; width: 100%;">
-          <!-- Header -->
-          <tr>
-            <td style="padding: 0 4px 20px;">
-              <img src="${BASE_URL}${EMAIL_LOGO_PATH}" alt="Molly" width="79" height="29" style="display: block; border: 0;" />
-            </td>
-          </tr>
-          <!-- Card -->
-          <tr>
-            <td style="background: ${C.white}; border: 1px solid ${C.cocoa}; padding: 40px;">
-              <div style="font-family: ${FONT_BODY}; font-size: 15px; line-height: 1.65; color: ${C.tide};">
-                ${content}
-              </div>
-            </td>
-          </tr>
-          <!-- Footer -->
-          <tr>
-            <td style="padding: 20px 4px 0;">
-              <p style="margin: 0; font-family: ${FONT_BODY}; font-size: 12px; color: ${C.muted}; line-height: 1.6;">
-                ${ORG_FULL_NAME} | Molly, our portfolio platform<br>
-                Questions? Reply to this email. It reaches a person.
-              </p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
+<body id="body" style="margin:0;padding:0;">
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;opacity:0;">${escapeHtml(pre)}${PREHEADER_PAD}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="bg-canvas" bgcolor="${C.canvas}" style="width:100%;background-color:${C.canvas};"><tr><td align="center" class="outer" style="padding:0;">
+<!--[if mso]><table role="presentation" align="center" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="card bg-card" bgcolor="${C.card}" style="width:100%;max-width:600px;background-color:${C.card};border-collapse:separate;">
+<tr><td class="px" style="padding:24px 16px 0;text-align:left;">
+<img src="${BASE_URL}${EMAIL_LOGO_PATH}" alt="Molly" width="88" height="28" class="only-light" style="display:block;width:88px;height:28px;border:0;" />
+<!--[if !mso]><!--><img src="${BASE_URL}${EMAIL_LOGO_DARK_PATH}" alt="Molly" width="88" height="28" class="only-dark" style="display:none;width:88px;height:28px;border:0;max-height:0;overflow:hidden;mso-hide:all;" /><!--<![endif]-->
+</td></tr>
+<tr><td class="px c-ink2" style="padding:24px 16px 32px;text-align:left;font-family:${FONT};font-size:16px;line-height:24px;color:${C.ink2};">
+${content}
+</td></tr>
+</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;"><tr><td class="px c-muted" style="padding:24px 16px 40px;text-align:left;font-family:${FONT};font-size:13px;line-height:20px;color:${C.muted};">
+${ORG_FULL_NAME} | Molly, our portfolio platform<br>
+Questions? Reply to this email. It reaches a person.
+</td></tr></table>
+<!--[if mso]></td></tr></table><![endif]-->
+</td></tr></table>
 </body>
 </html>`;
 }
 
+/**
+ * A table button: the whole 48px block is the link. Full width on a phone (media
+ * query), shrink-to-fit wide; mso-padding-alt keeps its size in Outlook for Windows.
+ * The href is escaped here, once; callers pass it raw.
+ */
 function primaryButton(href: string, label: string): string {
-  return `<a href="${href}" style="display: inline-block; background: ${C.sky}; color: #ffffff; padding: 13px 26px; text-decoration: none; font-family: ${FONT_MONO}; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em;">${label}</a>`;
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" class="btn-table" style="border-collapse:separate;"><tr><td class="bg-btn" bgcolor="${C.accent}" style="background-color:${C.accent};border-radius:6px;mso-padding-alt:14px 24px;"><a href="${escapeHtml(href)}" class="btn-a" style="display:inline-block;padding:14px 24px;font-family:${FONT};font-size:16px;line-height:20px;font-weight:600;color:${C.onAccent};text-decoration:none;text-align:center;border-radius:6px;">${label}</a></td></tr></table>`;
 }
 
 function heading(text: string): string {
-  return `<h1 style="margin: 0 0 12px; font-family: ${FONT_DISPLAY}; font-size: 24px; font-weight: 700; color: ${C.obsidian}; line-height: 1.2;">${text}</h1>`;
+  return `<h1 class="c-ink" style="margin:0 0 12px;font-family:${FONT};font-size:24px;line-height:30px;font-weight:600;letter-spacing:-0.01em;color:${C.ink};">${text}</h1>`;
 }
 
 function subheading(text: string): string {
-  return `<h2 style="margin: 28px 0 10px; font-family: ${FONT_DISPLAY}; font-size: 15px; font-weight: 600; color: ${C.obsidian};">${text}</h2>`;
+  return `<h2 class="c-ink" style="margin:32px 0 8px;font-family:${FONT};font-size:18px;line-height:26px;font-weight:600;color:${C.ink};">${text}</h2>`;
 }
 
 function hairline(): string {
-  return `<div style="height: 1px; background: ${C.bone}; margin: 24px 0;"></div>`;
+  return `<div class="bg-line" style="height:1px;line-height:1px;font-size:1px;background-color:${C.line};margin:24px 0;">&nbsp;</div>`;
 }
 
-function fieldRow(label: string, value: string): string {
-  return `<tr>
-    <td style="padding: 12px 16px; background: ${C.paper}; border: 1px solid ${C.bone};">
-      <p style="margin: 0 0 3px; font-family: ${FONT_MONO}; font-size: 10px; color: ${C.muted}; text-transform: uppercase; letter-spacing: 0.06em;">${label}</p>
-      <p style="margin: 0; font-size: 15px; font-weight: 600; color: ${C.obsidian};">${escapeHtml(value)}</p>
-    </td>
-  </tr>
-  <tr><td style="height: 8px;"></td></tr>`;
+/** Fine print: 13/20 muted. `margin` is the CSS margin shorthand. */
+function finePrint(html: string, margin = "24px 0 0"): string {
+  return `<p class="c-muted" style="margin:${margin};font-size:13px;line-height:20px;color:${C.muted};">${html}</p>`;
+}
+
+/** A link inside running text: accent, underlined. */
+function textLink(href: string, text: string): string {
+  return `<a href="${href}" class="c-link" style="color:${C.accent};text-decoration:underline;">${text}</a>`;
+}
+
+/** A soft grey block (quote, team-copy note). */
+function softBlock(inner: string, padding: string, margin = "0 0 24px"): string {
+  return `<div class="bg-soft" style="background-color:${C.soft};border-radius:6px;padding:${padding};margin:${margin};">${inner}</div>`;
+}
+
+/** Field rows: no boxes, label over value, a hairline between rows. Values are escaped here. */
+function fieldRows(rows: [label: string, value: string][]): string {
+  const cells = rows
+    .map(
+      ([label, value], i) =>
+        `<tr><td class="b-line" style="padding:12px 0;border-top:1px solid ${C.line};${i === rows.length - 1 ? `border-bottom:1px solid ${C.line};` : ""}"><p class="c-muted" style="margin:0 0 2px;font-size:13px;line-height:18px;color:${C.muted};">${label}</p><p class="c-ink" style="margin:0;font-size:16px;line-height:24px;font-weight:600;color:${C.ink};word-break:break-word;">${escapeHtml(value)}</p></td></tr>`
+    )
+    .join("");
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;border-collapse:collapse;">${cells}</table>`;
 }
 
 function linkFallback(link: string): string {
-  return `<p style="margin: 24px 0 0; font-size: 13px; color: ${C.muted};">
-    Having trouble? Copy and paste this URL into your browser:<br>
-    <span style="color: ${C.sky}; word-break: break-all;">${link}</span>
-  </p>`;
+  return finePrint(
+    `Having trouble? Copy and paste this URL into your browser:<br><span class="c-link" style="color:${C.accent};word-break:break-all;">${link}</span>`
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -161,11 +229,9 @@ export async function sendApprovalEmail(email: string, token: string) {
       <p style="margin: 0 0 16px;">Good news &mdash; you're in. We're glad to have you on Molly.</p>
       <p style="margin: 0 0 24px;">Set a password and you're ready to go: share updates, track your metrics, and keep your investors in the loop from one place.</p>
 
-      <p>${primaryButton(link, "Set Your Password →")}</p>
+      ${primaryButton(link, "Set Your Password →")}
 
-      <p style="margin: 24px 0 0; font-size: 13px; color: ${C.muted};">
-        This link expires in <strong>${SETUP_TOKEN_TTL_DAYS} days</strong>. If you didn't apply for a Molly account, you can safely ignore this email.
-      </p>
+      ${finePrint(`This link expires in <strong>${SETUP_TOKEN_TTL_DAYS} days</strong>. If you didn't apply for a Molly account, you can safely ignore this email.`)}
       ${linkFallback(link)}
     `),
   });
@@ -179,11 +245,11 @@ export async function sendRejectionEmail(email: string) {
     to: email,
     subject: "Update on your Molly access request",
     html: emailWrapper(`
-      ${eyebrow("Access Request", C.laterite)}
+      ${eyebrow("Access Request")}
       ${heading("Thanks for your interest")}
       <p style="margin: 0 0 16px;">Thank you for applying for access to Molly. We took a careful look, and we're not able to approve your request right now.</p>
-      <p style="margin: 0 0 24px;">If you think this was a mistake or have questions, reach out to us directly at <a href="mailto:${SUPPORT_EMAIL}" style="color: ${C.sky}; text-decoration: none; font-weight: 500;">${SUPPORT_EMAIL}</a> and we'll be happy to help.</p>
-      <p style="margin: 0; color: ${C.tide};">&mdash; The ${ORG_NAME} Team</p>
+      <p style="margin: 0 0 24px;">If you think this was a mistake or have questions, reach out to us directly at ${textLink(`mailto:${SUPPORT_EMAIL}`, SUPPORT_EMAIL)} and we'll be happy to help.</p>
+      <p style="margin: 0;">&mdash; The ${ORG_NAME} Team</p>
     `),
   });
   assertSent(result, "rejection");
@@ -202,25 +268,19 @@ export async function sendUpdatePublishedEmail(opts: {
 
   const metricsSection =
     opts.metrics && opts.metrics.length > 0
-      ? `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse: collapse; margin: 24px 0; border: 1px solid ${C.bone};">
-          <thead>
-            <tr style="background: ${C.bone};">
-              <th style="text-align: left; padding: 10px 16px; font-family: ${FONT_MONO}; font-size: 11px; font-weight: 600; color: ${C.obsidian}; text-transform: uppercase; letter-spacing: 0.06em;">Metric</th>
-              <th style="text-align: right; padding: 10px 16px; font-family: ${FONT_MONO}; font-size: 11px; font-weight: 600; color: ${C.obsidian}; text-transform: uppercase; letter-spacing: 0.06em;">Value</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${opts.metrics
-              .map(
-                (m, i) => `<tr style="background: ${i % 2 === 0 ? C.white : C.paper};">
-                <td style="padding: 10px 16px; font-size: 14px; color: ${C.tide}; border-bottom: 1px solid ${C.bone};">${escapeHtml(m.name)}</td>
-                <td style="padding: 10px 16px; font-family: ${FONT_MONO}; font-size: 14px; font-weight: 600; color: ${C.obsidian}; text-align: right; border-bottom: 1px solid ${C.bone};">
-                  ${Number(m.value).toLocaleString()}${m.unit ? `<span style="font-family: ${FONT_BODY}; font-weight: 400; color: ${C.muted}; font-size: 12px;"> ${escapeHtml(m.unit)}</span>` : ""}
-                </td>
-              </tr>`
-              )
-              .join("")}
-          </tbody>
+      ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0;border-collapse:collapse;">
+          <tr>
+            <th align="left" class="c-muted b-line" style="padding:0 16px 8px 0;border-bottom:1px solid ${C.line};font-size:13px;line-height:18px;font-weight:600;text-align:left;color:${C.muted};">Metric</th>
+            <th align="right" class="c-muted b-line" style="padding:0 0 8px;border-bottom:1px solid ${C.line};font-size:13px;line-height:18px;font-weight:600;text-align:right;color:${C.muted};">Value</th>
+          </tr>
+          ${opts.metrics
+            .map(
+              (m) => `<tr>
+            <td class="b-line" style="padding:12px 16px 12px 0;border-bottom:1px solid ${C.line};font-size:16px;line-height:24px;">${escapeHtml(m.name)}</td>
+            <td class="b-line c-ink" style="padding:12px 0;border-bottom:1px solid ${C.line};font-size:16px;line-height:24px;font-weight:600;text-align:right;white-space:nowrap;color:${C.ink};font-variant-numeric:tabular-nums;">${Number(m.value).toLocaleString()}${m.unit ? `<span class="c-muted" style="font-weight:400;font-size:13px;color:${C.muted};"> ${escapeHtml(m.unit)}</span>` : ""}</td>
+          </tr>`
+            )
+            .join("")}
         </table>`
       : "";
 
@@ -232,12 +292,12 @@ export async function sendUpdatePublishedEmail(opts: {
     html: emailWrapper(`
       ${eyebrow("Portfolio Update")}
       ${heading(escapeHtml(opts.companyName))}
-      <p style="margin: 0 0 20px; font-size: 14px; color: ${C.muted};">${escapeHtml(opts.title)} &middot; ${escapeHtml(opts.period)}</p>
+      <p class="c-muted" style="margin:0 0 20px;font-size:14px;line-height:20px;color:${C.muted};">${escapeHtml(opts.title)} &middot; ${escapeHtml(opts.period)}</p>
 
       ${metricsSection}
 
-      <div style="font-size: 15px; line-height: 1.7; color: ${C.tide};">
-        ${opts.body}
+      <div>
+        ${inlineEmailBody(opts.body)}
       </div>
 
       <div style="margin-top: 32px;">
@@ -260,10 +320,10 @@ export async function sendNewSignupNotification(founderEmail: string, founderNam
       ${eyebrow("New Application")}
       ${heading("Someone applied for access")}
 
-      <table cellpadding="0" cellspacing="0" style="margin: 0 0 24px; width: 100%;">
-        ${fieldRow("Name", founderName || "—")}
-        ${fieldRow("Email", founderEmail)}
-      </table>
+      ${fieldRows([
+        ["Name", founderName || "—"],
+        ["Email", founderEmail],
+      ])}
 
       ${primaryButton(approvalsLink, "Review Application →")}
     `),
@@ -292,9 +352,7 @@ export async function sendUpdateReminderEmail(opts: {
 
       ${primaryButton(dashboardLink, "Submit an Update →")}
 
-      <p style="margin: 24px 0 0; font-size: 13px; color: ${C.muted};">
-        You're receiving this because ${ORG_NAME} has configured update reminders for ${escapeHtml(opts.companyName)}. Reply to this email if you have any questions.
-      </p>
+      ${finePrint(`You're receiving this because ${ORG_NAME} has configured update reminders for ${escapeHtml(opts.companyName)}. Reply to this email if you have any questions.`)}
     `),
   });
   assertSent(result, "update-reminder");
@@ -318,11 +376,9 @@ export async function sendTeamInviteEmail(opts: {
       ${heading("Come join your team")}
       <p style="margin: 0 0 24px;">${escapeHtml(opts.inviterName ?? "A teammate")} invited you to join <strong>${escapeHtml(opts.companyName)}</strong> on Molly &mdash; the platform the team uses to share updates and stay close to ${ORG_NAME}. Set up your account and you're in.</p>
 
-      <p>${primaryButton(link, "Set Up Your Account →")}</p>
+      ${primaryButton(link, "Set Up Your Account →")}
 
-      <p style="margin: 24px 0 0; font-size: 13px; color: ${C.muted};">
-        This link expires in <strong>${SETUP_TOKEN_TTL_DAYS} days</strong>. If you weren't expecting this invitation, you can safely ignore this email.
-      </p>
+      ${finePrint(`This link expires in <strong>${SETUP_TOKEN_TTL_DAYS} days</strong>. If you weren't expecting this invitation, you can safely ignore this email.`)}
       ${linkFallback(link)}
     `),
   });
@@ -341,8 +397,8 @@ export async function sendDiligenceInviteEmail(opts: {
 }) {
   const hasAccount = opts.token === null;
   const link = hasAccount ? `${BASE_URL}/diligence` : `${BASE_URL}/set-password?token=${opts.token}`;
-  const listItem = (text: string) => `<li style="margin: 0 0 4px;">${text}</li>`;
-  const optional = `<span style="color: ${C.muted};">(if available)</span>`;
+  const listItem = (text: string) => `<li style="margin:0 0 8px;">${text}</li>`;
+  const optional = `<span class="c-muted" style="color:${C.muted};">(if available)</span>`;
 
   const result = await resend.emails.send({
     from: FROM,
@@ -367,20 +423,14 @@ export async function sendDiligenceInviteEmail(opts: {
 
       ${
         hasAccount
-          ? // B-354 PLACEHOLDER WORDING: pending Joseph's approval before push.
+          ? // B-354 wording, approved by Joseph 2026-12-08.
             `<p style="margin: 0 0 24px;">We've added ${escapeHtml(opts.companyName)} to your existing Molly account &mdash; the same platform you'll use to share updates with us for as long as we're working together. Sign in and you can get started right away.</p>`
           : `<p style="margin: 0 0 24px;">We've set up ${escapeHtml(opts.companyName)}'s account on Molly &mdash; the same platform you'll use to share updates with us for as long as we're working together. Set a password and you can get started right away.</p>`
       }
 
-      <p>${primaryButton(link, hasAccount ? "Sign In →" : "Get Started →")}</p>
+      ${primaryButton(link, hasAccount ? "Sign In →" : "Get Started →")}
 
-      ${
-        hasAccount
-          ? ""
-          : `<p style="margin: 24px 0 0; font-size: 13px; color: ${C.muted};">
-        This link expires in <strong>${SETUP_TOKEN_TTL_DAYS} days</strong>.
-      </p>`
-      }
+      ${hasAccount ? "" : finePrint(`This link expires in <strong>${SETUP_TOKEN_TTL_DAYS} days</strong>.`)}
       ${linkFallback(link)}
     `),
   });
@@ -410,11 +460,9 @@ export async function sendDiligenceCompletedFounderEmail(opts: {
       <p style="margin: 0 0 16px;">Hi${opts.founderName ? ` ${escapeHtml(opts.founderName.split(" ")[0])}` : ""},</p>
       <p style="margin: 0 0 24px;">We are reviewing your documents and will be in touch soon. Thanks for getting everything in for <strong>${escapeHtml(opts.companyName)}</strong> &mdash; your documents and questionnaire are both complete.</p>
 
-      <p>${primaryButton(link, "Review Your Submission →")}</p>
+      ${primaryButton(link, "Review Your Submission →")}
 
-      <p style="margin: 24px 0 0; font-size: 13px; color: ${C.muted};">
-        Need to change something? You can still update your answers or replace a document any time before we're done reviewing.
-      </p>
+      ${finePrint("Need to change something? You can still update your answers or replace a document any time before we're done reviewing.")}
     `),
   });
   assertSent(result, "diligence-completed-founder");
@@ -439,10 +487,10 @@ export async function sendDiligenceCompletedAdminNotification(opts: {
       ${heading("Ready for review")}
       <p style="margin: 0 0 24px;">${escapeHtml(opts.founderName || opts.founderEmail)} has finished ${escapeHtml(opts.companyName)}'s diligence checklist &mdash; documents and questionnaire are both in.</p>
 
-      <table cellpadding="0" cellspacing="0" style="margin: 0 0 24px; width: 100%;">
-        ${fieldRow("Company", opts.companyName)}
-        ${fieldRow("Founder", opts.founderName ? `${opts.founderName} (${opts.founderEmail})` : opts.founderEmail)}
-      </table>
+      ${fieldRows([
+        ["Company", opts.companyName],
+        ["Founder", opts.founderName ? `${opts.founderName} (${opts.founderEmail})` : opts.founderEmail],
+      ])}
 
       ${primaryButton(link, "Review Diligence →")}
     `),
@@ -468,11 +516,9 @@ export async function sendMemberAddedEmail(opts: {
       ${heading("You're on the team")}
       <p style="margin: 0 0 24px;">${escapeHtml(opts.inviterName ?? "A teammate")} added you to <strong>${escapeHtml(opts.companyName)}</strong> on Molly. One quick step &mdash; set up your access &mdash; and everything's ready for you.</p>
 
-      <p>${primaryButton(link, "Set Up Access →")}</p>
+      ${primaryButton(link, "Set Up Access →")}
 
-      <p style="margin: 24px 0 0; font-size: 13px; color: ${C.muted};">
-        This link expires in <strong>${SETUP_TOKEN_TTL_DAYS} days</strong>. If you weren't expecting this, you can safely ignore this email.
-      </p>
+      ${finePrint(`This link expires in <strong>${SETUP_TOKEN_TTL_DAYS} days</strong>. If you weren't expecting this, you can safely ignore this email.`)}
       ${linkFallback(link)}
     `),
   });
@@ -493,26 +539,34 @@ export async function sendWeeklyDigestEmail(opts: {
       (s) => `
       <div style="margin-bottom: 24px;">
         ${subheading(escapeHtml(s.heading))}
-        <div style="font-size: 14px; line-height: 1.7; color: ${C.tide};">${sanitizeDigestHtml(s.content)}</div>
+        <div>${inlineEmailBody(sanitizeDigestHtml(s.content))}</div>
       </div>`
     )
     .join("");
+
+  // A table, not display:flex (Gmail and Outlook ignore flex and gap): a 20px box,
+  // then the text with who and which project on the same line, wrapping.
+  const todoRow = (t: (typeof opts.todos)[number], last: boolean) => {
+    const rule = `border-top:1px solid ${C.line};${last ? `border-bottom:1px solid ${C.line};` : ""}`;
+    const box = t.completed
+      ? `<td width="20" height="20" align="center" valign="middle" class="bg-btn b-accent btn-a" style="width:20px;height:20px;border:2px solid ${C.accent};border-radius:4px;background-color:${C.accent};color:${C.onAccent};font-size:12px;line-height:16px;">✓</td>`
+      : `<td width="20" height="20" align="center" valign="middle" class="bg-card b-ctl" style="width:20px;height:20px;border:2px solid ${C.ctl};border-radius:4px;background-color:${C.card};font-size:12px;line-height:16px;">&nbsp;</td>`;
+    const who = t.assigneeName
+      ? ` <span class="c-muted" style="font-size:13px;color:${C.muted};display:inline-block;">— ${escapeHtml(t.assigneeName)}</span>`
+      : "";
+    const project = t.projectLabel
+      ? ` <span class="c-muted" style="font-size:13px;color:${C.muted};display:inline-block;">· ${escapeHtml(t.projectLabel)}</span>`
+      : "";
+    return `<tr><td width="32" valign="top" class="b-line" style="width:32px;padding:14px 0 12px;${rule}"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr>${box}</tr></table></td><td valign="top" class="b-line ${t.completed ? "c-muted" : "c-ink2"}" style="padding:12px 0;${rule}font-size:16px;line-height:24px;color:${t.completed ? C.muted : C.ink2};"><span${t.completed ? ` style="text-decoration:line-through;"` : ""}>${escapeHtml(t.text)}</span>${who}${project}</td></tr>`;
+  };
 
   const todosHtml =
     opts.todos.length > 0
       ? `<div style="margin-top: 8px;">
           ${subheading("This Week's Todos")}
-          <ul style="margin: 0; padding: 0; list-style: none;">
-            ${opts.todos
-              .map(
-                (t) => `
-              <li style="display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-bottom: 1px solid ${C.bone}; font-size: 14px; color: ${t.completed ? C.muted : C.tide};">
-                <span style="flex-shrink: 0; margin-top: 2px; width: 16px; height: 16px; border: 2px solid ${t.completed ? C.sky : C.bone}; background: ${t.completed ? C.sky : "transparent"}; display: inline-block; text-align: center; line-height: 12px; color: #fff; font-size: 10px;">${t.completed ? "✓" : ""}</span>
-                <span style="${t.completed ? "text-decoration: line-through;" : ""}">${escapeHtml(t.text)}${t.assigneeName ? `<span style="margin-left: 8px; font-size: 12px; color: ${C.muted};">— ${escapeHtml(t.assigneeName)}</span>` : ""}${t.projectLabel ? `<span style="margin-left: 8px; font-size: 12px; color: ${C.muted};">· ${escapeHtml(t.projectLabel)}</span>` : ""}</span>
-              </li>`
-              )
-              .join("")}
-          </ul>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">${opts.todos
+            .map((t, i) => todoRow(t, i === opts.todos.length - 1))
+            .join("")}</table>
         </div>`
       : "";
 
@@ -563,15 +617,11 @@ export async function sendCommentNotificationEmail(opts: {
       ${heading(`Hi${opts.toName ? ` ${escapeHtml(opts.toName.split(" ")[0])}` : ""}, you have a reply`)}
       <p style="margin: 0 0 24px;"><strong>${escapeHtml(opts.commenterName ?? "Someone")}</strong> left a comment on <strong>${escapeHtml(opts.updateTitle)}</strong> (${escapeHtml(opts.updatePeriod)}) for <strong>${escapeHtml(opts.companyName)}</strong>:</p>
 
-      <div style="border-left: 3px solid ${C.sky}; background: ${C.paper}; padding: 14px 18px; margin: 0 0 28px;">
-        <p style="margin: 0; font-size: 14px; line-height: 1.65; color: ${C.tide};">${escapeHtml(snippet)}</p>
-      </div>
+      ${softBlock(`<p style="margin:0;font-size:16px;line-height:24px;">${escapeHtml(snippet)}</p>`, "16px")}
 
       ${primaryButton(opts.ctaLink, opts.ctaLabel)}
 
-      <p style="margin: 24px 0 0; font-size: 13px; color: ${C.muted};">
-        You're receiving this because you're a member of <strong>${escapeHtml(opts.companyName)}</strong> on Molly.
-      </p>
+      ${finePrint(`You're receiving this because you're a member of <strong>${escapeHtml(opts.companyName)}</strong> on Molly.`)}
     `),
   });
   assertSent(result, "comment-notification");
@@ -588,10 +638,10 @@ export async function sendLpOtpEmail(email: string, code: string) {
       ${heading("Your access code")}
       <p style="margin: 0 0 24px;">Use this code to sign in to the ${ORG_NAME} fund report portal:</p>
       <p style="margin: 0 0 24px; text-align: center;">
-        <span style="display: inline-block; padding: 16px 28px; background: ${C.paper}; border: 1px solid ${C.cocoa}; font-family: ${FONT_MONO}; font-size: 32px; font-weight: 600; letter-spacing: 0.15em; color: ${C.obsidian};">${code}</span>
+        <span class="bg-soft c-ink" style="display:inline-block;padding:16px 24px 16px 29px;background-color:${C.soft};border-radius:6px;font-family:${FONT_MONO};font-size:32px;line-height:40px;font-weight:600;letter-spacing:0.15em;color:${C.ink};">${code}</span>
       </p>
-      <p style="margin: 0 0 8px; font-size: 13px; color: ${C.muted};">This code expires in 10 minutes.</p>
-      <p style="margin: 0; font-size: 13px; color: ${C.muted};">If you didn&rsquo;t request this, you can safely ignore this email.</p>
+      ${finePrint("This code expires in 10 minutes.", "0 0 8px")}
+      ${finePrint("If you didn&rsquo;t request this, you can safely ignore this email.", "0")}
     `),
   });
   assertSent(result, "lp-otp");
@@ -624,12 +674,10 @@ export async function sendLpReportPublishedEmail(opts: {
       ${heading(firstName ? `Hi ${escapeHtml(firstName)},` : "Hello,")}
       <p style="margin: 0 0 24px;">We've just published <strong>${escapeHtml(opts.reportTitle)}</strong>, our latest letter on how the fund is doing, plus a look at the portfolio companies behind the numbers.</p>${noteParagraph}
 
-      <p>${primaryButton(link, "Read the Report →")}</p>
+      ${primaryButton(link, "Read the Report →")}
 
-      <p style="margin: 24px 0 0; font-size: 13px; color: ${C.muted};">
-        If you have a question, or even a disagreement, just hit reply.
-      </p>
-      <p style="margin: 16px 0 0; color: ${C.tide};">The ${ORG_NAME} team</p>
+      ${finePrint("If you have a question, or even a disagreement, just hit reply.")}
+      <p style="margin: 16px 0 0;">The ${ORG_NAME} team</p>
     `),
   });
   assertSent(result, "lp-report-published");
@@ -680,18 +728,21 @@ export interface BroadcastMessage {
   bodyHtml: string;
 }
 
-function broadcastHtml(msg: BroadcastMessage): string {
+/** The broadcast's inner content, so the team copy can reuse it inside one frame. */
+function broadcastContent(msg: BroadcastMessage): string {
   const firstName = msg.recipientName?.trim() ? msg.recipientName.trim().split(" ")[0] : null;
-  return emailWrapper(`
+  return `
     ${eyebrow("From " + ORG_NAME)}
     ${heading(firstName ? `Hi ${escapeHtml(firstName)},` : "Hello,")}
-    <div style="font-size: 15px; line-height: 1.7; color: ${C.tide};">
-      ${msg.bodyHtml}
+    <div>
+      ${inlineEmailBody(msg.bodyHtml)}
     </div>
-    <p style="margin: 32px 0 0; font-size: 13px; color: ${C.muted};">
-      You're receiving this because ${ORG_NAME} works with your company. Just hit reply if you'd like to talk.
-    </p>
-  `);
+    ${finePrint(`You're receiving this because ${ORG_NAME} works with your company. Just hit reply if you'd like to talk.`, "32px 0 0")}
+  `;
+}
+
+function broadcastHtml(msg: BroadcastMessage): string {
+  return emailWrapper(broadcastContent(msg));
 }
 
 /** One message, one recipient — the "send me a test copy" path (JC-BC-F). */
@@ -727,10 +778,10 @@ export async function sendBroadcastTeamCopy(opts: {
       to,
       subject: `[Copy] ${opts.subject}`,
       html: emailWrapper(`
-        <p style="margin: 0 0 24px; padding: 10px 14px; border: 1px solid ${C.bone}; background: ${C.paper}; font-size: 13px; color: ${C.muted};">
+        <p class="bg-soft c-muted" style="margin:0 0 24px;padding:12px 16px;background-color:${C.soft};border-radius:6px;font-size:13px;line-height:20px;color:${C.muted};">
           Team copy. This broadcast was sent to ${n} recipient${n === 1 ? "" : "s"}. This is not the recipient email; the greeting below is generic.
         </p>
-        ${broadcastHtml({ email: to, subject: opts.subject, bodyHtml: opts.bodyHtml })}
+        ${broadcastContent({ email: to, subject: opts.subject, bodyHtml: opts.bodyHtml })}
       `),
     });
     assertSent(result, "company-broadcast-copy");
@@ -813,7 +864,7 @@ export async function sendDigestDraftReadyEmail(opts: {
       ${heading("Your draft digest is ready")}
       <p style="margin: 0 0 16px;">Molly drafted a digest from <strong>${escapeHtml(opts.meetingTitle)}</strong>. It has not been sent to anyone.</p>
       <p style="margin: 0 0 24px;">${escapeHtml(reviewLine)}</p>
-      ${primaryButton(escapeHtml(opts.digestUrl), "Review Draft →")}
+      ${primaryButton(opts.digestUrl, "Review Draft →")}
     `),
   });
   assertSent(result, "digest-draft-ready");
@@ -829,7 +880,7 @@ export async function sendTestEmail(toEmail: string) {
       ${eyebrow("System Check")}
       ${heading("Email is working")}
       <p style="margin: 0 0 16px;">If you're reading this, your Molly email configuration is set up correctly. Transactional emails (approvals, rejections, and update notifications) will be delivered successfully.</p>
-      <p style="margin: 0; color: ${C.muted}; font-size: 13px;">Sent from: <strong>${FROM}</strong></p>
+      ${finePrint(`Sent from: <strong>${escapeHtml(FROM)}</strong>`, "0")}
     `),
   });
   assertSent(result, "test");

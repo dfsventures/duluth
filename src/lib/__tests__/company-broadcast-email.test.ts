@@ -32,7 +32,8 @@ describe("sendCompanyBroadcastEmail", () => {
     });
     const html = mockSend.mock.calls[0][0].html as string;
     expect(html).toContain("<strong>we raised</strong>");
-    expect(html).toContain("<ul><li>One</li></ul>");
+    // B-429: list tags gain inline email styles; the content is not escaped.
+    expect(html).toContain('<ul style="margin:0 0 16px;padding:0 0 0 20px;"><li style="margin:0 0 8px;">One</li></ul>');
   });
 
   it("escapes plain-text fields (recipientName) — the F47 contract", async () => {

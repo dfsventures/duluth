@@ -69,8 +69,8 @@ describe("sendLpReportPublishedEmail — F47 escaping + WS54 note", () => {
     // immediately followed by the blank-line-then-button sequence, with no
     // note paragraph (and thus no note-only "<br>") spliced in between.
     expect(html).toContain(
-      "plus a look at the portfolio companies behind the numbers.</p>\n\n      <p><a href="
-    );
+      "plus a look at the portfolio companies behind the numbers.</p>\n\n      <table role=\"presentation\""
+    ); // B-429: the button is a table now, no <p> wrapper
   });
 
   it("omits the note paragraph when note is blank/whitespace-only", async () => {

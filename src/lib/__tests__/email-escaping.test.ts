@@ -31,7 +31,9 @@ const ESC = "Q1 &amp; &lt;SPV&gt; &quot;Special&quot;";
 const EVIL = 'Acme <a href="https://evil.example">x</a>';
 
 function sent() {
-  return mockSend.mock.calls[0][0] as { subject: string; html: string };
+  const msg = mockSend.mock.calls[0][0] as { subject: string; html: string };
+  // B-429: the hidden preheader repeats the first paragraph; count occurrences in the visible email only.
+  return { ...msg, html: msg.html.replace(/<div style="display:none;[^"]*">[\s\S]*?<\/div>/, "") };
 }
 
 beforeEach(() => {
@@ -143,7 +145,8 @@ describe("WS56 email body escaping", () => {
       metrics: [{ name: "ARR <$>", unit: "&k", value: 5 }],
     });
     const { html, subject } = sent();
-    expect(html).toContain("<p>Rich <strong>body</strong></p>");
+    // B-429: the body gets inline email styles but its markup and text pass through unescaped.
+    expect(html).toContain('<p style="margin:0 0 16px;">Rich <strong>body</strong></p>');
     expect(html).toContain(ESC);
     expect(html).toContain("T &amp; &lt;U&gt; &middot; Q1 &lt;2&gt;");
     expect(html).toContain("ARR &lt;$&gt;");
@@ -163,7 +166,7 @@ describe("WS56 email body escaping", () => {
     expect(html).not.toContain('<a href="https://evil.example">');
     expect(html).not.toContain("<script>");
     expect(html).not.toContain("<p onclick");
-    expect(html).toContain("<p>Acme &lt;a href=");
+    expect(html).toContain('<p style="margin:0 0 16px;">Acme &lt;a href=');
     expect(html).toContain("Acme &lt;a href=&quot;https://evil.example&quot;&gt;x&lt;/a&gt;");
     expect(html).toContain(ESC);
     expect(subject).toBe(EVIL);
