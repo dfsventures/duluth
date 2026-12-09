@@ -155,33 +155,46 @@ export function UpdateRecord({
       </Link>
     ) : null;
 
-  const menu = (
+  // B-413: each ⋯ item's condition, worked out once, so the menu and the "is it empty?" check agree.
+  const show = {
+    edit: primary !== "edit" && canEdit,
+    schedule: draft && !update.scheduledFor,
+    cancelSchedule: draft && !!update.scheduledFor,
+    findFigures: !!onFindFigures && isAdmin && !filed,
+    pdf: primary !== "pdf",
+    deleteDraft: draft,
+    removeFiled: canRemoveFiled,
+  };
+  // A founder on an older published update has nothing in the menu: hide the ⋯ rather than open an empty box.
+  const hasMenuItems = Object.values(show).some(Boolean);
+
+  const menu = hasMenuItems ? (
     <DetailMenu>
-      {primary !== "edit" && canEdit && (
+      {show.edit && (
         <DropdownMenuItem onSelect={onEdit}>
           <Pencil aria-hidden className="h-3.5 w-3.5" />
           Edit
         </DropdownMenuItem>
       )}
-      {draft && !update.scheduledFor && (
+      {show.schedule && (
         <DropdownMenuItem onSelect={onToggleSchedule}>
           <Calendar aria-hidden className="h-3.5 w-3.5" />
           Schedule for later
         </DropdownMenuItem>
       )}
-      {draft && update.scheduledFor && (
+      {show.cancelSchedule && (
         <DropdownMenuItem onSelect={onCancelSchedule}>
           <X aria-hidden className="h-3.5 w-3.5" />
           Cancel schedule
         </DropdownMenuItem>
       )}
-      {onFindFigures && isAdmin && !filed && (
+      {show.findFigures && (
         <DropdownMenuItem onSelect={onFindFigures}>
           <Sparkles aria-hidden className="h-3.5 w-3.5" />
           Find figures
         </DropdownMenuItem>
       )}
-      {primary !== "pdf" && (
+      {show.pdf && (
         <DropdownMenuItem asChild>
           <Link href={downloadHref}>
             <Download aria-hidden className="h-3.5 w-3.5" />
@@ -189,21 +202,21 @@ export function UpdateRecord({
           </Link>
         </DropdownMenuItem>
       )}
-      {(draft || canRemoveFiled) && <DropdownMenuSeparator />}
-      {draft && (
+      {(show.deleteDraft || show.removeFiled) && <DropdownMenuSeparator />}
+      {show.deleteDraft && (
         <DropdownMenuItem onSelect={onDeleteDraft} disabled={deleting} className="text-destructive">
           <Trash2 aria-hidden className="h-3.5 w-3.5" />
           Delete draft
         </DropdownMenuItem>
       )}
-      {canRemoveFiled && (
+      {show.removeFiled && (
         <DropdownMenuItem onSelect={onRemoveFiled} disabled={deleting} className="text-destructive">
           <Trash2 aria-hidden className="h-3.5 w-3.5" />
           Remove update
         </DropdownMenuItem>
       )}
     </DetailMenu>
-  );
+  ) : null;
 
   return (
     // The page is AppShell width="detail": the shared page frame gives the padding and the width.

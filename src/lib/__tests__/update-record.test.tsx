@@ -65,7 +65,9 @@ describe("update page, new look", () => {
     const html = render();
     expect(html).toContain('href="/admin/updates"');
     expect(html).not.toContain('href="/updates"');
-    expect(html).toContain('aria-label="More actions"');
+    // B-413: this update has nothing for the ⋯ (no edit, no draft, no Find figures), so it is hidden; the
+    // "B-413" tests below cover when it shows.
+    expect(html).not.toContain('aria-label="More actions"');
     expect(html).toContain("up-dossier-grid");
     expect(html).toContain("Revenue grew.");
     expect(html).toContain("COMMENTS");
@@ -156,6 +158,30 @@ describe("update page, new look", () => {
     expect(html).toContain("up-act");
     expect(html).toContain('title="Download"');
     expect(html).not.toMatch(/Attachments[^<]*\(\d/);
+  });
+});
+
+describe("B-413: the ⋯ menu shows only when it has something in it", () => {
+  const MORE = 'aria-label="More actions"';
+
+  it("a founder on a published update past the edit window gets no ⋯, just the PDF", () => {
+    const html = render({}, { isAdmin: false, canEdit: false });
+    expect(html).not.toContain(MORE);
+    expect(html).toContain("Download PDF");
+  });
+
+  it("an admin on an email-filed published update gets the ⋯ (Remove update)", () => {
+    expect(render({ source: "EMAIL_VIA_MARGE" }, { isAdmin: true })).toContain(MORE);
+  });
+
+  it("a draft gets the ⋯ (schedule, delete), founder or admin", () => {
+    expect(render({ status: "DRAFT", sentAt: null }, { isAdmin: false, canEdit: true })).toContain(MORE);
+    expect(render({ status: "DRAFT", sentAt: null }, { isAdmin: true, canEdit: true })).toContain(MORE);
+  });
+
+  it("an editable published update (primary Edit) gets the ⋯ for Download PDF", () => {
+    const html = render({}, { isAdmin: false, canEdit: true });
+    expect(html).toContain(MORE);
   });
 });
 

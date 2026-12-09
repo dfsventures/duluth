@@ -170,7 +170,9 @@ describe("Find figures menu item (WS187.4)", () => {
   });
   it("source code gates the item on admin, not email-filed, and the handler", () => {
     const s = readFileSync(join(process.cwd(), "src/components/admin/updates/update-record.tsx"), "utf8");
-    expect(s).toContain("{onFindFigures && isAdmin && !filed && (");
+    // B-413 moved the gate into the `show` list (same condition).
+    expect(s).toContain("findFigures: !!onFindFigures && isAdmin && !filed,");
+    expect(s).toContain("{show.findFigures && (");
     expect(s).toContain("Find figures");
   });
 });
