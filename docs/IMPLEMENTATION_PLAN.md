@@ -16205,7 +16205,7 @@ The current files are now clean of the private text the sweep found, apart from 
 
 ## WS189 — Hook hardening (F218)
 
-**Status (2026-12-08):** not started.
+**Built in `66a78ec`** (corrected 2026-12-09; this line said "not started"): `scripts/hooks/commit-msg` checks commit messages, the pre-commit hook also checks staged file names and prints file and line, and a term written with a leading `=` matches exact-case. The importer rule that came with this card is `c41e6d7` (a real `--write` needs both `--expect-*` flags).
 
 **Goal.** The guardrail also checks commit messages and staged file names, says where a hit is, and allows exact-case terms.
 
@@ -16231,7 +16231,7 @@ The current files are now clean of the private text the sweep found, apart from 
 
 ## WS190 — Fork-readiness code fixes (F221, F223, F224)
 
-**Status (2026-12-08):** not started.
+**Built in `4602a59`** (corrected 2026-12-09; this line said "not started"). Step 1 took the fallback path: `src/lib/org.ts:18` reads a new optional `NEXT_PUBLIC_SITE_URL` (default `https://molly.dfs.vc`) and `src/app/layout.tsx:46` uses it. Step 8 is done (`package.json` has the GitHub URL, the new description and `tsx prisma/seed.ts`). Step 7 (Joseph's `.env.example` edit) is not in the tree: it should also add `NEXT_PUBLIC_SITE_URL`, and the email-logo line changed after B-429 (see step 7).
 
 **Goal.** A fork renames itself with environment variables only; DFS's own deployment renders byte-identical strings.
 
@@ -16242,7 +16242,7 @@ The current files are now clean of the private text the sweep found, apart from 
 4. `share-panel.tsx:52`, `share-links-section.tsx:108`, `admin/broadcasts/page.tsx:202`, `api/mcp/marge/route.ts:30`: swap the literal firm name for `ORG_NAME`, and the host in the Marge message for the host of `NEXTAUTH_URL`.
 5. `src/lib/digest-extraction.ts`: replace the literal firm name in the prompt and section guides with `${ORG_NAME}` (the DFS output is identical because `ORG_NAME` is "DFS"); leave the section set as is and add a one-line comment that forks may want to edit the guide.
 6. `src/lib/s3.ts:28`: keep the fallback (changing it would break a deploy that relies on it); README/SETUP already say "always set `S3_BUCKET`".
-7. **Joseph (Lou blocks agents on `.env*`):** refresh `.env.example` per F224: header and org-name default "DFS"; email-logo comment "158×58 shown at 79×29"; `favicon.ico`; drop the Granola "once WS110 ships" clause; delete the `ALLOW_DEV_BOOTSTRAP` block; merge the two Marge blocks and add the missing switches as commented lines, each with a one-line meaning copied from SETUP.
+7. **Joseph (Lou blocks agents on `.env*`):** refresh `.env.example` per F224: header and org-name default "DFS"; email-logo comment ~~"158×58 shown at 79×29"~~ **[corrected 2026-12-09: B-429 replaced the logo; `EMAIL_LOGO_PATH` now defaults to the transparent light wordmark shown at 88×28 (`src/lib/email.ts:24`, `:144`), and a new optional `EMAIL_LOGO_DARK_PATH` (`:25`) sets the dark-mode one; describe both]**; add `NEXT_PUBLIC_SITE_URL` (optional, default the production address); `favicon.ico`; drop the Granola "once WS110 ships" clause; delete the `ALLOW_DEV_BOOTSTRAP` block; merge the two Marge blocks and add the missing switches as commented lines, each with a one-line meaning copied from SETUP.
 8. **Config edit (needs Joseph's yes):** `package.json` `repository.url` → the public GitHub URL, `description` → "Molly, a portfolio platform for investment teams", `db:seed` → `tsx prisma/seed.ts`.
 9. Tests: extend `src/lib/__tests__/org.test.ts` or the nearest existing test for the sidebar label and the internal-hosts rule with `NEXT_PUBLIC_ORG_NAME` unset (DFS strings unchanged) and set (fork strings).
 
@@ -16275,7 +16275,7 @@ The current files are now clean of the private text the sweep found, apart from 
 ## Part 48 — what is left after this Part
 
 - ~~Decisions Q182 and Q183.~~ Both answered 2026-12-08 (no history rewrite; remove the counts).
-- WS189 and WS190 (Alvin; WS190 steps 7–8 need Joseph).
+- ~~WS189 and WS190 (Alvin; WS190 steps 7–8 need Joseph).~~ Built (`66a78ec`, `c41e6d7`, `4602a59`); WS190 step 7 (`.env.example`) is still Joseph's.
 - Joseph only: add the F218.4 categories to the local `.confidential-terms` and mark the colliding fund code exact-case once WS189 ships.
 
 **Constraints honored:** no new cost line (shell, grep and existing code only); no UX regression (DFS's strings and URLs unchanged; forks gain configurability); no schema change; no history rewritten; no private text restated here.
@@ -16562,8 +16562,8 @@ Also for Joseph's approval: the new wording in WS194.4.
 
 ## Part 49 — what is left after this Part
 
-- Decisions Q184–Q188 and the wording.
-- After approval: WS192–WS194 (Alvin), WS195 (Joseph: database step, push, live check).
+- ~~Decisions Q184–Q188 and the wording.~~ Approved 2026-12-09 (all A).
+- ~~WS192–WS194, WS195.~~ Built in `b87e0d8`, `89f7cee`, `40913a1`; the `update_revisions` table exists on production.
 - F229 as its own small card (attachment link check), if Joseph wants it.
 
 **Constraints honored:** no new cost line (Postgres table on the existing database, existing `diff` package, no model call); no UX regression (founders, investors, share links, PDF and digest unchanged; admins gain one menu item); schema change is additive only (one new table, nullable and defaulted columns, relation lines create no columns); placeholders only ("Sam Example", made-up dates).
