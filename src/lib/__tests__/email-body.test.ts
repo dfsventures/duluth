@@ -37,6 +37,19 @@ describe("inlineEmailBody", () => {
     );
   });
 
+  it("B-444: an alt that is a file name, empty or missing becomes alt=\"\" (decorative)", () => {
+    for (const alt of ["IMG_4032.png", "photo.JPEG", "screenshot 2026.webp", "DSC0012", "DSC_0012 copy", "", "   "]) {
+      expect(inlineEmailBody(`<img src="https://cdn.example.com/a.png" alt="${alt}">`), alt).toContain(' alt="" style=');
+    }
+    expect(inlineEmailBody('<img src="https://cdn.example.com/a.png">')).toContain('<img src="https://cdn.example.com/a.png" alt="" style=');
+    expect(inlineEmailBody("<img src='https://cdn.example.com/a.png' alt='IMG_1.heic' />")).toContain(" alt=\"\" style=");
+  });
+
+  it("B-444: a real description is kept, quotes escaped", () => {
+    expect(inlineEmailBody('<img src="x.png" alt="Revenue chart, Q3">')).toContain('alt="Revenue chart, Q3"');
+    expect(inlineEmailBody(`<img src="x.png" alt='The "before" photo'>`)).toContain('alt="The &quot;before&quot; photo"');
+  });
+
   it("a link with & in its URL keeps the URL and gets the accent colour, underline and wrapping", () => {
     const out = inlineEmailBody('<a target="_blank" rel="noopener" href="https://example.com/?a=1&amp;b=2" class="text-primary">x</a>');
     expect(out).toBe(

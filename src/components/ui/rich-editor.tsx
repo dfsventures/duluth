@@ -1,6 +1,6 @@
 "use client";
 
-import { useEditor, EditorContent } from "@tiptap/react";
+import { useEditor, useEditorState, EditorContent } from "@tiptap/react";
 import type { AnyExtension } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
@@ -34,7 +34,7 @@ import {
   Redo,
   BarChart3,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { toast } from "@/lib/toast";
 import { normaliseLinkInput, LINK_ERROR_MESSAGE } from "@/lib/editor-link";
 
@@ -161,7 +161,9 @@ export function RichEditor({
       try {
         const document = await uploadDocument({ companyId, file, isInternal: false });
         const imageUrl = `/api/documents/${document.id}/view`;
-        editor.chain().focus().setImage({ src: imageUrl, alt: file.name }).run();
+        // B-444: no file name as alt text ("IMG_4032.png" read aloud helps no one).
+        // The author can describe the image in the field under the toolbar.
+        editor.chain().focus().setImage({ src: imageUrl, alt: "" }).run();
       } catch (err) {
         const message = err instanceof UploadError ? err.message : "Image upload failed. Please try again.";
         toast.error(message);
@@ -169,6 +171,15 @@ export function RichEditor({
     },
     [editor, companyId]
   );
+
+  // B-444: the selected image's alt text, or null when no image is selected.
+  // TipTap 3 does not re-render on every transaction, so subscribe explicitly.
+  const imageAlt = useEditorState({
+    editor,
+    selector: ({ editor: e }) =>
+      e?.isActive("image") ? ((e.getAttributes("image").alt as string | null | undefined) ?? "") : null,
+  });
+  const altFieldId = useId();
 
   if (!editor) return null;
 
@@ -432,6 +443,25 @@ export function RichEditor({
           </>
         )}
       </div>
+
+      {/* B-444: optional description for the selected image. The node stays
+          selected while the author types here, so no refocus is needed. */}
+      {imageAlt !== null && imageAlt !== undefined && (
+        <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm", chromeless ? "mb-3" : "border-b px-3")}>
+          <label htmlFor={altFieldId} className="text-muted-foreground">
+            Describe this image for people who can&apos;t see it.
+          </label>
+          <input
+            id={altFieldId}
+            type="text"
+            value={imageAlt}
+            placeholder="Optional"
+            maxLength={250}
+            onChange={(e) => editor.chain().updateAttributes("image", { alt: e.target.value }).run()}
+            className="input-field h-8 min-w-0 flex-1 basis-48 py-1 text-sm"
+          />
+        </div>
+      )}
 
       {/* Editor content */}
       <EditorContent editor={editor} />

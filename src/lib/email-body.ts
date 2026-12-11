@@ -41,6 +41,24 @@ STY.h1 = STY.h2;
 
 const VOID = new Set(["br", "hr", "img"]);
 
+/** An alt that is really a file name ("IMG_4032.png", "DSC0012"): worse than silence (B-444). */
+const FILE_NAME_ALT = /\.(?:png|jpe?g|gif|webp|heic)\s*$|(?:IMG_|DSC_?)\d+/i;
+
+const ALT_ATTR = /\salt\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
+
+/**
+ * Image alt text for email (B-444, docs/design/email-wording-v1.md, image alt
+ * text part 2): keeps a real description, and writes alt="" when it is missing,
+ * empty or a file name, so screen readers and image-blocked mail apps skip the
+ * image instead of reading out "IMG_4032.png". Also fixes images in old drafts.
+ */
+function imgAlt(attrs: string): string {
+  const m = ALT_ATTR.exec(attrs);
+  const value = (m ? (m[1] ?? m[2] ?? m[3] ?? "") : "").trim();
+  const keep = value && !FILE_NAME_ALT.test(value) ? value : "";
+  return `${attrs.replace(ALT_ATTR, "")} alt="${keep.replace(/"/g, "&quot;")}"`;
+}
+
 /** Inline-styles editor HTML for email. Drops `class`, keeps the author's `style` (appended last so it wins). */
 export function inlineEmailBody(html: string): string {
   const stack: string[] = [];
@@ -65,7 +83,8 @@ export function inlineEmailBody(html: string): string {
       .slice(1)
       .find((v) => v !== undefined) ?? "";
     // Drop editor classes and the old style (re-added below), and a self-closing slash.
-    const attrs = rest.replace(/\s(?:class|style)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+)/gi, "").replace(/\s*\/\s*$/, "");
+    let attrs = rest.replace(/\s(?:class|style)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+)/gi, "").replace(/\s*\/\s*$/, "");
+    if (name === "img") attrs = imgAlt(attrs);
     if (!isVoid) stack.push(name);
     const author = existing.trim().replace(/"/g, "&quot;");
     const style = entry.style + (author && !author.endsWith(";") ? author + ";" : author);
