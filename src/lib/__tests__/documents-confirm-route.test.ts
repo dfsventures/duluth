@@ -11,11 +11,15 @@ vi.mock("@/lib/auth-guard", () => ({ requireCompanyAccess: vi.fn() }));
 vi.mock("@/lib/s3", () => ({ headObject: vi.fn() }));
 
 const mockCreate = vi.fn();
+const mockUpdateFind = vi.fn();
 
 vi.mock("@/lib/db", () => ({
   db: {
     document: {
       create: (...args: unknown[]) => mockCreate(...args),
+    },
+    update: {
+      findUnique: (...args: unknown[]) => mockUpdateFind(...args),
     },
   },
 }));
@@ -49,6 +53,7 @@ describe("POST /api/documents/confirm", () => {
     mockRequireCompanyAccess.mockReset();
     mockHeadObject.mockReset();
     mockCreate.mockReset();
+    mockUpdateFind.mockReset();
   });
 
   it("returns the guard's error when the caller lacks company access", async () => {
@@ -110,5 +115,65 @@ describe("POST /api/documents/confirm", () => {
         }),
       })
     );
+  });
+
+  // F229 (H-1623 = A): updateId must belong to the same company. No status
+  // rule — the new-update page attaches files after publishing.
+  describe("updateId check", () => {
+    beforeEach(() => {
+      mockRequireCompanyAccess.mockResolvedValue({ user: FOUNDER, error: null } as never);
+      mockHeadObject.mockResolvedValue({ contentLength: 10 });
+      mockCreate.mockImplementation(({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve({ id: "doc-1", ...data })
+      );
+    });
+
+    it.each(["DRAFT", "SENT"])("accepts an update in the same company (%s)", async (status) => {
+      mockUpdateFind.mockResolvedValue({ companyId: "co-1", status });
+
+      const res = await POST(makeRequest({ ...VALID_BODY, updateId: "up-1" }));
+
+      expect(res.status).toBe(201);
+      expect(mockUpdateFind).toHaveBeenCalledTimes(1);
+      expect(mockUpdateFind).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: "up-1" } })
+      );
+      expect(mockCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ updateId: "up-1" }) })
+      );
+    });
+
+    it("404s on an unknown update and creates no row", async () => {
+      mockUpdateFind.mockResolvedValue(null);
+
+      const res = await POST(makeRequest({ ...VALID_BODY, updateId: "nope" }));
+
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: "Update not found" });
+      expect(mockHeadObject).not.toHaveBeenCalled();
+      expect(mockCreate).not.toHaveBeenCalled();
+    });
+
+    it("refuses another company's update with exactly the unknown-update response", async () => {
+      mockUpdateFind.mockResolvedValue(null);
+      const unknown = await POST(makeRequest({ ...VALID_BODY, updateId: "nope" }));
+
+      mockUpdateFind.mockResolvedValue({ companyId: "co-OTHER", status: "SENT" });
+      const other = await POST(makeRequest({ ...VALID_BODY, updateId: "up-other" }));
+
+      expect(other.status).toBe(unknown.status);
+      expect(await other.json()).toEqual(await unknown.json());
+      expect(mockCreate).not.toHaveBeenCalled();
+    });
+
+    it("does no update lookup and saves updateId null when none is given", async () => {
+      const res = await POST(makeRequest(VALID_BODY));
+
+      expect(res.status).toBe(201);
+      expect(mockUpdateFind).not.toHaveBeenCalled();
+      expect(mockCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ updateId: null }) })
+      );
+    });
   });
 });

@@ -31,6 +31,24 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid upload key" }, { status: 400 });
     }
 
+    // F229 (H-1623 = A): a file may only be linked to an update of the same
+    // company. Company only — no draft/status rule, because the new-update
+    // page attaches files after publishing (and may retry hours later). An
+    // update in another company gets the same answer as an unknown one, so
+    // the response never reveals that it exists.
+    if (v.fields.updateId) {
+      const update =
+        typeof v.fields.updateId === "string"
+          ? await db.update.findUnique({
+              where: { id: v.fields.updateId },
+              select: { companyId: true },
+            })
+          : null;
+      if (!update || update.companyId !== v.fields.companyId) {
+        return NextResponse.json({ error: "Update not found" }, { status: 404 });
+      }
+    }
+
     const head = await headObject(s3Key);
     if (!head) {
       return NextResponse.json(
