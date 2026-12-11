@@ -16572,7 +16572,7 @@ Also for Joseph's approval: the new wording in WS194.4.
 
 # Part 50 — "Broadcast copies" recipients on the Settings page (WS196–WS198, F230–F232, Q189–Q192, 2026-12-11; board B-443)
 
-**Status of this Part:** plan only. Joseph approved planning on 2026-12-11. Verified against the code at `469a848`. Nothing here is built.
+**Status of this Part:** plan only. Joseph approved planning on 2026-12-11. Verified against the code at `469a848`. Nothing here is built. **[Annotated 2026-12-11: no longer true. Joseph chose A on Q189–Q192; built in `85de313` (WS196), `eceae0d` (WS197), `fa197d4` (plan corrections); database step done on production 2026-12-11. The "how it works today" table below describes the code before this Part. Where the board and this plan differ on status, the board wins.]**
 
 ## Part 50 — what this is, in plain words
 
