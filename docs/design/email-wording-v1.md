@@ -259,3 +259,11 @@ Also: `docs/design/email-v1.html` is the mockup and shows the old Title Case wor
 **Why not a generic fallback such as "Image"?** It adds noise to every image and says nothing. Silence is better than a wrong description.
 
 **What Joseph decides:** whether to show the optional description field (small UI change, wording above is mine) or only do part 2 (smallest change, no new field).
+
+## Notes from applying (Alvin, 2026-12-11)
+
+Where the code differs from, or goes beyond, the tables above:
+- Image alt text: both parts were built (Joseph approved "everything as recommended"). The field shows under the editor toolbar while an image is selected, placeholder "Optional".
+- The postal address line (decision 1, D) shows on broadcasts to recipients only, not on the team copy, which carries the internal footer.
+- `src/app/admin/reports/[id]/page.tsx`: the note field's placeholder quoted the old "Read the Report" button label; it now says "Read the report".
+- Not changed (outside email, not in the tables): the diligence page in the app still says "All done! We are reviewing your documents…".
