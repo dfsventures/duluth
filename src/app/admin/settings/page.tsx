@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { AppShell } from "@/components/layout/app-shell";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmailSettingsPanel } from "./email-settings-panel";
-import { DigestRecipientsPanel } from "./digest-recipients-panel";
+import { DigestRecipientsPanel, BroadcastCopyRecipientsPanel } from "./recipients-panel";
 import { StorageSettingsPanel } from "./storage-settings-panel";
 import { OrphanedDocumentsPanel } from "./orphaned-documents-panel";
 import { FROM as emailFrom, BASE_URL } from "@/lib/email";
@@ -97,6 +97,12 @@ export default async function SettingsPage({ searchParams }: { searchParams: { t
           <section className={SECTION}>
             <SectionHeading title="Weekly digest recipients" description="Choose which admins receive the weekly digest email" />
             <DigestRecipientsPanel />
+          </section>
+
+          <section className={SECTION}>
+            <SectionHeading title="Broadcast copies" description="Who gets a copy of every portfolio broadcast" />
+            {/* Part 50 (WS197.3): presence only, never the value (JC-BCC-I). */}
+            <BroadcastCopyRecipientsPanel envSet={!!process.env.BROADCAST_COPY_EMAIL?.trim()} />
           </section>
 
           <section className={SECTION}>

@@ -18,7 +18,7 @@ const EMAILS: { name: string; who: string; when: string }[] = [
   { name: "LP access code", who: "the LP", when: "when an LP requests a sign-in code on the fund report portal, if their address is on file." },
   { name: "LP report published", who: "every email address on each LP in the fund", when: "when an admin publishes a fund report." },
   { name: "Portfolio broadcast", who: "contacts at the targeted portfolio companies (one email per address)", when: "when an admin publishes a broadcast, or retries failed recipients." },
-  { name: "Broadcast team copy", who: "the inbox in BROADCAST_COPY_EMAIL (optional; off when unset)", when: "once per broadcast, on the first send only (not on retries), marked \"[Copy]\" with the recipient count." },
+  { name: "Broadcast team copy", who: "admins with broadcast copies turned on, the additional recipients in \"Broadcast copies\", and the address in BROADCAST_COPY_EMAIL if set (each gets their own email)", when: "once per broadcast, on the first send only (not on retries), marked \"[Copy]\" with the recipient count." },
   { name: "Broadcast test", who: "the admin who clicks it", when: "when an admin sends themselves a test of a draft broadcast." },
   { name: "Test email", who: "the admin who clicks it", when: "when an admin uses Send Test Email below." },
 ];

@@ -1,15 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { X, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TableSkeleton } from "@/components/ui/skeleton";
+
+// Part 50 (WS197.1): one panel for "Weekly digest recipients" and "Broadcast copies".
+// The digest renders exactly as before; only the flag, label and extras URL differ.
+
+type Flag = "receivesDigest" | "receivesBroadcastCopy";
 
 interface AdminUser {
   id: string;
   name: string | null;
   email: string;
+  status?: string;
   receivesDigest: boolean;
+  receivesBroadcastCopy?: boolean;
 }
 
 interface ExtraRecipient {
@@ -17,7 +24,16 @@ interface ExtraRecipient {
   email: string;
 }
 
-export function DigestRecipientsPanel() {
+export function RecipientsPanel(props: {
+  flag: Flag;
+  tickLabel: string;
+  extrasUrl: string;
+  /** Hide admins whose status isn't APPROVED (broadcast copies, JC-BCC-C). */
+  approvedOnly?: boolean;
+  /** Lines under the list; gets the live counts so it can say when nobody is on it. */
+  footer?: (state: { tickedCount: number; extrasCount: number }) => ReactNode;
+}) {
+  const { flag, tickLabel, extrasUrl, approvedOnly, footer } = props;
   const [admins, setAdmins] = useState<AdminUser[]>([]);
   const [extras, setExtras] = useState<ExtraRecipient[]>([]);
   const [loading, setLoading] = useState(true);
@@ -29,26 +45,26 @@ export function DigestRecipientsPanel() {
   useEffect(() => {
     Promise.all([
       fetch("/api/admin/users").then((r) => r.json()),
-      fetch("/api/admin/digest-recipients").then((r) => r.json()),
+      fetch(extrasUrl).then((r) => r.json()),
     ])
       .then(([a, e]) => {
-        setAdmins(a);
+        setAdmins(approvedOnly ? (a as AdminUser[]).filter((u) => u.status === "APPROVED") : a);
         setExtras(e);
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [extrasUrl, approvedOnly]);
 
-  async function toggleAdmin(userId: string, receivesDigest: boolean) {
+  async function toggleAdmin(userId: string, value: boolean) {
     setSaving(userId);
     try {
       const res = await fetch(`/api/admin/users/${userId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ receivesDigest }),
+        body: JSON.stringify({ [flag]: value }),
       });
       if (res.ok) {
         setAdmins((prev) =>
-          prev.map((u) => (u.id === userId ? { ...u, receivesDigest } : u))
+          prev.map((u) => (u.id === userId ? { ...u, [flag]: value } : u))
         );
       }
     } finally {
@@ -61,7 +77,7 @@ export function DigestRecipientsPanel() {
     setAdding(true);
     setAddError(null);
     try {
-      const res = await fetch("/api/admin/digest-recipients", {
+      const res = await fetch(extrasUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: newEmail.trim() }),
@@ -80,7 +96,7 @@ export function DigestRecipientsPanel() {
   }
 
   async function removeExtra(id: string) {
-    await fetch(`/api/admin/digest-recipients/${id}`, { method: "DELETE" });
+    await fetch(`${extrasUrl}/${id}`, { method: "DELETE" });
     setExtras((prev) => prev.filter((e) => e.id !== id));
   }
 
@@ -107,12 +123,12 @@ export function DigestRecipientsPanel() {
                 <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground select-none">
                   <input
                     type="checkbox"
-                    checked={u.receivesDigest}
+                    checked={!!u[flag]}
                     disabled={saving === u.id}
                     onChange={(e) => toggleAdmin(u.id, e.target.checked)}
                     className="h-4 w-4 cursor-pointer accent-primary"
                   />
-                  Receives digest
+                  {tickLabel}
                 </label>
               </li>
             ))}
@@ -160,6 +176,33 @@ export function DigestRecipientsPanel() {
         </div>
         {addError && <p className="mt-1.5 text-xs text-destructive">{addError}</p>}
       </div>
+
+      {footer?.({ tickedCount: admins.filter((u) => !!u[flag]).length, extrasCount: extras.length })}
     </div>
+  );
+}
+
+export function DigestRecipientsPanel() {
+  return <RecipientsPanel flag="receivesDigest" tickLabel="Receives digest" extrasUrl="/api/admin/digest-recipients" />;
+}
+
+/** Part 50 (WS197): who gets the [Copy] of every portfolio broadcast. `envSet` is presence only, never the value. */
+export function BroadcastCopyRecipientsPanel({ envSet }: { envSet: boolean }) {
+  return (
+    <RecipientsPanel
+      flag="receivesBroadcastCopy"
+      tickLabel="Receives broadcast copy"
+      extrasUrl="/api/admin/broadcast-copy-recipients"
+      approvedOnly
+      footer={({ tickedCount, extrasCount }) =>
+        envSet ? (
+          <p className="text-xs text-muted-foreground v2:text-body">
+            Also sent to the address in the <span className="font-mono text-foreground">BROADCAST_COPY_EMAIL</span> setting.
+          </p>
+        ) : tickedCount === 0 && extrasCount === 0 ? (
+          <p className="text-xs text-muted-foreground v2:text-body">Nobody gets a copy right now.</p>
+        ) : null
+      }
+    />
   );
 }

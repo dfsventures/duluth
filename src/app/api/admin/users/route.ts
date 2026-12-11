@@ -10,7 +10,8 @@ export async function GET() {
 
     const users = await db.user.findMany({
       where: { roles: { has: "ADMIN" } },
-      select: { id: true, name: true, email: true, receivesDigest: true },
+      // Part 50: receivesBroadcastCopy and status added for "Broadcast copies"; the digest panel ignores them.
+      select: { id: true, name: true, email: true, receivesDigest: true, receivesBroadcastCopy: true, status: true },
       orderBy: { name: "asc" },
     });
 

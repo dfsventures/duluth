@@ -51,6 +51,10 @@ const ACTION_OVERRIDES: Record<string, string> = {
   MEMO_OWNER_CHANGED: "Memo handed over",
   BROADCAST_PUBLISHED: "Broadcast sent",
   BROADCAST_RETRIED: "Broadcast retried for unsent contacts",
+  // Part 50 (WS197.2): Settings → Email → Broadcast copies
+  ADMIN_BROADCAST_COPY_UPDATED: "Broadcast copy turned on or off for an admin",
+  BROADCAST_COPY_RECIPIENT_ADDED: "Broadcast copy recipient added",
+  BROADCAST_COPY_RECIPIENT_REMOVED: "Broadcast copy recipient removed",
   BOARD_CARD_CREATED: "Board item created",
   BOARD_CARD_MOVED: "Board item moved",
   BOARD_CARD_UPDATED: "Board item updated",

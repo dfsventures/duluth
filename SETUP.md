@@ -144,7 +144,7 @@ variables and what each one does.
 3. Create an API key and paste it into `RESEND_API_KEY`.
 4. Set `EMAIL_FROM` to your verified sender address (for example `Molly <noreply@yourdomain.com>`). Unset, Molly sends from DFS's own address, which Resend will refuse for any other account.
 5. Set `TEAM_EMAIL` to the inbox that receives team notifications (new applications, published updates). If unset, Molly falls back to a placeholder address, so set it in every real deployment.
-6. Optional: set `BROADCAST_COPY_EMAIL` to an inbox that should get one `[Copy]` of every portfolio broadcast, with the recipient count (sent on the first send only, never on retries; unset means no copy). Broadcasts go out as "<first name> at <ORG_NAME>" from the address in `BROADCAST_EMAIL_FROM` (default: DFS's own `hello@` address, so a fork must set it), with replies to the sender and `TEAM_EMAIL`; `BROADCAST_EMAIL_FROM` is the whole sender only when the admin has no name.
+6. Optional: choose who gets a `[Copy]` of every portfolio broadcast on Settings → Email → Broadcast copies (every admin is ticked by default). `BROADCAST_COPY_EMAIL` adds one more inbox (or several, separated by commas), with the recipient count (sent on the first send only, never on retries). Broadcasts go out as "<first name> at <ORG_NAME>" from the address in `BROADCAST_EMAIL_FROM` (default: DFS's own `hello@` address, so a fork must set it), with replies to the sender and `TEAM_EMAIL`; `BROADCAST_EMAIL_FROM` is the whole sender only when the admin has no name.
 7. Set `SUPPORT_EMAIL` to the contact address shown on the public `/investors` page, the set-password page and the rejection email (default: DFS's support address).
 
 ### Anthropic (optional — AI drafting)
