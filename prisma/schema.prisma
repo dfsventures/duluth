@@ -66,7 +66,8 @@ model User {
   companies            Company[]               @relation("CreatedCompanies")
   shareableLinks       ShareableLink[]         @relation("CreatedLinks")
   receivesDigest       Boolean                 @default(true)
-  createdNotes         CompanyNote[]           @relation("CreatedNotes")
+  receivesBroadcastCopy Boolean                @default(true) // Part 50: opt-out; new admins are ticked
+  createdNotes        CompanyNote[]           @relation("CreatedNotes")
   noteRevisions        CompanyNoteRevision[]   @relation("NoteRevisions")
   digestTodos          DigestTodo[]
   submittedProviders   ServiceProvider[]       @relation("SubmittedProviders")
@@ -559,6 +560,16 @@ model DigestExtraRecipient {
   createdAt DateTime @default(now())
 
   @@map("digest_extra_recipients")
+}
+
+// Part 50 (WS196). Extra addresses that get the broadcast team copy, beside ticked admins
+// and BROADCAST_COPY_EMAIL. Same shape as DigestExtraRecipient.
+model BroadcastCopyRecipient {
+  id        String   @id @default(cuid())
+  email     String   @unique // trimmed, lower-case
+  createdAt DateTime @default(now())
+
+  @@map("broadcast_copy_recipients")
 }
 
 // ─── Team Board (Part 37) ────────────────────────────────

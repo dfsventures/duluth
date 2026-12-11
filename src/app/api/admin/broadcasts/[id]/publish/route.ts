@@ -7,6 +7,7 @@ import { logAdminAction } from "@/lib/audit";
 import { resolveBroadcastRecipients } from "@/lib/broadcast-recipients";
 import { sendCompanyBroadcastEmails, sendBroadcastTeamCopy } from "@/lib/email";
 import { senderFor } from "@/lib/broadcast-sender";
+import { broadcastCopyRecipients } from "@/lib/broadcast-copy-recipients";
 
 // Part 30, WS73 — the heart of the feature. Order of operations mirrors
 // the report publish route: freeze → publish → best-effort send → audit
@@ -118,12 +119,14 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     const sent = sentEmails.length;
     const failed = failedResults.length;
 
-    // One team copy per send (BROADCAST_COPY_EMAIL, optional). Initial publish
-    // only: retry has no "copy sent" marker (no schema change), so it never
-    // re-sends it. sendBroadcastTeamCopy never throws; the guard is belt and braces.
-    let teamCopySent = false;
+    // One team copy per send, to the Broadcast copies list (Part 50: ticked admins,
+    // extra addresses, BROADCAST_COPY_EMAIL). Initial publish only: retry has no
+    // "copy sent" marker, so it never re-sends it. sendBroadcastTeamCopy never
+    // throws; the guard also covers the recipient lookup.
+    let teamCopyCount = 0;
     try {
-      teamCopySent = await sendBroadcastTeamCopy({
+      teamCopyCount = await sendBroadcastTeamCopy({
+        to: await broadcastCopyRecipients(),
         subject: broadcast.subject,
         bodyHtml: broadcast.body,
         recipientCount: recipients.length,
@@ -136,7 +139,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     await logAdminAction(user!, "BROADCAST_PUBLISHED", {
       targetType: "CompanyBroadcast",
       targetId: id,
-      metadata: { companyCount: broadcast.targets.length, recipientCount: recipients.length, sent, failed, teamCopySent },
+      metadata: { companyCount: broadcast.targets.length, recipientCount: recipients.length, sent, failed, teamCopySent: teamCopyCount > 0, teamCopyCount },
     });
 
     return NextResponse.json({ ...published, sendResult: { recipientCount: recipients.length, sent, failed } });

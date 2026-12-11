@@ -782,37 +782,46 @@ export async function sendCompanyBroadcastEmail(msg: BroadcastMessage, sender?: 
 }
 
 /**
- * One team copy per broadcast send (not per recipient), to the optional
- * BROADCAST_COPY_EMAIL inbox. Unset means no copy. NEVER throws: a failed
- * copy must not block or fail the broadcast. Returns whether a copy went out.
+ * One team copy per broadcast send (not per recipient), to each address in `to`
+ * (Part 50: ticked admins, extra addresses, BROADCAST_COPY_EMAIL; see
+ * src/lib/broadcast-copy-recipients.ts). Empty list means no copy. One message per
+ * address, so nobody sees the others. NEVER throws: a failed copy must not block or
+ * fail the broadcast. Returns how many copies went out.
  */
 export async function sendBroadcastTeamCopy(opts: {
+  to: string[];
   subject: string;
   bodyHtml: string;
   recipientCount: number;
   sender?: BroadcastSender | null;
-}): Promise<boolean> {
-  const to = process.env.BROADCAST_COPY_EMAIL?.trim();
-  if (!to) return false;
+}): Promise<number> {
+  if (opts.to.length === 0) return 0;
   try {
     const n = opts.recipientCount;
-    const result = await resend.emails.send({
-      from: broadcastFrom(opts.sender),
-      replyTo: broadcastReplyTo(opts.sender),
-      to,
-      subject: `[Copy] ${opts.subject}`,
-      html: emailWrapper(`
+    // Built once: same content for everyone (no recipientName, so "Hello," as before).
+    const html = emailWrapper(`
         <p class="bg-soft c-muted" style="margin:0 0 24px;padding:12px 16px;background-color:${C.soft};border-radius:6px;font-size:13px;line-height:20px;color:${C.muted};">
           Team copy. This broadcast was sent to ${n} recipient${n === 1 ? "" : "s"}. This is not the recipient email; the greeting below is generic.
         </p>
-        ${broadcastContent({ email: to, subject: opts.subject, bodyHtml: opts.bodyHtml })}
-      `, { internal: true }),
-    });
-    assertSent(result, "company-broadcast-copy");
-    return true;
+        ${broadcastContent({ email: "", subject: opts.subject, bodyHtml: opts.bodyHtml })}
+      `, { internal: true });
+    const from = broadcastFrom(opts.sender);
+    const replyTo = broadcastReplyTo(opts.sender);
+    const res = await resend.batch.send(
+      opts.to.map((to) => ({ from, replyTo, to, subject: `[Copy] ${opts.subject}`, html })),
+      { batchValidation: "permissive" }
+    );
+    if (res.error) {
+      console.error("Failed to send broadcast team copy:", res.error);
+      return 0;
+    }
+    // Never log the addresses themselves.
+    const failed = ((res.data as { errors?: { index: number }[] } | null)?.errors ?? []).length;
+    if (failed) console.error(`Broadcast team copy: ${failed} of ${opts.to.length} not accepted`);
+    return opts.to.length - failed;
   } catch (err) {
     console.error("Failed to send broadcast team copy:", err);
-    return false;
+    return 0;
   }
 }
 

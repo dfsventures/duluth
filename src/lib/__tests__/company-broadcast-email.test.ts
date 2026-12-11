@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // Part 30, WS72 — sendCompanyBroadcastEmail / sendCompanyBroadcastEmails.
 // Mirrors lp-report-published-email.test.ts: mock only the resend SDK and
@@ -129,43 +129,58 @@ describe("sendCompanyBroadcastEmails (fan-out)", () => {
   });
 });
 
+// Part 50 (WS196): the copy goes to a list, one private message per address.
 describe("sendBroadcastTeamCopy", () => {
-  const OLD = process.env.BROADCAST_COPY_EMAIL;
-  afterEach(() => {
-    if (OLD === undefined) delete process.env.BROADCAST_COPY_EMAIL;
-    else process.env.BROADCAST_COPY_EMAIL = OLD;
-  });
+  const THREE = ["a@example.com", "b@example.com", "c@example.com"];
+  type Msg = { to: unknown; subject: string; html: string; bcc?: unknown; cc?: unknown };
 
-  it("sends nothing when BROADCAST_COPY_EMAIL is unset", async () => {
-    delete process.env.BROADCAST_COPY_EMAIL;
-    const sent = await sendBroadcastTeamCopy({ subject: "Hi", bodyHtml: "<p>x</p>", recipientCount: 3 });
-    expect(sent).toBe(false);
+  it("sends nothing when the list is empty", async () => {
+    const sent = await sendBroadcastTeamCopy({ to: [], subject: "Hi", bodyHtml: "<p>x</p>", recipientCount: 3 });
+    expect(sent).toBe(0);
     expect(mockSend).not.toHaveBeenCalled();
+    expect(mockBatchSend).not.toHaveBeenCalled();
   });
 
-  it("sends one [Copy] email to the configured inbox, labelled as a team copy with the recipient count", async () => {
-    process.env.BROADCAST_COPY_EMAIL = "inbox@example.com";
-    const sent = await sendBroadcastTeamCopy({ subject: "Hi", bodyHtml: "<p><strong>news</strong></p>", recipientCount: 12 });
-    expect(sent).toBe(true);
-    expect(mockSend).toHaveBeenCalledTimes(1);
-    const arg = mockSend.mock.calls[0][0];
-    expect(arg.to).toBe("inbox@example.com");
-    expect(arg.subject).toBe("[Copy] Hi");
-    expect(arg.html).toContain("Team copy");
-    expect(arg.html).toContain("12 recipients");
-    expect(arg.html).toContain("<strong>news</strong>");
+  it("sends one batch with one [Copy] message per address, labelled as a team copy with the recipient count", async () => {
+    mockBatchSend.mockResolvedValueOnce({ data: { data: [{ id: "1" }, { id: "2" }, { id: "3" }], errors: [] }, error: null });
+    const sent = await sendBroadcastTeamCopy({ to: THREE, subject: "Hi", bodyHtml: "<p><strong>news</strong></p>", recipientCount: 12 });
+    expect(sent).toBe(3);
+    expect(mockSend).not.toHaveBeenCalled();
+    expect(mockBatchSend).toHaveBeenCalledTimes(1);
+    const msgs = mockBatchSend.mock.calls[0][0] as Msg[];
+    expect(mockBatchSend.mock.calls[0][1]).toEqual({ batchValidation: "permissive" });
+    expect(msgs.map((m) => m.to)).toEqual(THREE);
+    for (const m of msgs) {
+      expect(typeof m.to).toBe("string");
+      expect(m.bcc).toBeUndefined();
+      expect(m.cc).toBeUndefined();
+      expect(m.subject).toBe("[Copy] Hi");
+      expect(m.html).toBe(msgs[0].html);
+    }
+    expect(msgs[0].html).toContain("Team copy");
+    expect(msgs[0].html).toContain("12 recipients");
+    expect(msgs[0].html).toContain("<strong>news</strong>");
+    for (const a of THREE) expect(msgs[0].html).not.toContain(a);
   });
 
   it("uses singular wording for one recipient", async () => {
-    process.env.BROADCAST_COPY_EMAIL = "inbox@example.com";
-    await sendBroadcastTeamCopy({ subject: "Hi", bodyHtml: "<p>x</p>", recipientCount: 1 });
-    expect(mockSend.mock.calls[0][0].html).toContain("1 recipient.");
+    await sendBroadcastTeamCopy({ to: ["a@example.com"], subject: "Hi", bodyHtml: "<p>x</p>", recipientCount: 1 });
+    expect((mockBatchSend.mock.calls[0][0] as Msg[])[0].html).toContain("1 recipient.");
   });
 
-  it("never throws when the provider fails", async () => {
-    process.env.BROADCAST_COPY_EMAIL = "inbox@example.com";
-    mockSend.mockRejectedValue(new Error("down"));
-    await expect(sendBroadcastTeamCopy({ subject: "Hi", bodyHtml: "<p>x</p>", recipientCount: 2 })).resolves.toBe(false);
+  it("returns 0 and never throws on a batch error or a provider throw", async () => {
+    mockBatchSend.mockResolvedValueOnce({ data: null, error: "quota exceeded" });
+    await expect(sendBroadcastTeamCopy({ to: THREE, subject: "Hi", bodyHtml: "<p>x</p>", recipientCount: 2 })).resolves.toBe(0);
+    mockBatchSend.mockRejectedValueOnce(new Error("down"));
+    await expect(sendBroadcastTeamCopy({ to: THREE, subject: "Hi", bodyHtml: "<p>x</p>", recipientCount: 2 })).resolves.toBe(0);
+  });
+
+  it("counts only the accepted copies when one address fails in permissive mode", async () => {
+    mockBatchSend.mockResolvedValueOnce({
+      data: { data: [{ id: "1" }, { id: "3" }], errors: [{ index: 1, message: "invalid" }] },
+      error: null,
+    });
+    await expect(sendBroadcastTeamCopy({ to: THREE, subject: "Hi", bodyHtml: "<p>x</p>", recipientCount: 2 })).resolves.toBe(2);
   });
 });
 

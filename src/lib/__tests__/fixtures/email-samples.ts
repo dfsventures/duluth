@@ -152,7 +152,11 @@ export const EMAIL_SAMPLES: EmailSample[] = [
   },
   {
     name: "broadcast-team-copy",
-    send: (m) => m.sendBroadcastTeamCopy({ subject: "Notes from this quarter", bodyHtml: SAMPLE_BROADCAST_BODY, recipientCount: 12 }),
+    batch: true,
+    // Part 50: `to` is the Broadcast copies list. The pre-B-429 email.ts the visual
+    // word check loads ignores `to` and reads BROADCAST_COPY_EMAIL instead.
+    send: (m) =>
+      m.sendBroadcastTeamCopy({ to: ["copy@example.com"], subject: "Notes from this quarter", bodyHtml: SAMPLE_BROADCAST_BODY, recipientCount: 12 }),
   },
   {
     name: "digest-draft-ready",

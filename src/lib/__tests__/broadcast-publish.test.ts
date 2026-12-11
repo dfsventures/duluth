@@ -26,6 +26,13 @@ vi.mock("@/lib/broadcast-sender", () => ({
   publisherIdOf: (b: unknown) => mockPublisherIdOf(b),
 }));
 
+// Part 50: the Broadcast copies list is resolved by its own module (tested in
+// broadcast-copy-recipients.test.ts).
+const mockBroadcastCopyRecipients = vi.fn();
+vi.mock("@/lib/broadcast-copy-recipients", () => ({
+  broadcastCopyRecipients: () => mockBroadcastCopyRecipients(),
+}));
+
 const mockBroadcastFindUnique = vi.fn();
 const mockBroadcastUpdate = vi.fn();
 const mockContactFindMany = vi.fn();
@@ -87,7 +94,9 @@ beforeEach(() => {
   mockLogAdminAction.mockReset();
   mockSendCompanyBroadcastEmails.mockReset();
   mockSendBroadcastTeamCopy.mockReset();
-  mockSendBroadcastTeamCopy.mockResolvedValue(true);
+  mockSendBroadcastTeamCopy.mockResolvedValue(1);
+  mockBroadcastCopyRecipients.mockReset();
+  mockBroadcastCopyRecipients.mockResolvedValue(["a-team@example.com"]);
   mockBroadcastFindUnique.mockReset();
   mockBroadcastUpdate.mockReset();
   mockContactFindMany.mockReset();
@@ -202,11 +211,32 @@ describe("POST /api/admin/broadcasts/[id]/publish", () => {
     await publishPOST(req(), params());
     expect(mockSendBroadcastTeamCopy).toHaveBeenCalledTimes(1);
     expect(mockSendBroadcastTeamCopy).toHaveBeenCalledWith({
+      to: ["a-team@example.com"],
       subject: "Hello portfolio",
       bodyHtml: "<p>Some news</p>",
       recipientCount: 2,
       sender: SENDER,
     });
+    expect(mockLogAdminAction).toHaveBeenCalledWith(
+      ADMIN,
+      "BROADCAST_PUBLISHED",
+      expect.objectContaining({ metadata: expect.objectContaining({ teamCopySent: true, teamCopyCount: 1 }) })
+    );
+  });
+
+  it("records teamCopySent false when nobody gets a copy", async () => {
+    mockContactFindMany.mockResolvedValue([
+      { id: "c-1", email: "a@example.com", name: null, portfolioCompany: { id: "pc-1", name: "Acme" } },
+    ]);
+    mockSendCompanyBroadcastEmails.mockResolvedValue([{ email: "a@example.com", ok: true }]);
+    mockBroadcastCopyRecipients.mockResolvedValue([]);
+    mockSendBroadcastTeamCopy.mockResolvedValue(0);
+    await publishPOST(req(), params());
+    expect(mockLogAdminAction).toHaveBeenCalledWith(
+      ADMIN,
+      "BROADCAST_PUBLISHED",
+      expect.objectContaining({ metadata: expect.objectContaining({ teamCopySent: false, teamCopyCount: 0 }) })
+    );
   });
 
   it("a team copy that throws never fails the publish", async () => {
@@ -218,6 +248,22 @@ describe("POST /api/admin/broadcasts/[id]/publish", () => {
     const res = await publishPOST(req(), params());
     expect(res.status).toBe(200);
     expect(mockLogAdminAction).toHaveBeenCalled();
+  });
+
+  it("a recipient lookup that throws never fails the publish", async () => {
+    mockContactFindMany.mockResolvedValue([
+      { id: "c-1", email: "a@example.com", name: null, portfolioCompany: { id: "pc-1", name: "Acme" } },
+    ]);
+    mockSendCompanyBroadcastEmails.mockResolvedValue([{ email: "a@example.com", ok: true }]);
+    mockBroadcastCopyRecipients.mockRejectedValue(new Error("no such table"));
+    const res = await publishPOST(req(), params());
+    expect(res.status).toBe(200);
+    expect(mockSendBroadcastTeamCopy).not.toHaveBeenCalled();
+    expect(mockLogAdminAction).toHaveBeenCalledWith(
+      ADMIN,
+      "BROADCAST_PUBLISHED",
+      expect.objectContaining({ metadata: expect.objectContaining({ teamCopySent: false, teamCopyCount: 0 }) })
+    );
   });
 
   it("never reads or mocks userCompanyMembership anywhere (D4's single path stays single)", async () => {
@@ -255,6 +301,7 @@ describe("POST /api/admin/broadcasts/[id]/retry", () => {
     expect(data).toEqual({ ok: true, attempted: 2, sent: 2, failed: 0 });
     // No "copy sent" marker exists, so retry never re-sends the team copy.
     expect(mockSendBroadcastTeamCopy).not.toHaveBeenCalled();
+    expect(mockBroadcastCopyRecipients).not.toHaveBeenCalled();
   });
 
   it("400s when the broadcast is not PUBLISHED", async () => {
