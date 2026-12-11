@@ -30,16 +30,26 @@ export function envCopyAddresses(value = process.env.BROADCAST_COPY_EMAIL): stri
   return out;
 }
 
-/** Admins, then extras, then env; first occurrence wins; at most MAX_COPY_RECIPIENTS. Pure. */
-export function mergeCopyRecipients(admins: string[], extras: string[], env: string[]): string[] {
+/**
+ * Every list in order, each address cleaned (cleanCopyAddress), first occurrence wins,
+ * anything that isn't an address skipped. No cap. Pure. Shared with the weekly digest
+ * send (B-457, F230), so an address that is both a ticked admin and an extra gets one email.
+ */
+export function mergeAddresses(...lists: string[][]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
-  for (const raw of [...admins, ...extras, ...env]) {
+  for (const raw of lists.flat()) {
     const e = cleanCopyAddress(raw);
     if (!e || seen.has(e)) continue;
     seen.add(e);
     out.push(e);
   }
+  return out;
+}
+
+/** Admins, then extras, then env; first occurrence wins; at most MAX_COPY_RECIPIENTS. Pure. */
+export function mergeCopyRecipients(admins: string[], extras: string[], env: string[]): string[] {
+  const out = mergeAddresses(admins, extras, env);
   if (out.length > MAX_COPY_RECIPIENTS) {
     console.error(`Broadcast team copy: ${out.length} addresses, sending to the first ${MAX_COPY_RECIPIENTS} only`);
     return out.slice(0, MAX_COPY_RECIPIENTS);

@@ -147,4 +147,21 @@ describe("DigestRecipientsPanel (regression guard)", () => {
     (remove.props as { onClick: () => void }).onClick();
     expect(fetchMock).toHaveBeenLastCalledWith("/api/admin/digest-recipients/d1", { method: "DELETE" });
   });
+
+  it("B-457: a refused address shows the route's own error text under the box", async () => {
+    const msg = "That doesn't look like an email address.";
+    fetchMock.mockResolvedValue({ ok: false, json: async () => ({ error: msg }) });
+    // Hook order: admins, extras, loading, saving, newEmail, ...
+    h.queue = [[ADMINS[0]], [], false, null, "sam@example"];
+    h.sets = [];
+    const t = tree(<DigestRecipientsPanel />);
+    const add = findAll(t, (e) => (e.props as { "aria-label"?: string })["aria-label"] === "Add recipient")[0];
+    await (add.props as { onClick: () => Promise<void> }).onClick();
+    expect(fetchMock).toHaveBeenCalledWith("/api/admin/digest-recipients", expect.objectContaining({ method: "POST", body: JSON.stringify({ email: "sam@example" }) }));
+    expect(h.sets).toContain(msg);
+
+    // ...addError: rendered as given.
+    h.queue = [[ADMINS[0]], [], false, null, "sam@example", msg];
+    expect(renderToStaticMarkup(tree(<DigestRecipientsPanel />))).toContain("That doesn&#x27;t look like an email address.");
+  });
 });

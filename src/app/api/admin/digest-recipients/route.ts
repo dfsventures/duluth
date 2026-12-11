@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth-guard";
 import { logAdminAction } from "@/lib/audit";
+import { cleanCopyAddress } from "@/lib/broadcast-copy-recipients";
 
 export async function GET() {
   try {
@@ -25,16 +26,19 @@ export async function POST(request: Request) {
     const { user, error } = await requireAdmin();
     if (error) return error;
 
-    const { email } = await request.json() as { email: string };
-    if (!email?.trim() || !email.includes("@")) {
-      return NextResponse.json({ error: "Valid email is required" }, { status: 400 });
+    // B-457 (F231): the same address check as Broadcast copies (trimmed, lower-cased,
+    // a dot in the domain). Re-adding an address already there stays idempotent (upsert).
+    const body = (await request.json().catch(() => null)) as { email?: unknown } | null;
+    const email = cleanCopyAddress(body?.email);
+    if (!email) {
+      return NextResponse.json({ error: "That doesn't look like an email address." }, { status: 400 });
     }
 
     const recipient = await db.digestExtraRecipient.upsert({
-      where: { email: email.trim().toLowerCase() },
+      where: { email },
       create: {
         id: crypto.randomUUID().replace(/-/g, "").slice(0, 25),
-        email: email.trim().toLowerCase(),
+        email,
       },
       update: {},
     });

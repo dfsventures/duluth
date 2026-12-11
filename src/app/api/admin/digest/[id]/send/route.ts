@@ -6,6 +6,7 @@ import { sendWeeklyDigestEmail, BASE_URL } from "@/lib/email";
 import { slackDigestEnabled, postToSlack, buildDigestSlackText } from "@/lib/slack";
 import { logAdminAction } from "@/lib/audit";
 import { buildDigestActionItems } from "@/lib/board-server";
+import { mergeAddresses } from "@/lib/broadcast-copy-recipients";
 
 // Part 38 (F115): owner labels first (all owners), then the legacy single label,
 // then the assignee, so a shared item never prints just one owner's name.
@@ -56,10 +57,12 @@ export async function POST(
       db.digestExtraRecipient.findMany({ select: { email: true } }),
     ]);
 
-    const allEmails = [
-      ...adminRecipients.map((r) => r.email),
-      ...extraRecipients.map((r) => r.email),
-    ];
+    // B-457 (F230): an address that is both a ticked admin and an extra gets one email.
+    // Trimmed, lower-cased, de-duplicated with the Broadcast copies rule (no cap here).
+    const allEmails = mergeAddresses(
+      adminRecipients.map((r) => r.email),
+      extraRecipients.map((r) => r.email)
+    );
 
     if (allEmails.length === 0) {
       return NextResponse.json({ error: "No digest recipients configured" }, { status: 400 });
