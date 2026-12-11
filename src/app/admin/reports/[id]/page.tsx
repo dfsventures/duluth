@@ -353,7 +353,7 @@ export default function AdminReportEditorPage() {
                 onChange={(e) => setLpNote(e.target.value)}
                 maxLength={500}
                 rows={3}
-                placeholder="A short personal note — appears above the “Read the Report” button. Leave blank to send the standard email."
+                placeholder="A short personal note — appears above the “Read the report” button. Leave blank to send the standard email."
                 className="w-full rounded-sm border border-ochre/40 bg-white/60 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 focus:ring-ochre/50 v2:placeholder:text-muted-foreground v2:focus:ring-2 v2:focus:ring-ring v2:border-[color:var(--color-ctl)] v2:bg-[var(--color-surface)]"
               />
               <p className="mt-1 text-right text-xs text-muted-foreground">{lpNote.length}/500</p>

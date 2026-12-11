@@ -49,7 +49,7 @@ describe("sendLpReportPublishedEmail — F47 escaping + WS54 note", () => {
     const html = mockSend.mock.calls[0][0].html as string;
     const introIdx = html.indexOf("We've just published");
     const noteIdx = html.indexOf("Line one<br>Line &lt;two&gt; &amp; more");
-    const buttonIdx = html.indexOf("Read the Report");
+    const buttonIdx = html.indexOf("Read the report");
 
     expect(introIdx).toBeGreaterThan(-1);
     expect(noteIdx).toBeGreaterThan(introIdx);

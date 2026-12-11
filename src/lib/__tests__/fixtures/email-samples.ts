@@ -121,7 +121,7 @@ export const EMAIL_SAMPLES: EmailSample[] = [
         commentSnippet:
           "Thanks for the detail on onboarding. Could you say more about what changed between week one and week three? It would help us explain it to the other companies.",
         ctaLink: "https://molly.example.com/dashboard",
-        ctaLabel: "View in Dashboard →",
+        ctaLabel: "Open company page →",
       }),
   },
   { name: "lp-otp", send: (m) => m.sendLpOtpEmail("lp@example.com", "482916") },

@@ -124,7 +124,7 @@ export async function POST(
               updatePeriod: update.period,
               commentSnippet: snippet,
               ctaLink: `${baseUrl}/updates/${id}`,
-              ctaLabel: "View Comment →",
+              ctaLabel: "View comment →",
             })
           );
         Promise.allSettled(sends).then((results) => {
@@ -152,7 +152,7 @@ export async function POST(
               updatePeriod: update.period,
               commentSnippet: snippet,
               ctaLink: `${baseUrl}/admin/companies/${update.companyId}`,
-              ctaLabel: "View in Dashboard →",
+              ctaLabel: "Open company page →",
             })
           );
         Promise.allSettled(sends).then((results) => {

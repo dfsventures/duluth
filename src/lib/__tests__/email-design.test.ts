@@ -105,7 +105,7 @@ describe("B-429 email design rules", () => {
   });
 
   it("the eyebrow is the same neutral grey in every email, including the rejection", () => {
-    expect(rendered.get("rejection")).toContain('<p class="c-muted" style="margin:0 0 4px;font-size:13px;line-height:18px;font-weight:600;color:#5A616C;">Access Request</p>');
+    expect(rendered.get("rejection")).toContain('<p class="c-muted" style="margin:0 0 4px;font-size:13px;line-height:18px;font-weight:600;color:#5A616C;">Access request</p>');
     expect(rendered.get("rejection")).not.toContain("#A65A3E");
   });
 

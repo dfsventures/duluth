@@ -89,7 +89,7 @@ describe("WS56 email body escaping", () => {
     expect(html).toContain("/diligence");
     expect(html).not.toContain("set-password");
     expect(html).not.toContain("This link expires");
-    expect(html).toContain("Sign In →");
+    expect(html).toContain("Sign in →");
     // Same document list and questions as the new-account email.
     expect(html).toContain("A passport for each founder");
     expect(html).toContain("two short written answers");

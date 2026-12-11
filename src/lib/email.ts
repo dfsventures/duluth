@@ -85,9 +85,13 @@ function textOf(html: string): string {
 export function preheaderOf(content: string): string {
   const ps = Array.from(content.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi), (m) => textOf(m[1])).slice(1);
   const h1 = /<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(content);
-  let t = ps.find((p) => p.length >= 30 && !/^Hi\b.*,$|^Hello,$/.test(p)) ?? (h1 ? textOf(h1[1]) : "");
-  if (t.length > 100) t = t.slice(0, 100).replace(/\s+\S*$/, "") + "…";
-  return t;
+  return cutPreheader(ps.find((p) => p.length >= 30 && !/^Hi\b.*,$|^Hello,$/.test(p)) ?? (h1 ? textOf(h1[1]) : ""));
+}
+
+/** Cuts a preheader at about 100 characters on a word boundary. Plain text in, plain text out. */
+function cutPreheader(text: string): string {
+  const t = text.replace(/\s+/g, " ").trim();
+  return t.length > 100 ? t.slice(0, 100).replace(/\s+\S*$/, "") + "…" : t;
 }
 
 // Spacer after the preheader so mail apps do not pull the email's first words in after it.
@@ -121,8 +125,19 @@ ${emailDarkRules()}
  * button, dark mode), because Gmail's forward and IMAP accounts drop it. Colours
  * sit on their own cells, never on <body>, which mail apps drop when forwarding.
  */
-function emailWrapper(content: string): string {
-  const pre = preheaderOf(content);
+interface EmailFrameOptions {
+  /** Team notices (B-444): the footer's second line says it came from Molly, not "reply to a person". */
+  internal?: boolean;
+  /** Plain-text inbox preview line; wins over the one derived from the first paragraph (B-444). */
+  preheader?: string;
+  /** Plain-text postal address, one line under the org line (broadcasts only, B-444). */
+  postalAddress?: string;
+}
+
+function emailWrapper(content: string, opts: EmailFrameOptions = {}): string {
+  const pre = opts.preheader?.trim() ? cutPreheader(opts.preheader) : preheaderOf(content);
+  const address = opts.postalAddress?.trim() ? `${escapeHtml(opts.postalAddress.trim())}<br>\n` : "";
+  const secondLine = opts.internal ? "Team notice from Molly." : "Questions? Reply to this email. It reaches a person.";
   return `<!DOCTYPE html>
 <html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
@@ -150,7 +165,7 @@ ${content}
 </table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;"><tr><td class="px c-muted" style="padding:24px 16px 40px;text-align:left;font-family:${FONT};font-size:13px;line-height:20px;color:${C.muted};">
 ${ORG_FULL_NAME} | Molly, our portfolio platform<br>
-Questions? Reply to this email. It reaches a person.
+${address}${secondLine}
 </td></tr></table>
 <!--[if mso]></td></tr></table><![endif]-->
 </td></tr></table>
@@ -224,12 +239,12 @@ export async function sendApprovalEmail(email: string, token: string) {
     to: email,
     subject: "You're approved — set up your Molly account",
     html: emailWrapper(`
-      ${eyebrow("Access Approved")}
+      ${eyebrow("Access approved")}
       ${heading("Welcome aboard")}
       <p style="margin: 0 0 16px;">Good news &mdash; you're in. We're glad to have you on Molly.</p>
       <p style="margin: 0 0 24px;">Set a password and you're ready to go: share updates, track your metrics, and keep your investors in the loop from one place.</p>
 
-      ${primaryButton(link, "Set Your Password →")}
+      ${primaryButton(link, "Set your password →")}
 
       ${finePrint(`This link expires in <strong>${SETUP_TOKEN_TTL_DAYS} days</strong>. If you didn't apply for a Molly account, you can safely ignore this email.`)}
       ${linkFallback(link)}
@@ -245,11 +260,11 @@ export async function sendRejectionEmail(email: string) {
     to: email,
     subject: "Update on your Molly access request",
     html: emailWrapper(`
-      ${eyebrow("Access Request")}
+      ${eyebrow("Access request")}
       ${heading("Thanks for your interest")}
       <p style="margin: 0 0 16px;">Thank you for applying for access to Molly. We took a careful look, and we're not able to approve your request right now.</p>
       <p style="margin: 0 0 24px;">If you think this was a mistake or have questions, reach out to us directly at ${textLink(`mailto:${SUPPORT_EMAIL}`, SUPPORT_EMAIL)} and we'll be happy to help.</p>
-      <p style="margin: 0;">&mdash; The ${ORG_NAME} Team</p>
+      <p style="margin: 0;">The ${ORG_NAME} team</p>
     `),
   });
   assertSent(result, "rejection");
@@ -290,7 +305,7 @@ export async function sendUpdatePublishedEmail(opts: {
     to: TEAM_EMAIL,
     subject: `[${opts.companyName}] ${opts.title} — ${opts.period}`,
     html: emailWrapper(`
-      ${eyebrow("Portfolio Update")}
+      ${eyebrow("Portfolio update")}
       ${heading(escapeHtml(opts.companyName))}
       <p class="c-muted" style="margin:0 0 20px;font-size:14px;line-height:20px;color:${C.muted};">${escapeHtml(opts.title)} &middot; ${escapeHtml(opts.period)}</p>
 
@@ -301,9 +316,9 @@ export async function sendUpdatePublishedEmail(opts: {
       </div>
 
       <div style="margin-top: 32px;">
-        ${primaryButton(adminLink, "View in Dashboard →")}
+        ${primaryButton(adminLink, "Open company page →")}
       </div>
-    `),
+    `, { internal: true }),
   });
   assertSent(result, "update-published");
 }
@@ -317,7 +332,7 @@ export async function sendNewSignupNotification(founderEmail: string, founderNam
     to: TEAM_EMAIL,
     subject: `New access request: ${founderName || founderEmail}`,
     html: emailWrapper(`
-      ${eyebrow("New Application")}
+      ${eyebrow("New application")}
       ${heading("Someone applied for access")}
 
       ${fieldRows([
@@ -325,8 +340,8 @@ export async function sendNewSignupNotification(founderEmail: string, founderNam
         ["Email", founderEmail],
       ])}
 
-      ${primaryButton(approvalsLink, "Review Application →")}
-    `),
+      ${primaryButton(approvalsLink, "Review application →")}
+    `, { internal: true }),
   });
   assertSent(result, "new-signup");
 }
@@ -348,11 +363,11 @@ export async function sendUpdateReminderEmail(opts: {
       ${eyebrow("Reminder")}
       ${heading("Time for an update")}
       <p style="margin: 0 0 16px;">Hi${opts.founderName ? ` ${escapeHtml(opts.founderName.split(" ")[0])}` : ""},</p>
-      <p style="margin: 0 0 24px;">It's been <strong>${opts.daysSinceLastUpdate} day${opts.daysSinceLastUpdate === 1 ? "" : "s"}</strong> since your last <strong>${escapeHtml(opts.companyName)}</strong> update, and we'd love to hear how things are going. A few honest lines &mdash; wins, blockers, numbers &mdash; is plenty. It genuinely helps us help you.</p>
+      <p style="margin: 0 0 24px;">It's been <strong>${opts.daysSinceLastUpdate} day${opts.daysSinceLastUpdate === 1 ? "" : "s"}</strong> since your last <strong>${escapeHtml(opts.companyName)}</strong> update, and we'd love to hear how things are going. A few honest lines &mdash; wins, blockers, numbers &mdash; is plenty.</p>
 
-      ${primaryButton(dashboardLink, "Submit an Update →")}
+      ${primaryButton(dashboardLink, "Submit an update →")}
 
-      ${finePrint(`You're receiving this because ${ORG_NAME} has configured update reminders for ${escapeHtml(opts.companyName)}. Reply to this email if you have any questions.`)}
+      ${finePrint(`You're receiving this because ${ORG_NAME} has configured update reminders for ${escapeHtml(opts.companyName)}.`)}
     `),
   });
   assertSent(result, "update-reminder");
@@ -372,11 +387,11 @@ export async function sendTeamInviteEmail(opts: {
     to: opts.toEmail,
     subject: `${opts.companyName} invited you to join Molly`,
     html: emailWrapper(`
-      ${eyebrow("Team Invite")}
+      ${eyebrow("Team invite")}
       ${heading("Come join your team")}
       <p style="margin: 0 0 24px;">${escapeHtml(opts.inviterName ?? "A teammate")} invited you to join <strong>${escapeHtml(opts.companyName)}</strong> on Molly &mdash; the platform the team uses to share updates and stay close to ${ORG_NAME}. Set up your account and you're in.</p>
 
-      ${primaryButton(link, "Set Up Your Account →")}
+      ${primaryButton(link, "Set up your account →")}
 
       ${finePrint(`This link expires in <strong>${SETUP_TOKEN_TTL_DAYS} days</strong>. If you weren't expecting this invitation, you can safely ignore this email.`)}
       ${linkFallback(link)}
@@ -406,7 +421,7 @@ export async function sendDiligenceInviteEmail(opts: {
     to: opts.toEmail,
     subject: `${opts.companyName} — next step: due diligence`,
     html: emailWrapper(`
-      ${eyebrow("Due Diligence")}
+      ${eyebrow("Due diligence")}
       ${heading("We're moving forward")}
       <p style="margin: 0 0 16px;">Good news — we'd like to move ahead with an investment in <strong>${escapeHtml(opts.companyName)}</strong>. The next step is diligence. Here's what we'll ask for:</p>
 
@@ -428,7 +443,7 @@ export async function sendDiligenceInviteEmail(opts: {
           : `<p style="margin: 0 0 24px;">We've set up ${escapeHtml(opts.companyName)}'s account on Molly &mdash; the same platform you'll use to share updates with us for as long as we're working together. Set a password and you can get started right away.</p>`
       }
 
-      ${primaryButton(link, hasAccount ? "Sign In →" : "Get Started →")}
+      ${primaryButton(link, hasAccount ? "Sign in →" : "Get started →")}
 
       ${hasAccount ? "" : finePrint(`This link expires in <strong>${SETUP_TOKEN_TTL_DAYS} days</strong>.`)}
       ${linkFallback(link)}
@@ -453,14 +468,14 @@ export async function sendDiligenceCompletedFounderEmail(opts: {
     from: FROM,
     replyTo: SUPPORT_EMAIL,
     to: opts.toEmail,
-    subject: `${opts.companyName} — all done!`,
+    subject: `${opts.companyName} — all done`,
     html: emailWrapper(`
-      ${eyebrow("Due Diligence")}
-      ${heading("All done!")}
+      ${eyebrow("Due diligence")}
+      ${heading("All done")}
       <p style="margin: 0 0 16px;">Hi${opts.founderName ? ` ${escapeHtml(opts.founderName.split(" ")[0])}` : ""},</p>
-      <p style="margin: 0 0 24px;">We are reviewing your documents and will be in touch soon. Thanks for getting everything in for <strong>${escapeHtml(opts.companyName)}</strong> &mdash; your documents and questionnaire are both complete.</p>
+      <p style="margin: 0 0 24px;">We're reviewing your documents and will be in touch soon. Thanks for getting everything in for <strong>${escapeHtml(opts.companyName)}</strong> &mdash; your documents and questionnaire are both complete.</p>
 
-      ${primaryButton(link, "Review Your Submission →")}
+      ${primaryButton(link, "Review your submission →")}
 
       ${finePrint("Need to change something? You can still update your answers or replace a document any time before we're done reviewing.")}
     `),
@@ -483,7 +498,7 @@ export async function sendDiligenceCompletedAdminNotification(opts: {
     to: TEAM_EMAIL,
     subject: `Diligence complete: ${opts.companyName}`,
     html: emailWrapper(`
-      ${eyebrow("Due Diligence")}
+      ${eyebrow("Due diligence")}
       ${heading("Ready for review")}
       <p style="margin: 0 0 24px;">${escapeHtml(opts.founderName || opts.founderEmail)} has finished ${escapeHtml(opts.companyName)}'s diligence checklist &mdash; documents and questionnaire are both in.</p>
 
@@ -492,8 +507,8 @@ export async function sendDiligenceCompletedAdminNotification(opts: {
         ["Founder", opts.founderName ? `${opts.founderName} (${opts.founderEmail})` : opts.founderEmail],
       ])}
 
-      ${primaryButton(link, "Review Diligence →")}
-    `),
+      ${primaryButton(link, "Review diligence →")}
+    `, { internal: true }),
   });
   assertSent(result, "diligence-completed-admin");
 }
@@ -512,11 +527,11 @@ export async function sendMemberAddedEmail(opts: {
     to: opts.toEmail,
     subject: `You've been added to ${opts.companyName} on Molly`,
     html: emailWrapper(`
-      ${eyebrow("Team Invite")}
+      ${eyebrow("Team invite")}
       ${heading("You're on the team")}
       <p style="margin: 0 0 24px;">${escapeHtml(opts.inviterName ?? "A teammate")} added you to <strong>${escapeHtml(opts.companyName)}</strong> on Molly. One quick step &mdash; set up your access &mdash; and everything's ready for you.</p>
 
-      ${primaryButton(link, "Set Up Access →")}
+      ${primaryButton(link, "Set up access →")}
 
       ${finePrint(`This link expires in <strong>${SETUP_TOKEN_TTL_DAYS} days</strong>. If you weren't expecting this, you can safely ignore this email.`)}
       ${linkFallback(link)}
@@ -563,7 +578,7 @@ export async function sendWeeklyDigestEmail(opts: {
   const todosHtml =
     opts.todos.length > 0
       ? `<div style="margin-top: 8px;">
-          ${subheading("This Week's Todos")}
+          ${subheading("This week's to-dos")}
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">${opts.todos
             .map((t, i) => todoRow(t, i === opts.todos.length - 1))
             .join("")}</table>
@@ -576,7 +591,7 @@ export async function sendWeeklyDigestEmail(opts: {
     to: opts.toEmail,
     subject: opts.title,
     html: emailWrapper(`
-      ${eyebrow("Weekly Digest")}
+      ${eyebrow("Weekly digest")}
       ${heading(escapeHtml(opts.title))}
       ${hairline()}
 
@@ -613,7 +628,7 @@ export async function sendCommentNotificationEmail(opts: {
     to: opts.toEmail,
     subject: `New comment on ${opts.companyName}: ${opts.updateTitle}`,
     html: emailWrapper(`
-      ${eyebrow("New Comment")}
+      ${eyebrow("New comment")}
       ${heading(`Hi${opts.toName ? ` ${escapeHtml(opts.toName.split(" ")[0])}` : ""}, you have a reply`)}
       <p style="margin: 0 0 24px;"><strong>${escapeHtml(opts.commenterName ?? "Someone")}</strong> left a comment on <strong>${escapeHtml(opts.updateTitle)}</strong> (${escapeHtml(opts.updatePeriod)}) for <strong>${escapeHtml(opts.companyName)}</strong>:</p>
 
@@ -622,7 +637,7 @@ export async function sendCommentNotificationEmail(opts: {
       ${primaryButton(opts.ctaLink, opts.ctaLabel)}
 
       ${finePrint(`You're receiving this because you're a member of <strong>${escapeHtml(opts.companyName)}</strong> on Molly.`)}
-    `),
+    `, { preheader: opts.commentSnippet }),
   });
   assertSent(result, "comment-notification");
 }
@@ -634,15 +649,15 @@ export async function sendLpOtpEmail(email: string, code: string) {
     to: email,
     subject: `Your ${ORG_NAME} access code`,
     html: emailWrapper(`
-      ${eyebrow("LP Portal Access")}
+      ${eyebrow("LP portal access")}
       ${heading("Your access code")}
       <p style="margin: 0 0 24px;">Use this code to sign in to the ${ORG_NAME} fund report portal:</p>
       <p style="margin: 0 0 24px; text-align: center;">
         <span class="bg-soft c-ink" style="display:inline-block;padding:16px 24px 16px 29px;background-color:${C.soft};border-radius:6px;font-family:${FONT_MONO};font-size:32px;line-height:40px;font-weight:600;letter-spacing:0.15em;color:${C.ink};">${code}</span>
       </p>
       ${finePrint("This code expires in 10 minutes.", "0 0 8px")}
-      ${finePrint("If you didn&rsquo;t request this, you can safely ignore this email.", "0")}
-    `),
+      ${finePrint("If you didn't request this, you can safely ignore this email.", "0")}
+    `, { preheader: "Your code is inside. It expires in 10 minutes." }),
   });
   assertSent(result, "lp-otp");
 }
@@ -670,11 +685,11 @@ export async function sendLpReportPublishedEmail(opts: {
     to: opts.email,
     subject: `Your ${opts.fundName} report is here`,
     html: emailWrapper(`
-      ${eyebrow("Fund Report")}
+      ${eyebrow("Fund report")}
       ${heading(firstName ? `Hi ${escapeHtml(firstName)},` : "Hello,")}
       <p style="margin: 0 0 24px;">We've just published <strong>${escapeHtml(opts.reportTitle)}</strong>, our latest letter on how the fund is doing, plus a look at the portfolio companies behind the numbers.</p>${noteParagraph}
 
-      ${primaryButton(link, "Read the Report →")}
+      ${primaryButton(link, "Read the report →")}
 
       ${finePrint("If you have a question, or even a disagreement, just hit reply.")}
       <p style="margin: 16px 0 0;">The ${ORG_NAME} team</p>
@@ -737,12 +752,21 @@ function broadcastContent(msg: BroadcastMessage): string {
     <div>
       ${inlineEmailBody(msg.bodyHtml)}
     </div>
-    ${finePrint(`You're receiving this because ${ORG_NAME} works with your company. Just hit reply if you'd like to talk.`, "32px 0 0")}
+    ${finePrint(`You're receiving this because ${ORG_NAME} works with your company. Just hit reply if you'd like to talk. Not useful to you? Reply and we'll take you off broadcasts.`, "32px 0 0")}
   `;
 }
 
+/**
+ * Optional postal address for the broadcast footer (B-444). It lives in the
+ * BROADCAST_POSTAL_ADDRESS env var, never in this public repo; unset = no line.
+ * Read at send time so a Vercel change needs no code change.
+ */
+function broadcastPostalAddress(): string | undefined {
+  return process.env.BROADCAST_POSTAL_ADDRESS?.trim() || undefined;
+}
+
 function broadcastHtml(msg: BroadcastMessage): string {
-  return emailWrapper(broadcastContent(msg));
+  return emailWrapper(broadcastContent(msg), { postalAddress: broadcastPostalAddress() });
 }
 
 /** One message, one recipient — the "send me a test copy" path (JC-BC-F). */
@@ -782,7 +806,7 @@ export async function sendBroadcastTeamCopy(opts: {
           Team copy. This broadcast was sent to ${n} recipient${n === 1 ? "" : "s"}. This is not the recipient email; the greeting below is generic.
         </p>
         ${broadcastContent({ email: to, subject: opts.subject, bodyHtml: opts.bodyHtml })}
-      `),
+      `, { internal: true }),
     });
     assertSent(result, "company-broadcast-copy");
     return true;
@@ -860,12 +884,12 @@ export async function sendDigestDraftReadyEmail(opts: {
     to: opts.toEmail,
     subject: `Draft digest ready: ${opts.meetingTitle}`,
     html: emailWrapper(`
-      ${eyebrow("Weekly Digest")}
+      ${eyebrow("Weekly digest")}
       ${heading("Your draft digest is ready")}
       <p style="margin: 0 0 16px;">Molly drafted a digest from <strong>${escapeHtml(opts.meetingTitle)}</strong>. It has not been sent to anyone.</p>
       <p style="margin: 0 0 24px;">${escapeHtml(reviewLine)}</p>
-      ${primaryButton(opts.digestUrl, "Review Draft →")}
-    `),
+      ${primaryButton(opts.digestUrl, "Review draft →")}
+    `, { internal: true }),
   });
   assertSent(result, "digest-draft-ready");
 }
@@ -877,7 +901,7 @@ export async function sendTestEmail(toEmail: string) {
     to: toEmail,
     subject: "Molly email configuration test",
     html: emailWrapper(`
-      ${eyebrow("System Check")}
+      ${eyebrow("System check")}
       ${heading("Email is working")}
       <p style="margin: 0 0 16px;">If you're reading this, your Molly email configuration is set up correctly. Transactional emails (approvals, rejections, and update notifications) will be delivered successfully.</p>
       ${finePrint(`Sent from: <strong>${escapeHtml(FROM)}</strong>`, "0")}
