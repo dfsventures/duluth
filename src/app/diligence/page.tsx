@@ -229,7 +229,7 @@ export default function DiligencePage() {
         {diligence.completedAt ? (
           <>
             <CheckCircle2 className="h-4 w-4 text-tone-sage-ink" />
-            <span className="text-tone-sage-ink">All done! We are reviewing your documents and will be in touch soon.</span>
+            <span className="text-tone-sage-ink">All done. We&apos;re reviewing your documents and will be in touch soon.</span>
           </>
         ) : (
           <>
