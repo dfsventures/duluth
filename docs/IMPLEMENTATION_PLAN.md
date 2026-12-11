@@ -16569,3 +16569,310 @@ Also for Joseph's approval: the new wording in WS194.4.
 **Constraints honored:** no new cost line (Postgres table on the existing database, existing `diff` package, no model call); no UX regression (founders, investors, share links, PDF and digest unchanged; admins gain one menu item); schema change is additive only (one new table, nullable and defaulted columns, relation lines create no columns); placeholders only ("Sam Example", made-up dates).
 
 ---
+
+# Part 50 — "Broadcast copies" recipients on the Settings page (WS196–WS198, F230–F232, Q189–Q192, 2026-12-11; board B-443)
+
+**Status of this Part:** plan only. Joseph approved planning on 2026-12-11. Verified against the code at `469a848`. Nothing here is built.
+
+## Part 50 — what this is, in plain words
+
+1. **Settings → Email gets a "Broadcast copies" section**, laid out exactly like "Weekly digest recipients" above it: a list of team admins, each with a "Receives broadcast copy" tick box, and an "Additional recipients" box for other addresses.
+2. **Every admin is ticked unless they untick themselves (or someone unticks them).** A new admin is ticked from the moment their account exists.
+3. **The Vercel setting `BROADCAST_COPY_EMAIL` keeps working** as one more address. If it is set today, that inbox keeps getting its copy.
+4. **Everyone on the list gets the same "[Copy]" email as today**: same subject, same grey note ("Team copy. This broadcast was sent to 12 recipients. …"), same frame and dark mode. Each person gets their own message, so nobody sees the other addresses.
+5. **Nobody ticked, no extra addresses and no Vercel setting = no copy**, exactly like today when the setting is unset.
+
+One new column on the users table, one new small table (both additive). No new service. Joseph runs the database step **before** the code is pushed.
+
+## Part 50 — how it works today (verified)
+
+| Piece | Where | Behaviour today |
+|---|---|---|
+| Team copy send | `src/lib/email.ts:760-793`, `sendBroadcastTeamCopy({ subject, bodyHtml, recipientCount, sender })` | Reads `process.env.BROADCAST_COPY_EMAIL?.trim()` (`:771`); unset → returns `false`, sends nothing (`:772`). Otherwise **one** `resend.emails.send` with `to` = that string (`:775-786`), From/Reply-To from the publishing admin (`broadcastFrom`/`broadcastReplyTo`, `:776-777`), subject `` `[Copy] ${subject}` `` (`:779`), body = `emailWrapper(` grey note `+ broadcastContent(...))` (`:780-785`). The note (`:781-783`) uses classes `bg-soft c-muted` (the dark-mode twins). Never throws; returns whether it went out (`:787-791`). |
+| Caller | `src/app/api/admin/broadcasts/[id]/publish/route.ts:121-134` | Called once per publish, after the fan-out and the status write-back, with `recipientCount: recipients.length` (distinct contact addresses). Wrapped in its own try/catch. `teamCopySent` goes into the `BROADCAST_PUBLISHED` audit row (`:136-140`). The response (`:142`) does not mention the copy. |
+| Retry | `src/app/api/admin/broadcasts/[id]/retry/route.ts` | Never sends a copy (pinned by `src/lib/__tests__/broadcast-publish.test.ts:256-257`). Unchanged by this Part. |
+| "Send test to me" | `sendCompanyBroadcastEmail` (`email.ts:749-758`) | Goes to the clicking admin only; no copy. Unchanged. |
+| Recipient fan-out (the model for several addresses) | `sendCompanyBroadcastEmails`, `email.ts:801-841` | `resend.batch.send` in chunks of 100 with `{ batchValidation: "permissive" }`; one message per address, so recipients never see each other; per-message failures come back by index. |
+| Weekly digest recipients (the model for the Settings section) | `src/app/admin/settings/digest-recipients-panel.tsx` (client), rendered at `src/app/admin/settings/page.tsx:97-100` | Loads `GET /api/admin/users` (every user with role ADMIN, `{id,name,email,receivesDigest}`, `src/app/api/admin/users/route.ts:11-15`) and `GET /api/admin/digest-recipients`. Tick box → `PATCH /api/admin/users/[id]` with `{ receivesDigest }` (`users/[id]/route.ts:16-25`, audited `ADMIN_DIGEST_SUBSCRIPTION_UPDATED`). Add → `POST /api/admin/digest-recipients` (lower-cased, trimmed, upsert on the unique email, audited `DIGEST_RECIPIENT_ADDED`, `digest-recipients/route.ts:23-48`). Remove → `DELETE /api/admin/digest-recipients/[id]` (audited `DIGEST_RECIPIENT_REMOVED`). |
+| Digest data model | `prisma/schema.prisma:68` `receivesDigest Boolean @default(true)` on `User`; `:556-562` `DigestExtraRecipient { id String @id, email String @unique, createdAt }` | Opt-out per admin with default true: a new admin row gets `true` from the database default, so new admins receive the digest without anyone doing anything. That is the meaning of "ticked by default" this Part copies. |
+| Digest send | `src/app/api/admin/digest/[id]/send/route.ts:51-84` | Admins with `receivesDigest` + extras, concatenated **without de-duplication** (`:59-62`), one `sendWeeklyDigestEmail` per address in a loop. |
+| How admins come to exist | `src/lib/google-signin.ts:40-50` | The only code that creates an ADMIN: first Google sign-in from an allowed domain creates the user with `roles: ["ADMIN"], status: "APPROVED"`. `User.email` is required and unique (`schema.prisma:49`), so an admin always has an address. No route in `src/` removes the ADMIN role or disables an admin (searched for role writes and `db.user.delete`: only founder approvals and company-member removal delete users). |
+| Settings wording list | `src/app/admin/settings/emails-sent-list.tsx:21` | "Broadcast team copy — to the inbox in BROADCAST_COPY_EMAIL (optional; off when unset) once per broadcast, on the first send only (not on retries), marked "[Copy]" with the recipient count." |
+| Docs | `SETUP.md:147` | Describes `BROADCAST_COPY_EMAIL` as the only way to get a copy. |
+| Tests that pin the copy | `src/lib/__tests__/company-broadcast-email.test.ts:132-170`; `broadcast-publish.test.ts:193-221, 256-257`; `email-design.test.ts:22-36` (sets the env var, renders every sample, fails on any inline colour without a dark twin, `:58-72`); fixture `src/lib/__tests__/fixtures/email-samples.ts:153-156`; `scripts/visual/render-emails.ts:25` (sets the env var; also renders the pre-B-429 `email.ts` from `ca8921c` with the same fixture and compares visible words) | |
+
+## Part 50 review findings
+
+**F230 (LOW) — the digest sends twice to an address that is both a ticked admin and an extra recipient.** `digest/[id]/send/route.ts:59-62` concatenates the two lists without removing duplicates, and the extras box doesn't refuse an admin's address. Not fixed here (the digest is out of scope); the new helper in WS196.2 could be reused by the digest later in one line. Suggested as a card idea.
+
+**F231 (LOW) — the digest extras box accepts almost anything with an "@".** `digest-recipients/route.ts:29` only checks `email.includes("@")`, so `name@` or `a b@example.com` is stored and later fails at Resend. The broadcast-copy box uses a proper check (WS196.2). Same card idea as F230.
+
+**F232 (INFO) — Molly has no way to remove an admin.** No route changes `roles` or deletes an admin user (see the table). A teammate who leaves stays on the digest list, and after this Part on the copy list, until someone unticks them. Their mailbox is usually closed by then, so the copy would bounce harmlessly, but it is worth knowing. Out of scope; mention only.
+
+## Part 50 technical judgment calls (flagged per protocol, each with a cheap reversal)
+
+- **JC-BCC-A — "ticked by default" is stored as an opt-out flag per admin, `receivesBroadcastCopy Boolean @default(true)`**, exactly like `receivesDigest` (`schema.prisma:68`). New admins get `true` from the database default, so nothing in the sign-in code changes. **On the database step every existing admin also becomes ticked** (Postgres fills the default into existing rows); whether that is wanted on day one is Q189. The column is `NOT NULL DEFAULT true`, not nullable: that is still additive (no data loss, no `--accept-data-loss`, same as `receivesDigest` was added in `scripts/migrate-digest.sql:9`), and a nullable flag where "empty means ticked" would be easy to get wrong in queries. Reversal: `Boolean?` and read `!== false` everywhere (one line in each of the two queries).
+- **JC-BCC-B — one message per address through `resend.batch.send`, same as the broadcast fan-out** (`email.ts:808-820`). Nobody sees anyone else's address, each person's message has their own address in To (so it doesn't look like a Bcc in their mail app), and a bad address fails alone (`batchValidation: "permissive"`). It is one call to Resend for up to 100 messages. Q190 offers the alternative (one message, everyone in Bcc). Reversal: replace the batch call with one `emails.send` carrying `bcc`.
+- **JC-BCC-C — who counts as an admin:** role ADMIN **and** `status: "APPROVED"` (as `src/lib/memo-actions.ts:543` does). Today every admin is APPROVED (only `google-signin.ts` creates admins), so this filter changes nothing now; it only stops a future pending or rejected admin row from getting copies. Users without an email can't exist (`email` is required). Reversal: drop the status filter.
+- **JC-BCC-D — duplicates removed after trimming and lower-casing**, across the three sources (ticked admins, extra addresses, the Vercel setting). Order kept: admins (by name), then extras (oldest first), then the setting. The extras box also refuses an address that is already a team admin's ("Already on the list as a team admin."), so the list on screen doesn't show the same person twice.
+- **JC-BCC-E — the Vercel setting may hold several addresses separated by commas or semicolons.** Today the whole string goes into Resend's `to` as is; splitting it means anyone who put two addresses there keeps getting copies, now each privately. A setting with one address behaves exactly as today. Reversal: treat the whole value as one address.
+- **JC-BCC-F — address check:** after trim and lower-case, at most 254 characters and matching `^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$` (the pattern `broadcastReplyTo` already uses, `email.ts:720`, plus a required dot in the domain). An invalid Vercel setting value is skipped with a `console.error` (it can't be fixed from the screen); an invalid typed address is refused with a message.
+- **JC-BCC-G — caps:** at most **20 additional addresses** (the add route refuses the 21st with a message) and at most **50 copies per broadcast** in total (if ever exceeded, the first 50 in the order of JC-BCC-D are sent and the rest skipped with one `console.error`). DFS has a handful of admins, so neither cap will be met in practice; they only stop a slip from mailing hundreds of people. 50 stays inside one batch call (100). Reversal: change two constants.
+- **JC-BCC-H — the copy still goes out only on the first send, never on retry**, and stays best-effort: a failed copy never fails or blocks the broadcast (`email.ts:762-763`, route `:121-134`). Unchanged.
+- **JC-BCC-I — the Vercel setting's value is not shown on the Settings page**, only whether it is set (the page's rule: "env-var presence only; values are never rendered", `page.tsx:59`). Q191 asks whether Joseph wants the address shown.
+
+## WS196 — Who gets the copy, and sending it to several people, ~0.25 day
+
+**Goal.** The team copy goes to every ticked admin, every additional address and the Vercel setting, de-duplicated, one private message each, with the same content and note as today.
+
+**Confirmed decisions.** Joseph's request of 2026-12-11 (points 1–5 in the card). Q189 changes only the database step (WS198), not this code. Q190 B would change WS196.3 only.
+
+**WS196.1 `prisma/schema.prisma`** (additive: one defaulted column, one new table):
+
+```prisma
+// in model User, after receivesDigest (:68)
+  receivesBroadcastCopy Boolean                 @default(true) // Part 50: opt-out; new admins are ticked
+```
+
+```prisma
+// Part 50 (WS196). Extra addresses that get the broadcast team copy, beside ticked admins
+// and BROADCAST_COPY_EMAIL. Same shape as DigestExtraRecipient (:556-562).
+model BroadcastCopyRecipient {
+  id        String   @id @default(cuid())
+  email     String   @unique // trimmed, lower-case
+  createdAt DateTime @default(now())
+
+  @@map("broadcast_copy_recipients")
+}
+```
+
+(`@default(cuid())` rather than the digest route's hand-made id, `digest-recipients/route.ts:36`; the house default everywhere else.) **Joseph runs the database step on production before the code is pushed** (WS198): the new code reads both the column and the table on every publish and on the Settings page.
+
+**WS196.2 `src/lib/broadcast-copy-recipients.ts`** (new). A pure part (unit-tested, no db) and one db reader:
+
+```ts
+// Part 50 (WS196). Who gets the broadcast team copy: ticked admins, extra addresses,
+// and BROADCAST_COPY_EMAIL. Trimmed, lower-cased, de-duplicated, capped.
+import { db } from "@/lib/db";
+
+export const MAX_COPY_EXTRAS = 20;      // JC-BCC-G
+export const MAX_COPY_RECIPIENTS = 50;  // JC-BCC-G
+
+const ADDRESS = /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/;
+
+/** Trimmed lower-case address, or null when it isn't one (JC-BCC-F). */
+export function cleanCopyAddress(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const e = raw.trim().toLowerCase();
+  return e.length <= 254 && ADDRESS.test(e) ? e : null;
+}
+
+/** BROADCAST_COPY_EMAIL split on commas/semicolons (JC-BCC-E); bad parts logged and skipped. */
+export function envCopyAddresses(value = process.env.BROADCAST_COPY_EMAIL): string[] { /* … */ }
+
+/** Admins, then extras, then env; first occurrence wins; at most MAX_COPY_RECIPIENTS. Pure. */
+export function mergeCopyRecipients(admins: string[], extras: string[], env: string[]): string[] { /* … */ }
+
+/** The list for one publish. */
+export async function broadcastCopyRecipients(): Promise<string[]> {
+  const [admins, extras] = await Promise.all([
+    db.user.findMany({
+      where: { roles: { has: "ADMIN" }, status: "APPROVED", receivesBroadcastCopy: true }, // JC-BCC-C
+      select: { email: true },
+      orderBy: { name: "asc" },
+    }),
+    db.broadcastCopyRecipient.findMany({ select: { email: true }, orderBy: { createdAt: "asc" } }),
+  ]);
+  return mergeCopyRecipients(admins.map((a) => a.email), extras.map((e) => e.email), envCopyAddresses());
+}
+```
+
+**WS196.3 `src/lib/email.ts` — `sendBroadcastTeamCopy` only (`:760-793`).** Nothing else in `email.ts` changes: not `broadcastContent` (`:732-742`), `broadcastFrom`, `broadcastReplyTo`, `emailWrapper`, nor the note's words, classes or inline styles (`:781-783`, kept byte for byte, so `email-design.test.ts` keeps passing and the dark-mode twins stay). The env read moves out to WS196.2; the function gets the list.
+
+```ts
+/**
+ * One team copy per broadcast send (not per recipient), to each address in `to`
+ * (Part 50: ticked admins, extra addresses, BROADCAST_COPY_EMAIL; see
+ * src/lib/broadcast-copy-recipients.ts). Empty list means no copy. One message per
+ * address, so nobody sees the others. NEVER throws: a failed copy must not block or
+ * fail the broadcast. Returns how many copies went out.
+ */
+export async function sendBroadcastTeamCopy(opts: {
+  to: string[];
+  subject: string;
+  bodyHtml: string;
+  recipientCount: number;
+  sender?: BroadcastSender | null;
+}): Promise<number> {
+  if (opts.to.length === 0) return 0;
+  try {
+    const n = opts.recipientCount;
+    const html = emailWrapper(`
+        <p class="bg-soft c-muted" …unchanged…>
+          Team copy. This broadcast was sent to ${n} recipient${n === 1 ? "" : "s"}. This is not the recipient email; the greeting below is generic.
+        </p>
+        ${broadcastContent({ email: "", subject: opts.subject, bodyHtml: opts.bodyHtml })}
+      `); // built once: same content for everyone (no recipientName, so "Hello," as today)
+    const from = broadcastFrom(opts.sender);
+    const replyTo = broadcastReplyTo(opts.sender);
+    const res = await resend.batch.send(
+      opts.to.map((to) => ({ from, replyTo, to, subject: `[Copy] ${opts.subject}`, html })),
+      { batchValidation: "permissive" }
+    );
+    if (res.error) { console.error("Failed to send broadcast team copy:", res.error); return 0; }
+    const failed = ((res.data as { errors?: { index: number }[] } | null)?.errors ?? []).length;
+    if (failed) console.error(`Broadcast team copy: ${failed} of ${opts.to.length} not accepted`);
+    return opts.to.length - failed;
+  } catch (err) {
+    console.error("Failed to send broadcast team copy:", err);
+    return 0;
+  }
+}
+```
+
+Note: `broadcastContent` reads only `recipientName`, `subject` and `bodyHtml` (`:732-742`); today's call passes `email: to` but never uses it, so passing `""` changes nothing visible. Never log the addresses themselves.
+
+**WS196.4 `src/app/api/admin/broadcasts/[id]/publish/route.ts:121-134`.** Inside the existing try, resolve the list then send; keep the `teamCopySent` audit key (boolean, so older audit rows read the same) and add the count:
+
+```ts
+    // One team copy per send, to the Broadcast copies list (Part 50: ticked admins,
+    // extra addresses, BROADCAST_COPY_EMAIL). Initial publish only: retry never re-sends it.
+    let teamCopyCount = 0;
+    try {
+      teamCopyCount = await sendBroadcastTeamCopy({
+        to: await broadcastCopyRecipients(),
+        subject: broadcast.subject,
+        bodyHtml: broadcast.body,
+        recipientCount: recipients.length,
+        sender,
+      });
+    } catch (copyErr) {
+      console.error("Broadcast team copy failed:", copyErr);
+    }
+    // audit metadata: { …, teamCopySent: teamCopyCount > 0, teamCopyCount }
+```
+
+The response shape (`:142`) and everything above `:121` stay as they are. The retry route is not touched.
+
+**WS196.5 Tests.**
+- New `src/lib/__tests__/broadcast-copy-recipients.test.ts` (pure parts): `cleanCopyAddress` trims and lower-cases, refuses `name@`, `a b@example.com`, `sam@example` (no dot), 255 characters; `envCopyAddresses` handles unset, empty, one address, `"a@example.com, b@example.com;c@example.com"`, and skips a bad part; `mergeCopyRecipients` removes `Sam@Example.com ` vs `sam@example.com` across admins/extras/env, keeps admins-first order, caps at 50.
+- `broadcastCopyRecipients` with a mocked `db` (style of `broadcast-publish.test.ts:36-54`): the `where` holds `roles has ADMIN`, `status APPROVED`, `receivesBroadcastCopy true`; nobody ticked + no extras + env unset → `[]`.
+- `company-broadcast-email.test.ts:132-170` rewritten for the new signature: empty `to` → `0` and no Resend call; three addresses → **one** `mockBatchSend` call with three messages, each `to` a single address, all with subject `[Copy] Hi`, identical `html` containing "Team copy" and "12 recipients"; singular "1 recipient."; batch error → `0`, no throw; one permissive failure → returns 2; no message ever has more than one address in `to` and none has `bcc`/`cc`.
+- `broadcast-publish.test.ts:193-210`: mock `@/lib/broadcast-copy-recipients` (`broadcastCopyRecipients` → `["a-team@example.com"]`) and expect `sendBroadcastTeamCopy` called with `{ to: [...], subject, bodyHtml, recipientCount: 2, sender }`; audit metadata carries `teamCopySent: true, teamCopyCount: 1`; a throwing resolver never fails the publish; retry still never calls either (`:256-257`).
+- `src/lib/__tests__/fixtures/email-samples.ts:153-156`: the `broadcast-team-copy` sample passes `to: ["copy@example.com"]` and gets `batch: true` (the design test then reads `mockBatchSend.mock.calls[0][0][0].html`, `email-design.test.ts:30-32`). The `BROADCAST_COPY_EMAIL` lines in `email-design.test.ts:23,35` and `scripts/visual/render-emails.ts:25` stay: the latter still feeds the pre-B-429 `email.ts` (which ignores `to` and reads the setting) for the word comparison, and that comparison must still report no wording change.
+
+**Acceptance.** `npm test`, typecheck and lint pass; `npm run shoot:mock -- emails` shows the team copy unchanged (light and dark) and its word check reports no change.
+
+**UX impact:** none for founders and portfolio contacts (their broadcast is untouched). Team members who are ticked start receiving the "[Copy]" email (Q189). **Cost impact:** no new service; each broadcast sends one extra Resend email per copy address instead of one in total (a handful per broadcast; counts against the existing Resend plan's monthly email allowance, which I could not check from the code). **Effort:** ~0.25 day.
+
+## WS197 — The "Broadcast copies" section on Settings, ~0.25 day
+
+**Goal.** Admins see and change who gets the copy, on Settings → Email, under "Weekly digest recipients", using the same component and the same API pattern.
+
+**WS197.1 Reuse the digest panel; don't copy it.** Rename `src/app/admin/settings/digest-recipients-panel.tsx` to a general `recipients-panel.tsx` exporting `RecipientsPanel`, parameterised by what differs, and keep `DigestRecipientsPanel` as a thin wrapper so the digest section renders exactly as today:
+
+```ts
+type Flag = "receivesDigest" | "receivesBroadcastCopy";
+export function RecipientsPanel(props: {
+  flag: Flag;
+  tickLabel: string;          // "Receives digest" | "Receives broadcast copy"
+  extrasUrl: string;          // "/api/admin/digest-recipients" | "/api/admin/broadcast-copy-recipients"
+  approvedOnly?: boolean;     // broadcast copies: hide admins whose status isn't APPROVED (JC-BCC-C)
+  footer?: React.ReactNode;   // broadcast copies: the BROADCAST_COPY_EMAIL line and the "nobody" line
+}) { /* the current panel body, with receivesDigest → u[props.flag] and the URL/label swapped */ }
+
+export function DigestRecipientsPanel() {
+  return <RecipientsPanel flag="receivesDigest" tickLabel="Receives digest" extrasUrl="/api/admin/digest-recipients" />;
+}
+export function BroadcastCopyRecipientsPanel({ envSet }: { envSet: boolean }) { /* RecipientsPanel with the copy props + footer */ }
+```
+
+Keep every class name, the `TableSkeleton`, the "Team admins" / "Additional recipients" labels, the placeholder and the `aria-label`s exactly as they are (the digest section must be pixel-identical). One small additive improvement for both: the add box shows the server's message on a refused address (it already does: `addError`, `:69-72`).
+
+**WS197.2 APIs, following the digest ones.**
+- `src/app/api/admin/users/route.ts:13`: add `receivesBroadcastCopy: true, status: true` to the `select`. (The digest panel ignores the extra fields.)
+- `src/app/api/admin/users/[id]/route.ts`: accept **either** `receivesDigest` **or** `receivesBroadcastCopy` as a boolean (400 "Nothing to update" when neither is a boolean; today any body is written straight through, `:16-21`). Only the boolean that was sent goes into `data`. Audit: `ADMIN_DIGEST_SUBSCRIPTION_UPDATED` as today for the digest flag; new `ADMIN_BROADCAST_COPY_UPDATED` with `{ receivesBroadcastCopy }` for the new one. Add `receivesBroadcastCopy` to the returned `select`. Any admin can tick or untick any admin, as with the digest today.
+- New `src/app/api/admin/broadcast-copy-recipients/route.ts` (`GET`, `POST`) and `.../[id]/route.ts` (`DELETE`), copies of the digest routes with these differences: `POST` uses `cleanCopyAddress` ("That doesn't look like an email address."); refuses when the address belongs to a team admin ("Already on the list as a team admin."); refuses the 21st address ("You can add up to 20 addresses."); keeps the idempotent upsert on the unique email; `create` lets `@default(cuid())` make the id. `DELETE` returns 404 when the id is unknown instead of a 500 (the digest route lets Prisma throw, `digest-recipients/[id]/route.ts:16`). Audit actions `BROADCAST_COPY_RECIPIENT_ADDED` / `BROADCAST_COPY_RECIPIENT_REMOVED`, `targetType: "BroadcastCopyRecipient"`, metadata `{ email }` (as the digest routes do).
+- If `/admin/audit` has a label map for actions (check `src/app/admin/audit/audit-table.tsx:108-119`), add plain labels for the three new actions; otherwise the sentence-case fallback is fine.
+
+**WS197.3 `src/app/admin/settings/page.tsx`.** After the digest section (`:97-100`), add:
+
+```tsx
+          <section className={SECTION}>
+            <SectionHeading title="Broadcast copies" description="Who gets a copy of every portfolio broadcast" />
+            <BroadcastCopyRecipientsPanel envSet={!!process.env.BROADCAST_COPY_EMAIL?.trim()} />
+          </section>
+```
+
+Presence only, never the value (JC-BCC-I, `page.tsx:59`).
+
+**WS197.4 Wording (draft for Joseph's approval, Q192; Nosa may polish).** New text only, except the one row of the "Which emails does Molly send?" list.
+
+| Where | Text |
+|---|---|
+| Section heading | Broadcast copies |
+| Section description | Who gets a copy of every portfolio broadcast |
+| Tick box label (each admin) | Receives broadcast copy |
+| Group labels | Team admins · Additional recipients (same as the digest) |
+| Line under the list, when `BROADCAST_COPY_EMAIL` is set | Also sent to the address in the BROADCAST_COPY_EMAIL setting. (setting name in the monospace style the page already uses) |
+| Line under the list, when nobody would get a copy | Nobody gets a copy right now. |
+| Add errors | That doesn't look like an email address. · Already on the list as a team admin. · You can add up to 20 addresses. |
+| `emails-sent-list.tsx:21`, "Broadcast team copy", who | admins with broadcast copies turned on, the additional recipients in "Broadcast copies", and the address in BROADCAST_COPY_EMAIL if set (each gets their own email) |
+| same row, when (unchanged) | once per broadcast, on the first send only (not on retries), marked "[Copy]" with the recipient count. |
+| `SETUP.md:147` (docs) | "Optional: choose who gets a `[Copy]` of every portfolio broadcast on Settings → Email → Broadcast copies (every admin is ticked by default). `BROADCAST_COPY_EMAIL` adds one more inbox (or several, separated by commas) …" then the rest of the existing sentence unchanged. |
+
+**WS197.5 Tests and screenshots.**
+- `src/lib/__tests__/broadcast-copy-recipients-routes.test.ts` (mocked `db`, `requireAdmin`, `logAdminAction`, like `broadcast-publish.test.ts`): non-admin 403; POST trims and lower-cases; refuses a bad address, an admin's address, the 21st; DELETE unknown id 404; audit rows written.
+- `users/[id]` PATCH: `{ receivesBroadcastCopy: false }` writes only that field and audits `ADMIN_BROADCAST_COPY_UPDATED`; `{ receivesDigest: true }` unchanged; `{}` → 400.
+- A component test for `RecipientsPanel` with `flag="receivesBroadcastCopy"`: renders "Receives broadcast copy", ticks PATCH the right field, hides a non-APPROVED admin, shows the env line only when `envSet`, shows "Nobody gets a copy right now." when nothing is ticked, no extras and no env; and with the digest props it renders "Receives digest" (regression guard).
+- Screenshots: `npm run shoot:mock -- --pages settings` (the Email tab, `scripts/visual/shoot.ts:58`); the visual setup pushes the schema to the local screenshot database itself (`scripts/visual/setup.ts:24`). Look at phone and desktop widths; the digest section must look exactly as before.
+
+**Acceptance.** On Settings → Email, "Broadcast copies" lists every admin ticked; unticking one and reloading keeps it unticked; adding `Sam@Example.com ` shows `sam@example.com`; adding an admin's address is refused with the message; the digest section is unchanged.
+
+**UX impact:** additive for admins (one new Settings section, one reworded row in the list of emails); none for founders, portfolio contacts and investors. **Cost impact:** none (two tiny Postgres reads per Settings open and per publish). **Effort:** ~0.25 day.
+
+## WS198 — Ship, mostly Joseph's steps and a live check, ~0.1 day
+
+1. Alvin: one commit per workstream (WS196, WS197); `npm test`, typecheck, lint; the email and Settings screenshots looked at. No push, no database step.
+2. **Joseph, database step first** (production: Vercel project molly, team dfsventures, Production setting `DATABASE_URL`, the Neon database). On the Mac's command line, run it yourself: `bash ~/GitHub/duluth/.visual/db-push.sh` — it asks for the address, shows the server and database name, waits for "yes", then runs `npx prisma db push`. Additive: one new column with a default and one new table, so no `--accept-data-loss` and no data change other than every existing admin's new tick box starting ticked (Q189). Success: it prints "DONE". **The code push must come after this**: the new publish code reads the new column and table, so code without them would skip every copy (the copy is best-effort, so the broadcast itself would still go out), and `GET /api/admin/users` would fail, which breaks the existing "Weekly digest recipients" section as well as the new one.
+3. **Joseph:** push the commits; wait for Vercel to show Ready; reload.
+4. Live check (Joseph): Settings → Email → "Broadcast copies" shows every admin ticked and, if `BROADCAST_COPY_EMAIL` is set, the line about it. Untick everyone but yourself, add one of your own other addresses, then publish a small test broadcast to one company you control: you get the "[Copy]" email at both addresses, each showing only your own address in To, with the "Team copy. This broadcast was sent to N recipients." note; the setting's inbox (if set) gets it too. Then tick the others back on.
+5. Felix or the lead: ROADMAP "Existing Features" (broadcast copies), `SETUP.md:147` if Alvin didn't, F230/F231 as a card idea.
+
+**UX impact:** none beyond WS196–WS197. **Cost impact:** none. **Effort:** ~0.1 day.
+
+## Part 50 sequencing, other work in the same files, and effort
+
+**Order.** WS196 → WS197 in one Alvin run, then WS198. Database step before the code push.
+
+**Files the build touches** (so the email wording pass, B-444, can be ordered around it):
+- `src/lib/email.ts`: **only `sendBroadcastTeamCopy` (`:760-793`)** — its doc comment, signature (`to: string[]`, returns `number`) and body (batch send). The note sentence at `:782` and its tag at `:781` stay word for word. No other function in `email.ts` changes. If Nosa's pass rewords that note, apply it after this build, as a one-line change to the same string; if it lands first, this build keeps whatever words are there.
+- Routes: `src/app/api/admin/broadcasts/[id]/publish/route.ts` (`:121-140` only); `src/app/api/admin/users/route.ts`; `src/app/api/admin/users/[id]/route.ts`; new `src/app/api/admin/broadcast-copy-recipients/route.ts` and `[id]/route.ts`.
+- Settings: `src/app/admin/settings/page.tsx` (one section), `digest-recipients-panel.tsx` → `recipients-panel.tsx`, `emails-sent-list.tsx:21` (one row — if B-444 also rewords this list, order the two commits, don't run them in parallel).
+- New `src/lib/broadcast-copy-recipients.ts`; `prisma/schema.prisma` (one column, one model); tests listed above; `src/lib/__tests__/fixtures/email-samples.ts:153-156`; `SETUP.md:147`.
+- Not touched: `email-theme.ts`, `email-body.ts`, `emailWrapper`, `broadcastContent`, any other email, `docs/design/`. The copy keeps the new frame and its dark-mode classes; `email-design.test.ts` fails on any inline colour without a dark twin, so keep the note's `bg-soft c-muted` classes with its inline styles.
+
+**Effort: ~0.5 day** (WS196 0.25, WS197 0.25, WS198 ~0.1 mostly Joseph), in line with Joseph's half-day expectation. Q190 B saves nothing meaningful; Q191 B adds a few minutes.
+
+## Part 50 — Marge
+
+No change. Marge has no tool that publishes broadcasts or edits Settings. Nothing to tell Marge's lead.
+
+## Part 50 — decisions for Joseph (recommendation first)
+
+| Ref | Question | Recommended | Other options |
+|---|---|---|---|
+| **Q189** | When this goes live, should admins who already exist start ticked too? | **A: yes, everyone ticked from day one.** That is what "every admin ticked by default" gives, and it's simplest; anyone who doesn't want copies unticks themselves. Tell the team before it goes live, because each admin will start getting a copy of every broadcast. | **B:** existing admins start unticked; only admins added from now on are ticked (one extra SQL statement Joseph runs right after the database step, before the code push). |
+| **Q190** | How should the copy be addressed when several people get it? | **A: one email per person, each with only their own address** (how the broadcast itself is sent). Nobody sees anyone else; a bad address fails alone. | **B:** one email with everyone in Bcc (it then needs a visible To address, e.g. the team inbox, which would also get a copy). |
+| **Q191** | Show the address from the `BROADCAST_COPY_EMAIL` setting on the Settings page? | **A: no, just say that it's set.** The Settings page never shows setting values today. | **B:** show the address(es) read-only under the list. |
+| **Q192** | Approve the new wording in WS197.4 (section title, tick box label, three error messages, the "nobody" line, and the reworded row in "Which emails does Molly send?") | **A: approve as written** (Nosa can polish it in her email wording pass). | **B:** send it to Nosa first. |
+
+## Part 50 — what is left after this Part
+
+- Decisions Q189–Q192, then the build (WS196–WS197) and Joseph's steps (WS198).
+- F230/F231 (digest duplicates and weak address check) as a small card idea; reusing `cleanCopyAddress` and `mergeCopyRecipients` makes it ~0.1 day.
+- F232 (no way to remove an admin) is a note only.
+
+**Constraints honored:** no new cost line (existing Resend and Neon; a few extra emails per broadcast); no UX regression (founders, portfolio contacts and investors see nothing new; the digest section is unchanged; a setup with only `BROADCAST_COPY_EMAIL` keeps getting its copy); schema change is additive only (one defaulted column, one new table); placeholders only ("Sam Example", example.com).
+
+---
