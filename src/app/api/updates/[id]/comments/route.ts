@@ -3,6 +3,10 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireCompanyAccess } from "@/lib/auth-guard";
 import { sendCommentNotificationEmail } from "@/lib/email";
+import { checkRateLimit } from "@/lib/rate-limit";
+
+const COMMENT_MAX_LENGTH = 5000;
+const COMMENTS_PER_HOUR = 30;
 
 export async function GET(
   _request: Request,
@@ -79,6 +83,20 @@ export async function POST(
       return NextResponse.json(
         { error: "Comment body is required" },
         { status: 400 }
+      );
+    }
+    if (body.body.trim().length > COMMENT_MAX_LENGTH) {
+      return NextResponse.json(
+        { error: `Comments can be up to ${COMMENT_MAX_LENGTH.toLocaleString("en-US")} characters.` },
+        { status: 400 }
+      );
+    }
+
+    // Per commenter, per hour (the limiter's fixed window).
+    if (!(await checkRateLimit("comment", user!.id, COMMENTS_PER_HOUR))) {
+      return NextResponse.json(
+        { error: "Too many comments. Try again in an hour." },
+        { status: 429 }
       );
     }
 
