@@ -42,12 +42,13 @@ const base: RecordUpdate = {
   documents: [],
 };
 
-const render = (update: Partial<RecordUpdate> = {}, over: { isAdmin?: boolean; canEdit?: boolean } = {}) =>
+const render = (update: Partial<RecordUpdate> = {}, over: { isAdmin?: boolean; canEdit?: boolean; readOnly?: boolean } = {}) =>
   renderToStaticMarkup(
     <UpdateRecord
       update={{ ...base, ...update }}
       isAdmin={over.isAdmin ?? true}
       canEdit={over.canEdit ?? false}
+      readOnly={over.readOnly}
       deleting={false}
       sending={false}
       onEdit={noop}
@@ -93,6 +94,16 @@ describe("update page, new look", () => {
     expect(sourceOf(founder)).toBe("Founder");
     const filed = render({ source: "EMAIL_VIA_MARGE", createdBy: { id: "a1", name: "Sample Admin", roles: ["ADMIN"] } });
     expect(sourceOf(filed)).toBe("Email, via Marge");
+  });
+
+  it("read-only team role: no Publish, Edit, schedule or delete; the PDF is the primary", () => {
+    const draft = render({ status: "DRAFT", sentAt: null }, { isAdmin: false, canEdit: true, readOnly: true });
+    expect(draft).not.toContain("Publish");
+    expect(draft).not.toContain('aria-label="More actions"');
+    expect(draft).toContain("Download PDF");
+    const sent = render({}, { isAdmin: false, canEdit: true, readOnly: true });
+    expect(sent).not.toMatch(/>\s*Edit\s*</);
+    expect(sent).toContain("Download PDF");
   });
 
   it("primary is Publish for a draft, Edit for an editable published update", () => {

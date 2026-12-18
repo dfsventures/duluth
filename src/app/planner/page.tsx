@@ -29,7 +29,7 @@ interface Scenario {
 
 export default function PlannerListPage() {
   const router = useRouter();
-  const { selectedCompany, loading: companyLoading } = useCompany();
+  const { selectedCompany, loading: companyLoading, canWrite } = useCompany();
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -125,10 +125,12 @@ export default function PlannerListPage() {
         title="Dilution Planner"
         description="Model hypothetical fundraising scenarios and see how they'd dilute your ownership. Nothing here is your real cap table — you enter every assumption yourself."
         action={
-          <Button onClick={handleNewScenario} disabled={creating}>
-            <Plus className="mr-2 h-4 w-4" />
-            {creating ? "Creating..." : "New Scenario"}
-          </Button>
+          canWrite ? (
+            <Button onClick={handleNewScenario} disabled={creating}>
+              <Plus className="mr-2 h-4 w-4" />
+              {creating ? "Creating..." : "New Scenario"}
+            </Button>
+          ) : undefined
         }
       />
 
@@ -138,12 +140,18 @@ export default function PlannerListPage() {
         <EmptyState eyebrow="Dilution Planner"
           icon={<Calculator className="h-10 w-10" />}
           title="No scenarios yet"
-          description="Create a scenario to start modeling founder equity dilution."
+          description={
+            canWrite
+              ? "Create a scenario to start modeling founder equity dilution."
+              : "Scenarios your team creates will appear here."
+          }
           action={
-            <Button onClick={handleNewScenario} disabled={creating}>
-              <Plus className="mr-2 h-4 w-4" />
-              Create your first scenario
-            </Button>
+            canWrite ? (
+              <Button onClick={handleNewScenario} disabled={creating}>
+                <Plus className="mr-2 h-4 w-4" />
+                Create your first scenario
+              </Button>
+            ) : undefined
           }
         />
       ) : (
@@ -159,6 +167,7 @@ export default function PlannerListPage() {
                   </p>
                 </Link>
                 <div className="flex items-center gap-2 shrink-0 ml-3 v2:ml-6">
+                  {canWrite && (
                   <button
                     onClick={(e) => handleDelete(e, scenario.id)}
                     disabled={deletingId === scenario.id}
@@ -168,6 +177,7 @@ export default function PlannerListPage() {
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
+                  )}
                 </div>
               </CardContent>
             </Card>

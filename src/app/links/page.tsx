@@ -56,7 +56,7 @@ function shareUrl(token: string): string {
 }
 
 export default function FounderLinksPage() {
-  const { selectedCompany, loading: companyLoading } = useCompany();
+  const { selectedCompany, loading: companyLoading, canWrite } = useCompany();
   const [links, setLinks] = useState<LinkItem[]>([]);
   const [publishedUpdates, setPublishedUpdates] = useState<PublishedUpdate[]>([]);
   const [loading, setLoading] = useState(true);
@@ -209,10 +209,12 @@ export default function FounderLinksPage() {
         title="Investor Links"
         description="Generate read-only shareable links for your investors."
         action={
-          <Button onClick={() => setShowForm((v) => !v)}>
-            <Plus className="mr-2 h-4 w-4" />
-            New Link
-          </Button>
+          canWrite ? (
+            <Button onClick={() => setShowForm((v) => !v)}>
+              <Plus className="mr-2 h-4 w-4" />
+              New Link
+            </Button>
+          ) : undefined
         }
       />
 
@@ -313,8 +315,12 @@ export default function FounderLinksPage() {
         <EmptyState eyebrow="Investor Links"
           icon={<Link2 className="h-10 w-10" />}
           title="No investor links yet"
-          description="Create a shareable link to give investors read-only access to your updates and metrics."
-          action={<Button size="sm" onClick={() => setShowForm(true)}><Plus className="mr-2 h-4 w-4" />New Link</Button>}
+          description={
+            canWrite
+              ? "Create a shareable link to give investors read-only access to your updates and metrics."
+              : "Your team role is view only, so you can't create investor links."
+          }
+          action={canWrite ? <Button size="sm" onClick={() => setShowForm(true)}><Plus className="mr-2 h-4 w-4" />New Link</Button> : undefined}
         />
       ) : (
         <div className="space-y-4 v2:space-y-0 v2:divide-y v2:divide-row-divider v2:border-y v2:border-row-divider">

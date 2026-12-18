@@ -72,6 +72,8 @@ interface Props {
   onFindFigures?: () => void;
   /** Part 49 (WS194): admins only, on a published update; opens the edit history. */
   onShowHistory?: () => void;
+  /** Read-only team role (VIEWER): no publish, schedule, edit or delete controls. */
+  readOnly?: boolean;
 }
 
 /**
@@ -85,7 +87,7 @@ interface Props {
 export function UpdateRecord({
   update,
   isAdmin,
-  canEdit,
+  canEdit: canEditProp,
   deleting,
   sending,
   onEdit,
@@ -99,8 +101,12 @@ export function UpdateRecord({
   comments,
   onFindFigures,
   onShowHistory,
+  readOnly = false,
 }: Props) {
-  const draft = update.status === "DRAFT";
+  // A read-only viewer gets the same page with the write controls taken away: a draft then behaves
+  // like an update that can't be edited (PDF as the one primary, nothing to schedule or delete).
+  const draft = update.status === "DRAFT" && !readOnly;
+  const canEdit = canEditProp && !readOnly;
   const filed = update.source === "EMAIL_VIA_MARGE";
   const canRemoveFiled = isAdmin && update.status === "SENT" && filed;
   const permalink = isAdmin && update.sourceRef?.permalink && /^https:\/\//.test(update.sourceRef.permalink) ? update.sourceRef.permalink : null;

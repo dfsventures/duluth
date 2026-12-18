@@ -57,7 +57,7 @@ interface FailedUpload {
 }
 
 export default function CompanyDocumentsPage() {
-  const { selectedCompany, loading: companyLoading } = useCompany();
+  const { selectedCompany, loading: companyLoading, canWrite } = useCompany();
   const companyId = selectedCompany?.id;
 
   const [documents, setDocuments] = useState<Document[]>([]);
@@ -165,6 +165,7 @@ export default function CompanyDocumentsPage() {
       />
 
 
+      {canWrite && (
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <div className="flex-1">
           <p className="mb-1 text-sm font-medium">Upload Document</p>
@@ -191,6 +192,7 @@ export default function CompanyDocumentsPage() {
           </div>
         </div>
       </div>
+      )}
 
       {failedUploads.length > 0 && (
         <div className="mb-4 space-y-2">

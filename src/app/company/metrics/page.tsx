@@ -30,7 +30,7 @@ interface MetricWithValues {
 
 export default function MetricsPage() {
   const { data: session } = useSession();
-  const { selectedCompany, loading: companyLoading } = useCompany();
+  const { selectedCompany, loading: companyLoading, canWrite } = useCompany();
   const [companyId, setCompanyId] = useState<string | null>(null);
   const [metrics, setMetrics] = useState<MetricWithValues[]>([]);
   const [loading, setLoading] = useState(true);
@@ -210,6 +210,7 @@ export default function MetricsPage() {
       {/* Define a new metric */}
       {/* New look: the add form sits on the page above a hairline; each metric is a section on the
           page (a hairline above, a 16/24 heading), not a card. */}
+      {canWrite && (
       <Card className={`mb-8 ${V2_FORM_BLOCK} v2:mb-10`}>
         <CardHeader className="v2:mb-3">
           <CardTitle className={V2_HEADING}>Define a New Metric</CardTitle>
@@ -242,6 +243,7 @@ export default function MetricsPage() {
           </form>
         </CardContent>
       </Card>
+      )}
 
       {/* Metrics list */}
       <div>
@@ -251,7 +253,7 @@ export default function MetricsPage() {
           <EmptyState eyebrow="Metrics"
             icon={<BarChart3 className="h-8 w-8" />}
             title="No metrics defined"
-            description="Add your first metric above to start tracking key indicators."
+            description={canWrite ? "Add your first metric above to start tracking key indicators." : "Metrics your team tracks will appear here."}
           />
         ) : (
           <div className="space-y-6 v2:space-y-10">
@@ -284,6 +286,7 @@ export default function MetricsPage() {
                     </div>
 
                     {/* Add value form */}
+                    {canWrite && (
                     <div className="mb-4 flex flex-wrap items-end gap-3 border-t pt-4 v2:mb-6 v2:border-t-0 v2:pt-2">
                       <div className="w-44">
                         <Input
@@ -327,6 +330,7 @@ export default function MetricsPage() {
                         {addingValue === metric.id ? "Adding..." : "Add Value"}
                       </Button>
                     </div>
+                    )}
 
                     {/* Recent values table */}
                     {metric.values.length > 0 && (

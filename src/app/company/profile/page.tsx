@@ -48,7 +48,7 @@ interface CompanyFormData {
 
 export default function CompanyProfilePage() {
   const router = useRouter();
-  const { selectedCompany, loading: companyLoading } = useCompany();
+  const { selectedCompany, loading: companyLoading, canWrite } = useCompany();
   const [companyId, setCompanyId] = useState<string | null>(null);
   const [form, setForm] = useState<CompanyFormData>({
     name: "",
@@ -288,10 +288,12 @@ export default function CompanyProfilePage() {
                 </div>
                 {form.name || "Your Company"}
               </CardTitle>
-              <Button variant="secondary" size="sm" onClick={startEditing}>
-                <Pencil className="mr-2 h-3.5 w-3.5" />
-                Edit
-              </Button>
+              {canWrite && (
+                <Button variant="secondary" size="sm" onClick={startEditing}>
+                  <Pencil className="mr-2 h-3.5 w-3.5" />
+                  Edit
+                </Button>
+              )}
             </div>
           </CardHeader>
           <CardContent>
@@ -344,8 +346,9 @@ export default function CompanyProfilePage() {
                   !form.fundingStage &&
                   !form.website && (
                     <p className="text-sm text-muted-foreground">
-                      No details filled in yet. Click Edit to complete your
-                      profile.
+                      {canWrite
+                        ? "No details filled in yet. Click Edit to complete your profile."
+                        : "No details filled in yet."}
                     </p>
                   )}
               </div>

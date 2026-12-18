@@ -55,7 +55,7 @@ const emptySafeRow = (): SafeRow => ({ name: "", amount: "", cap: "", mfn: false
 export default function ScenarioEditorPage() {
   const params = useParams();
   const router = useRouter();
-  const { selectedCompany, loading: companyLoading } = useCompany();
+  const { selectedCompany, loading: companyLoading, canWrite } = useCompany();
   const scenarioId = params.id as string;
   const companyId = selectedCompany?.id;
 
@@ -245,7 +245,7 @@ export default function ScenarioEditorPage() {
   }
 
   const autosave = useDraftAutosave({
-    enabled: !loading && !notFound,
+    enabled: !loading && !notFound && canWrite,
     dirty,
     suppressed: saving || deleting,
     onSave: () => handleSave({ silent: true }),
@@ -402,16 +402,20 @@ export default function ScenarioEditorPage() {
         title={scenarioName || "Untitled scenario"}
         description="A hypothetical model — nothing here is your real cap table."
         action={
-          <div className="flex flex-wrap items-center gap-3 v2:gap-2">
-            <span className="text-xs text-muted-foreground v2:mr-2 v2:text-meta">{autosave.label}</span>
-            <Button variant="secondary" size="sm" onClick={handleDelete} disabled={deleting}>
-              <Trash2 className="mr-2 h-4 w-4" />
-              {deleting ? "Deleting..." : "Delete"}
-            </Button>
-            <Button size="sm" onClick={() => handleSave()} disabled={saving}>
-              {saving ? "Saving..." : "Save"}
-            </Button>
-          </div>
+          canWrite ? (
+            <div className="flex flex-wrap items-center gap-3 v2:gap-2">
+              <span className="text-xs text-muted-foreground v2:mr-2 v2:text-meta">{autosave.label}</span>
+              <Button variant="secondary" size="sm" onClick={handleDelete} disabled={deleting}>
+                <Trash2 className="mr-2 h-4 w-4" />
+                {deleting ? "Deleting..." : "Delete"}
+              </Button>
+              <Button size="sm" onClick={() => handleSave()} disabled={saving}>
+                {saving ? "Saving..." : "Save"}
+              </Button>
+            </div>
+          ) : (
+            <span className="text-xs text-muted-foreground v2:text-meta">View only: changes are not saved</span>
+          )
         }
       />
 

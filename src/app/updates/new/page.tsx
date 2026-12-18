@@ -51,7 +51,7 @@ interface UpdateTemplate {
 export default function NewUpdatePage() {
   const router = useRouter();
   const { data: session } = useSession();
-  const { selectedCompany, loading: companyLoading } = useCompany();
+  const { selectedCompany, loading: companyLoading, canWrite } = useCompany();
   const [companyId, setCompanyId] = useState<string | null>(null);
   const [metrics, setMetrics] = useState<MetricDefinition[]>([]);
   const [templates, setTemplates] = useState<UpdateTemplate[]>([]);
@@ -283,6 +283,19 @@ export default function NewUpdatePage() {
           icon={<FileText className="h-10 w-10" />}
           title="No company found"
           description="Please complete the setup wizard first."
+        />
+      </AppShell>
+    );
+  }
+
+  if (!canWrite) {
+    return (
+      <AppShell>
+        <PageHeader title="New Update" />
+        <EmptyState
+          icon={<FileText className="h-10 w-10" />}
+          title="View only"
+          description="Your team role can read updates but not write them. Ask a company owner if you need to."
         />
       </AppShell>
     );

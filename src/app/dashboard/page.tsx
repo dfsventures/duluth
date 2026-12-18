@@ -65,7 +65,7 @@ interface Engagement {
 export default function DashboardPage() {
   const router = useRouter();
   const { data: session, status: sessionStatus } = useSession();
-  const { selectedCompany, loading: companyLoading } = useCompany();
+  const { selectedCompany, loading: companyLoading, canWrite } = useCompany();
   const [company, setCompany] = useState<Company | null>(null);
   const [updates, setUpdates] = useState<Update[]>([]);
   const [engagement, setEngagement] = useState<Engagement>({ totalViews: 0, recentViews: [] });
@@ -324,8 +324,12 @@ export default function DashboardPage() {
             eyebrow="Updates"
             icon={<FileText className="h-8 w-8" />}
             title="No updates yet"
-            description="Your investors see what you write here. Start with a short note on the quarter."
-            action={<Button onClick={() => router.push("/updates/new")}>Write an update</Button>}
+            description={
+              canWrite
+                ? "Your investors see what you write here. Start with a short note on the quarter."
+                : "Updates from your team will appear here."
+            }
+            action={canWrite ? <Button onClick={() => router.push("/updates/new")}>Write an update</Button> : undefined}
           />
         ) : (
           // New look: hairline rows. Desktop: one 44px line (title, then period and date, then the

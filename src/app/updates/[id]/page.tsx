@@ -25,6 +25,8 @@ import { periodFigureDate } from "@/lib/update-metric-entries";
 import { UpdateRecord } from "@/components/admin/updates/update-record";
 import { TextFiguresPanel } from "@/components/updates/text-figures-panel";
 import { UpdateHistoryDialog } from "@/components/admin/updates/update-history-dialog";
+import { useCompany } from "@/context/company-context";
+import { canWriteCompany } from "@/lib/company-roles";
 
 interface MetricDefinition {
   id: string;
@@ -88,6 +90,7 @@ export default function UpdateDetailPage() {
   const params = useParams();
   const router = useRouter();
   const { data: session } = useSession();
+  const { companies } = useCompany();
   const updateId = params.id as string;
 
   const [update, setUpdate] = useState<UpdateDetail | null>(null);
@@ -471,7 +474,10 @@ export default function UpdateDetailPage() {
     update?.status === "SENT" &&
     sentAgeMs < THREE_DAYS_MS &&
     !(isAdminUser && update.source === "EMAIL_VIA_MARGE");
-  const canEdit = update ? canEditUpdate(update, isAdminUser) : false;
+  // Read-only team role (VIEWER) on this update's company: hide the write controls (the server refuses them).
+  const teamRole = update ? companies.find((c) => c.id === update.companyId)?.membershipRole : undefined;
+  const readOnly = !isAdminUser && !!teamRole && !canWriteCompany(teamRole);
+  const canEdit = update && !readOnly ? canEditUpdate(update, isAdminUser) : false;
   // Hours remaining to edit a published update (shown as a hint)
   const editHoursLeft = isEditablePublished
     ? Math.max(0, Math.ceil((THREE_DAYS_MS - sentAgeMs) / (60 * 60 * 1000)))
@@ -563,6 +569,7 @@ export default function UpdateDetailPage() {
         ) : (
           <p className="mb-4 text-row text-muted-foreground">No comments yet.</p>
         )}
+        {!readOnly && (
         <form onSubmit={handleAddComment}>
           <Textarea
             id="newComment"
@@ -578,6 +585,7 @@ export default function UpdateDetailPage() {
             </Button>
           </div>
         </form>
+        )}
       </section>
     );
     return (
@@ -586,6 +594,7 @@ export default function UpdateDetailPage() {
           update={update}
           isAdmin={isAdminUser}
           canEdit={canEdit}
+          readOnly={readOnly}
           deleting={deleting}
           sending={sending}
           onEdit={enterEditMode}

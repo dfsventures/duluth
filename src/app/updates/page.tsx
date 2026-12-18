@@ -26,7 +26,7 @@ interface Update {
 
 export default function UpdatesPage() {
   const router = useRouter();
-  const { selectedCompany, loading: companyLoading } = useCompany();
+  const { selectedCompany, loading: companyLoading, canWrite } = useCompany();
   const [updates, setUpdates] = useState<Update[]>([]);
   const [loading, setLoading] = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -92,10 +92,12 @@ export default function UpdatesPage() {
         title="Updates"
         description="Keep your investors in the loop with regular updates."
         action={
-          <Button onClick={() => router.push("/updates/new")}>
-            <Plus className="mr-2 h-4 w-4" />
-            New Update
-          </Button>
+          canWrite ? (
+            <Button onClick={() => router.push("/updates/new")}>
+              <Plus className="mr-2 h-4 w-4" />
+              New Update
+            </Button>
+          ) : undefined
         }
       />
 
@@ -103,12 +105,18 @@ export default function UpdatesPage() {
         <EmptyState eyebrow="Updates"
           icon={<FileText className="h-10 w-10" />}
           title="No updates yet"
-          description="Share your first update to keep your investors in the loop."
+          description={
+            canWrite
+              ? "Share your first update to keep your investors in the loop."
+              : "Updates from your team will appear here."
+          }
           action={
-            <Button onClick={() => router.push("/updates/new")}>
-              <Plus className="mr-2 h-4 w-4" />
-              Create your first update
-            </Button>
+            canWrite ? (
+              <Button onClick={() => router.push("/updates/new")}>
+                <Plus className="mr-2 h-4 w-4" />
+                Create your first update
+              </Button>
+            ) : undefined
           }
         />
       ) : (
@@ -133,7 +141,7 @@ export default function UpdatesPage() {
                         ? `Scheduled · ${formatDate(update.scheduledFor)}`
                         : "Draft"}
                   </Badge>
-                  {update.status === "DRAFT" && (
+                  {update.status === "DRAFT" && canWrite && (
                     <button
                       onClick={() => handleDelete(update.id)}
                       disabled={deletingId === update.id}
