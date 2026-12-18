@@ -16876,3 +16876,217 @@ No change. Marge has no tool that publishes broadcasts or edits Settings. Nothin
 **Constraints honored:** no new cost line (existing Resend and Neon; a few extra emails per broadcast); no UX regression (founders, portfolio contacts and investors see nothing new; the digest section is unchanged; a setup with only `BROADCAST_COPY_EMAIL` keeps getting its copy); schema change is additive only (one defaulted column, one new table); placeholders only ("Sam Example", example.com).
 
 ---
+
+# Part 51 — Move from Next.js 14 to Next.js 15 and React 19 (WS199–WS203, F233–F235, Q193–Q196, 2026-12-18; board B-473)
+
+**Status of this Part:** plan only. Joseph approved planning on 2026-12-18. Verified against the working tree at `1334cd0` (other agents had uncommitted edits in `src/app/**` pages at the time; none of the files this Part names were among them). Where the board and this plan differ on status, the board wins.
+
+## Part 51 — what this is, in plain words
+
+Next.js 14 no longer receives fixes, so Molly should move to a supported line. The smallest safe step is Next.js 15 (target **15.5.31**; nothing older than 15.5.29), which also means React 18 → React 19. Next.js 16 is a further, optional step listed at the end with its extra cost only.
+
+Nobody should notice the change: same pages, same sign-in, same emails. No database change. The work is: four small code edits Next 15 requires, one config rename, a library and test check under React 19, lining up the Node.js version everywhere, then a preview deploy and Joseph's click-through before it reaches production.
+
+**Depends on Round A (B-474) landing first.** This plan assumes, and WS199 checks, that Round A has: (1) turned the image optimiser off (`images.unoptimized: true`, `remotePatterns` removed from `next.config.js:6-13`); (2) moved next-auth to its newest beta; (3) moved every `@tiptap/*` package and the `overrides` block (`package.json:94-97`, today pinned to `3.19.0`) to ≥ 3.30.5; (4) moved CI from Node 20 to 22 (`.github/workflows/ci.yml:13`). If any of these is missing when Alvin starts, he stops and reports rather than folding it in: mixing them makes a failure hard to place.
+
+## Part 51 — how it is today (verified)
+
+| Item | Today | Where |
+|---|---|---|
+| next / eslint-config-next | `^14.2.35` / `^14.2.35` (installed 14.2.35) | `package.json:71`, `:89` |
+| react / react-dom | `^18.3.1` (installed 18.3.1) | `package.json:75-76` |
+| @types/react / @types/react-dom | already `^19.2.14` / `^19.2.3` | `package.json:59-60` (see F234) |
+| next-auth | `^5.0.0-beta.30`; its peers accept next `^14 \|\| ^15 \|\| ^16` and react `^18.2 \|\| ^19` | `node_modules/next-auth/package.json:85-87` |
+| Prisma | 6.19 | `package.json:35`, `:74` — unaffected |
+| Config key to rename | `experimental.serverComponentsExternalPackages` | `next.config.js:3-5` |
+| Page props not yet a Promise | `searchParams?: { filter?: string }` | `src/app/admin/audit/page.tsx:22-26`, used at `:32` |
+| | `searchParams: { tab?: string }` | `src/app/admin/settings/page.tsx:41` |
+| Route params not yet a Promise | `{ params }: { params: { id: string } }` | `src/app/api/admin/granola/intakes/[id]/retry/route.ts:12` |
+| `cookies()` not awaited | `cookies().get(LP_COOKIE)` | `src/lib/lp-auth.ts:78` (callers: `lp/layout.tsx`, `lp/page.tsx`, `lp/reports/[id]/page.tsx`, all already `await getLp()`) |
+| `headers()` | already awaited | `src/lib/signin-audit.ts:45` |
+| Already on the Next 15 shape | 182 files under `src/app` type params as `Promise<{…}>` and `await` them | e.g. `lp/reports/[id]/page.tsx:13-14`, `api/admin/reports/[id]/publish/route.ts:10-12` |
+| Caching settings | no `revalidate`, `fetchCache`, `force-static` or `unstable_cache` anywhere; the two server-side `fetch` calls already say `cache: "no-store"` | `src/lib/granola.ts:60`, `src/lib/fetcher.ts:14` (client) |
+| Cron routes | 6 crons (`vercel.json`); 3 export `dynamic`, the other 3 (reminders, alerts, scheduled-publish) read `req.headers` (`:10`/`:11`), so they are dynamic in 14 and 15 alike | `src/app/api/cron/*/route.ts` |
+| Server actions, `useFormState`, `next/image`, `next/router`, edge runtime, `req.ip`/`req.geo` | none used | grep of `src/` |
+| `forwardRef` | 4 UI primitives (still supported in React 19; no change needed) | `src/components/ui/{button,input,select,textarea}.tsx` |
+| Middleware | `auth()` wrapper from next-auth, no Next-14-only API | `src/middleware.ts` |
+| Tests | vitest, `environment: "node"`; component tests render with `renderToStaticMarkup` from `react-dom/server`; **no testing-library** | `vitest.config.ts:5`, e.g. `src/lib/__tests__/fund-record.test.tsx:2` |
+| Node version | CI 20; no `engines` field, no `.nvmrc`; Vercel's setting lives only in the dashboard | `.github/workflows/ci.yml:13`, `package.json` |
+| Lint | `next lint` with `next/core-web-vitals`, ESLint 8.57 | `package.json:9`, `.eslintrc.json`, `package.json:88` |
+
+**React 19 peer ranges (read from `node_modules/*/package.json`, not memory):** `@radix-ui/react-dialog` 1.1.15, `-select` 2.2.6, `-dropdown-menu` 2.1.16, `-toast` 1.2.15: `^16.8 … ^19.0`; `cmdk` 1.1.1: `^18 || ^19`; `recharts` 3.7.0: `… ^19.0.0` (its `react-redux` 9.2.0: `^18.0 || ^19`); `swr` 2.5.1: `… ^19.0.0`; `lucide-react` 0.564.0: `… ^19.0.0`; `@tiptap/react` 3.19.0: `^17 || ^18 || ^19`; `use-sync-external-store` 1.6.0: `… ^19.0.0`. **No library needs a bump for React 19.** Not read: `@radix-ui/react-avatar`, `-label`, `-separator`, `-slot`, `-tabs`, `@modelcontextprotocol/server`; WS201 checks them with `npm ls`.
+
+## Part 51 review findings
+
+**F233 (INFO) — the tests don't use testing-library.** The brief and the triage assumed React 19 would hit `act()`/testing-library changes. There are none: every component test renders to an HTML string on the server (`renderToStaticMarkup`, node environment). The React 19 risk in tests is therefore only small differences in the produced HTML string, which WS201 handles.
+
+**F234 (LOW) — the React type packages are already React 19 while React itself is 18.** `package.json:59-60` vs `:75-76`. Typecheck already runs against React 19 types, which lowers this Part's risk (type errors from 19 have already been fixed), but today the types describe a few APIs the installed React lacks. This Part ends the mismatch; nothing to do beforehand.
+
+**F235 (LOW) — the Node.js version is not written down anywhere in the repo.** CI says 20 (`ci.yml:13`); nothing in `package.json` or a `.nvmrc`; Vercel's version is a dashboard setting. Vercel no longer accepts new deployments on Node 20, and production deployed fine on 2026-12-18, so the Vercel project is very likely already on 22 or newer, but that is not verified. WS202 records one version in `package.json` `engines` so CI, local and Vercel agree (Q193).
+
+## Part 51 technical judgment calls (flagged per protocol, each with a cheap reversal)
+
+- **JC-N15-A — hand-edit the four call sites; use the Next codemod only as a cross-check.** The upgrade codemod also bumps package versions (and `@latest` may aim at 16) and can leave `UnsafeUnwrapped…` casts or `@next-codemod-error` comments. With only four sites, hand edits are clearer. Reversal: run the codemod for real instead; the result should be the same four diffs.
+- **JC-N15-B — caret ranges, as the repo does today** (`^15.5.31`, `^19.2.x`), with the lockfile holding exact versions. Reversal: drop the carets.
+- **JC-N15-C — no `export const dynamic` sweep.** Next 15 makes GET route handlers and `fetch` uncached by default; Molly already relies on neither (table above), so 15's default is the same or fresher. Reversal: none needed.
+
+## WS199 — Pre-flight: branch, baseline, Round A check, ~0.25 day
+
+**Goal.** Start from a known-good state and capture a baseline to compare against.
+
+**Confirmed decisions.** Joseph approved planning 2026-12-18; Round A first (B-474).
+
+1. Wait until Round A (B-474) is committed and nobody else has uncommitted edits in `src/` (`git status --short` clean apart from untracked scratch files). Check Round A's four items listed above in `package.json`, `next.config.js` and `ci.yml`. Missing item → stop and report.
+2. Create the branch from the production branch: `git switch -c upgrade/next-15` (name is a suggestion; anything not equal to the production branch).
+3. Baseline on Next 14, saved under `.visual/` (git-ignored): `npm run typecheck`, `npm run lint`, `npm test` (record the test count), `npm run build` and save the route table it prints (the `○`/`ƒ` symbols show which routes are static or dynamic). Use whatever local env the build already uses; never production values.
+4. Cross-check (read only): `npx @next/codemod@15 next-async-request-api src --dry --print`. Expected to touch only the four files in the table. If it lists others, add them to WS200 and note it in the report. If those flags are not accepted, skip this step; WS200 step 5's grep covers the same ground.
+
+**Acceptance.** Branch exists; Round A confirmed; baseline numbers and route table saved; codemod dry run matches the four files (or extra files listed).
+
+**UX impact:** none (no code change). **Cost impact:** none.
+
+## WS200 — The code edits Next 15 needs, ~0.5 day
+
+**Goal.** Install Next 15 + React 19 and make the four required edits and one config rename, matching the 182 files already written this way.
+
+**Confirmed decisions.** Target next 15.5.31 (lowest acceptable 15.5.29). Hand edits per JC-N15-A.
+
+1. **Install** (one command; no `--force`, no `--legacy-peer-deps`):
+   `npm install next@15.5.31 eslint-config-next@15.5.31 react@^19.2 react-dom@^19.2`
+   Any peer-dependency error → stop and report the message. Afterwards `npm ls react` must show one React 19 copy.
+2. **`next.config.js:3-5`** — the key moved out of `experimental` and was renamed:
+   ```js
+   const nextConfig = {
+     serverExternalPackages: ["@anthropic-ai/sdk", "openai", "bcryptjs", "sharp"],
+     // images: as Round A left it (unoptimized: true)
+   ```
+   Remove the now-empty `experimental` block. Keep the list as is (whether `openai` is still installed is outside this Part).
+3. **`src/app/admin/audit/page.tsx:22-32`**:
+   ```tsx
+   export default async function AuditLogPage({
+     searchParams,
+   }: {
+     searchParams: Promise<{ filter?: string }>;
+   }) {
+     const session = await auth();
+     if (!session?.user?.roles.includes("ADMIN")) {
+       redirect("/login");
+     }
+     const { filter: requested } = await searchParams;
+     const filter = FILTERS.some((f) => f.key === requested) ? requested! : "all";
+   ```
+   `:32` is the only `searchParams` read in the file.
+4. **`src/app/admin/settings/page.tsx:41`**: type as `searchParams: Promise<{ tab?: string }>`; the only read is `:47`, which already names its result `tab`, so it becomes `const tab = normalizeSettingsTab((await searchParams).tab);`.
+5. **`src/app/api/admin/granola/intakes/[id]/retry/route.ts:12`** (reads at `:23`, `:32`, `:35`):
+   ```ts
+   export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+     try {
+       const { id } = await params;
+   ```
+   and replace each later `params.id` with `id`.
+6. **`src/lib/lp-auth.ts:78`**: `const token = (await cookies()).get(LP_COOKIE)?.value;` (`getLp` is already `async`). Update the mock in `src/lib/__tests__/lp-auth.test.ts:8-10` to return a Promise (`cookies: async () => ({ get: mockCookieGet })`) so the test matches the real shape.
+7. **Sweep for misses** (Grep, all forms): `params: \{`, `searchParams\??: \{`, `\b(cookies|headers|draftMode)\(\)` not preceded by `await`, and `@next-codemod`, `UnsafeUnwrapped`. Expected after the edits: no matches outside tests (the `params?: { name?: unknown }` type in `src/app/api/mcp/marge/route.ts:67` is a JSON-RPC body, not a route param; leave it).
+8. **Back/forward freshness (Q195).** If Joseph picks A, add to `next.config.js`:
+   ```js
+   // Part 51 (Q195): keep Next 14's 30-second reuse of visited pages on back/forward.
+   experimental: { staleTimes: { dynamic: 30 } },
+   ```
+9. `npm run typecheck` and `npm run build`. Next 15's build checks page and route prop types; any file it names is a missed site from step 7. Compare the build's route table with the WS199 baseline: routes may only move from static to dynamic, never the other way. List any route that changed in the report.
+
+**Acceptance.** Install clean; typecheck and build pass; the sweep finds nothing; route-table differences listed; no file outside the ones named here changed except `package.json`, `package-lock.json` and tests from step 6.
+
+**UX impact:** none intended. The only visible difference possible is back/forward freshness, governed by Q195. **Cost impact:** none (same Vercel functions; uncached routes were already dynamic).
+
+## WS201 — React 19 and libraries; tests and lint green, ~0.5 day
+
+**Goal.** Prove the libraries and tests work under React 19, fixing only what breaks.
+
+1. `npm ls react react-dom` — every library resolves to the one React 19 copy; any "invalid" or "unmet peer" line (including the five Radix packages and `@modelcontextprotocol/server` not checked above) goes in the report, with its fix version from `npm view <pkg> peerDependencies`. Bump only a library that actually complains.
+2. `npm test`. Expect most of the suite to pass unchanged (F233). A failing component test whose only difference is harmless HTML (attribute order, comment markers, a self-closing tag, a hoisted `<link>`/`<title>`) gets its expected string updated, and the report lists each one with old vs new. A test that fails because a component renders something different is a real regression: stop and report, don't change the assertion.
+3. `npm run lint`. `next lint` still works in 15.5 but prints a deprecation notice (it is removed in 16, see the end of this Part); leave it. If `eslint-config-next@15.5.31` refuses ESLint 8.57 (check its `peerDependencies` in `node_modules`), report it; don't move to ESLint 9 in this Part.
+4. Local smoke on a production build (`npm run build && npm start` on the screenshot port, local database only): load `/login`, an admin list, a company record, the update editor, a chart page and `/lp/login`; watch the server log and browser console for hydration or "ref" warnings. Then `pnpm shoot` and compare the screenshots against the baseline ones; any visible difference goes in the report.
+5. Commit WS200 + WS201 as one or two commits with neutral messages (e.g. "Upgrade Next.js to 15.5 and React to 19"). No push.
+
+**Acceptance.** `npm ls` clean; full test count ≥ baseline and all green; lint passes; no console hydration errors on the smoke pages; screenshots match.
+
+**UX impact:** none intended; screenshots are the check. **Cost impact:** none.
+
+## WS202 — One Node.js version everywhere, ~0.1 day (part Joseph)
+
+**Goal.** CI, local and Vercel build on the same supported Node.js version (F235).
+
+1. Alvin: add to `package.json` (Q193 A shown):
+   ```json
+   "engines": { "node": "22.x" },
+   ```
+   Vercel reads `engines.node` and it takes priority over the dashboard setting, so this is the one place the version lives. Confirm `ci.yml:13` says `22` (Round A); if Joseph picks 24, change both.
+2. Joseph (WS203 steps): check the Vercel dashboard setting agrees (steps there).
+
+**Acceptance.** `engines` present; CI on the same major; preview build log on Vercel says Node 22.
+
+**UX impact:** none. **Cost impact:** none (Vercel and GitHub Actions price Node versions the same).
+
+## WS203 — Preview first, Joseph's click-through, production, rollback, ~0.5 day (mostly Joseph)
+
+**Goal.** Nothing reaches production until a preview deploy has been clicked through; rollback is one button.
+
+**How production deploys today.** The branch `claude/dfs-portfolio-platform-TZMWC` is pushed to GitHub and Vercel deploys it to production. Any other branch pushed to GitHub gets a Vercel **preview** deploy with its own URL (Vercel's default for Git-connected projects; not verified for this project, Joseph's step 2 checks it).
+
+**Open question before the click-through (Q194).** Which database does a preview use? Previews read Vercel's "Preview" environment variables. If those point at the production database, a preview edit is a real edit. The recommended path keeps preview clicks read-only and does editing checks on a local production build. Google sign-in usually won't work on a preview address (Google only accepts sign-in from addresses registered in advance), so it is checked on production right after release, with rollback ready.
+
+**Joseph's steps (filed as asks by the lead when Alvin reports):**
+
+1. **Push the branch for a preview** (one command, Lou ask): `git push origin upgrade/next-15`. Nothing reaches production.
+2. **Find the preview:** vercel.com → the molly project → Deployments. You should see a new deployment for branch `upgrade/next-15` marked "Preview", status Ready. Open its build log and check it says Node 22 (or the version picked in Q193). Settings → Build and Deployment → Node.js Version should show the same.
+3. **Click-through on the preview** (read-only, see Q194): sign in with email and password; open Companies, Updates, Memos, Funds, Board lists; open a company record and its charts; open and close two dialogs (e.g. a delete confirm, the command palette with Cmd-K); open an existing update in the editor without saving; open a memo; open a share link (any existing investor link); open the LP portal sign-in page; open an update's PDF page. You should see everything look exactly as on molly.dfs.vc.
+4. **Editing checks on a local production build** (verify ask, run it yourself; Alvin leaves the exact commands in the report): in the update composer type, bold, add a link and paste text from a web page and from a Word or Google Doc; same in the memo editor; insert an image in an update; post a comment. You should see the same behaviour as today.
+5. **Release** (Lou ask, at a quiet time, not during a scheduled broadcast or the 08:00–09:30 UTC cron window in `vercel.json`): merge into the production branch and push, by explicit hash, e.g. `git push origin <commit-hash>:claude/dfs-portfolio-platform-TZMWC`.
+6. **Right after Ready on production:** sign in with Google; sign out; sign in with password; LP portal sign-in with a code email (to your own LP test address); open a share link. Next morning: check the cron runs in Vercel → Logs show no errors.
+
+**Rollback.** (a) Instant: Vercel → Deployments → the previous production deployment → "Instant Rollback" (or "Promote to Production"). The old Next 14 build is served again within a minute; no rebuild. (b) Then in git: `git revert` the upgrade commit(s) on the production branch and push, so the next push doesn't bring 15 back. **No schema change in this Part** (`prisma/` untouched; Prisma 6 works with both), so rollback never needs a database step. The LP session cookie name and format are unchanged, so nobody is signed out either way. One-way risk: none known.
+
+**What could go wrong and how we'd notice.**
+
+| Risk | Likelihood | How we'd notice | Response |
+|---|---|---|---|
+| A page still reads params the old way | low (sweep + build type check) | build fails, or a 500 on that page | fix the site; build fails before deploy |
+| A library misbehaves under React 19 (dialog focus, editor paste, chart tooltip) | low–medium | WS201 smoke, screenshots, Joseph's steps 3–4 | fix or bump that library on the branch; don't release |
+| Hydration warnings that look harmless but hide a broken button | low | browser console in WS201.4 | fix before release |
+| Sign-in (next-auth) behaves differently on 15 | low (its peers accept 15) | step 6 right after release | Instant Rollback |
+| A cron route behaves differently | very low (all are dynamic today) | Vercel logs next morning | Instant Rollback; cron reruns next day |
+| Back/forward shows fresher data or feels slower | expected only if Q195 = B | team feedback | add the `staleTimes` line (Q195 A) |
+| Preview uses the production database and someone edits | depends on Q194 | — | keep preview clicks read-only |
+| Next 15 stops receiving fixes too | certain, eventually | — | Next 16 Part (below) |
+
+**Acceptance.** Preview passes step 3; local checks pass step 4; production passes step 6; rollback path written into the release ask.
+
+**UX impact:** none intended; the click-through checks it. **Cost impact:** none (one extra preview build; previews are included in the current Vercel plan).
+
+## Part 51 sequencing and effort
+
+Round A (B-474) → WS199 → WS200 → WS201 → WS202 (same branch, Alvin) → WS203 (Joseph). **Build ~1.25 days (Alvin) plus Joseph's ~1 hour of checks, ~2 days elapsed**, within the 2–3 day triage estimate because the code already uses the Next 15 shape almost everywhere.
+
+What this Part needs from Round A: images optimiser off (otherwise Next 15's image route ships unused); next-auth newest beta (sign-in tested once on 15, not twice); Tiptap ≥ 3.30.5 with matching `overrides` (editor tested once on React 19); CI on Node 22.
+
+## Part 51 — Next.js 16 later (extra cost only, not planned)
+
+Moving on from 15.5 to 16 (current 16.5.3) adds about **1–2 days**: `next lint` is removed (switch `package.json:9` to the ESLint CLI and very likely ESLint 9 with a flat config); `src/middleware.ts` is renamed `proxy.ts` (check next-auth's support for that at the time); Turbopack becomes the default bundler (one more full click-through); the old synchronous `params`/`cookies()` fallback is gone (this Part already removes our last uses); Node 20.9+ (already met). No cost line.
+
+## Part 51 — decisions for Joseph (recommendation first)
+
+| # | Question | Recommendation | Other option(s) |
+|---|---|---|---|
+| **Q193** | Which Node.js version should Molly build on? | **A: 22** — Round A already moves CI to 22; written once in `package.json`; plan 24 before 22 stops getting fixes in spring 2027. | **B:** 24 now (newer; one more thing changing at once). |
+| **Q194** | How should we test before production? | **A: preview deploy with read-only clicks, plus editing checks on a local production build**, Google sign-in checked on production right after release with Instant Rollback ready. Safe whatever database previews use. | **B:** first check which database previews use and, if it is not production, do all checks on the preview. **C:** skip the preview and release straight away, relying on rollback. |
+| **Q195** | Back/forward between pages: Next 15 refetches every time; Next 14 reused a page seen in the last 30 seconds. | **A: keep today's 30 seconds** (one config line), so nothing feels different. | **B:** take Next 15's default: always fresh, a little slower on back. |
+| **Q196** | Next.js 16 | **A: not now**; plan it when 15 nears end of fixes or when we want something in 16. | **B:** plan it right after this Part ships (+1–2 days). |
+
+## Part 51 — what is left after this Part
+
+- Next.js 16 (Q196).
+- `next lint` deprecation notice stays until the 16 move.
+- Whether `openai` in `serverExternalPackages` is still installed (harmless if not; tidy later).
+
+**Constraints honored:** no new cost line (no new service; one extra preview build); no UX regression intended (screenshots, Joseph's click-through, Q195 keeps navigation feel); no schema change; placeholders only (`<commit-hash>`); reason stated generically (supported line), no advisory detail.
+
+---
