@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // PATCH /api/companies/[id]/branding — mocked db/auth/audit, synthetic data.
-vi.mock("@/lib/auth-guard", () => ({ requireCompanyAccess: vi.fn() }));
+vi.mock("@/lib/auth-guard", () => {
+  const access = vi.fn();
+  return { requireCompanyAccess: access, requireCompanyWriteAccess: access };
+});
 vi.mock("@/lib/logo-store", () => ({ refreshEmailLogo: vi.fn(() => Promise.resolve(null)) }));
 vi.mock("@/lib/audit", () => ({ logAdminAction: vi.fn(() => Promise.resolve()) }));
 

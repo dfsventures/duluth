@@ -1,6 +1,6 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
-import { requireCompanyAccess } from "@/lib/auth-guard";
+import { requireCompanyWriteAccess } from "@/lib/auth-guard";
 import { getUploadUrl } from "@/lib/s3";
 import { randomUUID } from "crypto";
 import { validateUploadFields } from "./validate";
@@ -11,7 +11,7 @@ export async function POST(request: Request) {
     const v = validateUploadFields(body);
     if (!v.ok) return v.error;
 
-    const { error } = await requireCompanyAccess(v.fields.companyId);
+    const { error } = await requireCompanyWriteAccess(v.fields.companyId);
     if (error) return error;
 
     // Generate a unique S3 key

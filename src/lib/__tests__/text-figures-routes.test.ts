@@ -14,7 +14,10 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/db", () => ({ db: new Proxy({}, { get: (_t, k) => h.holder.db[k as string] }) }));
 vi.mock("@/lib/audit", () => ({ logAdminAction: (...a: unknown[]) => h.audit(...a) }));
-vi.mock("@/lib/auth-guard", () => ({ requireCompanyAccess: (...a: unknown[]) => h.access(...a) }));
+vi.mock("@/lib/auth-guard", () => ({
+  requireCompanyAccess: (...a: unknown[]) => h.access(...a),
+  requireCompanyWriteAccess: (...a: unknown[]) => h.access(...a),
+}));
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: (...a: unknown[]) => h.rate(...a) }));
 vi.mock("@/lib/text-figures", async (orig) => ({
   ...(await orig<typeof import("@/lib/text-figures")>()),

@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireCompanyAccess } from "@/lib/auth-guard";
+import { requireCompanyAccess, requireCompanyWriteAccess } from "@/lib/auth-guard";
 import { publishUpdate } from "@/lib/publish-update";
 import { canEditUpdate, carryProvenance, figureChanges } from "@/lib/update-edit-rules";
 import { metricEntriesError } from "@/lib/update-metric-entries";
@@ -44,7 +44,7 @@ export async function DELETE(
       return NextResponse.json({ error: "Update not found" }, { status: 404 });
     }
 
-    const { user, error } = await requireCompanyAccess(existing.companyId);
+    const { user, error } = await requireCompanyWriteAccess(existing.companyId);
     if (error) return error;
 
     // Part 45 (Q142 A): an admin may remove an update Marge filed from email,
@@ -199,7 +199,7 @@ export async function PATCH(
       return NextResponse.json({ error: "Update not found" }, { status: 404 });
     }
 
-    const { user, error } = await requireCompanyAccess(existing.companyId);
+    const { user, error } = await requireCompanyWriteAccess(existing.companyId);
     if (error) return error;
 
     // Published updates are editable for 3 days after sentAt; admins may edit

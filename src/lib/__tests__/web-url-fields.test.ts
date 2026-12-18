@@ -3,7 +3,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // Website and profile link fields on companies and providers: http(s) only on save, and only
 // http(s) values are shown as links. Mocked db/auth/audit, synthetic data only.
 
-vi.mock("@/lib/auth-guard", () => ({ requireAdmin: vi.fn(), requireAuth: vi.fn(), requireCompanyAccess: vi.fn() }));
+vi.mock("@/lib/auth-guard", () => {
+  const access = vi.fn();
+  return { requireAdmin: vi.fn(), requireAuth: vi.fn(), requireCompanyAccess: access, requireCompanyWriteAccess: access };
+});
 vi.mock("@/lib/audit", () => ({ logAdminAction: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ auth: vi.fn() }));
 

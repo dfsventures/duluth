@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireCompanyAccess } from "@/lib/auth-guard";
+import { requireCompanyWriteAccess } from "@/lib/auth-guard";
 import { sendTeamInviteEmail, sendMemberAddedEmail } from "@/lib/email";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { generateSetupToken, isSetupTokenExpired } from "@/lib/setup-token";
@@ -15,7 +15,7 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
-    const { user, error } = await requireCompanyAccess(id);
+    const { user, error } = await requireCompanyWriteAccess(id);
     if (error) return error;
 
     // Must be admin or OWNER of this company

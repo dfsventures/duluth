@@ -4,7 +4,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // pending or rejected; a company owner gets a neutral refusal. Mocked db/auth/email/rate-limit;
 // synthetic data only.
 
-vi.mock("@/lib/auth-guard", () => ({ requireCompanyAccess: vi.fn() }));
+vi.mock("@/lib/auth-guard", () => {
+  const access = vi.fn();
+  return { requireCompanyAccess: access, requireCompanyWriteAccess: access };
+});
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: vi.fn(() => Promise.resolve(true)) }));
 vi.mock("@/lib/email", () => ({
   sendTeamInviteEmail: vi.fn(() => Promise.resolve()),

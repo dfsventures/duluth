@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireCompanyAccess, requireAdmin } from "@/lib/auth-guard";
+import { requireCompanyAccess, requireCompanyWriteAccess, requireAdmin } from "@/lib/auth-guard";
 import { auth } from "@/lib/auth";
 import { logAdminAction } from "@/lib/audit";
 import { checkWebUrlField } from "@/lib/web-url-field";
@@ -82,7 +82,7 @@ export async function PATCH(
 ) {
   try {
     const { id } = await params;
-    const { error } = await requireCompanyAccess(id);
+    const { error } = await requireCompanyWriteAccess(id);
     if (error) return error;
 
     const session = await auth();

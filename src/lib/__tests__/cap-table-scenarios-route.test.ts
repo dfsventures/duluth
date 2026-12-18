@@ -3,7 +3,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // Part 29, WS66 — GET/POST /api/companies/[id]/scenarios: list + create
 // CapTableScenario rows. Mocked db/auth-guard, synthetic data only.
 
-vi.mock("@/lib/auth-guard", () => ({ requireCompanyAccess: vi.fn() }));
+vi.mock("@/lib/auth-guard", () => {
+  const access = vi.fn();
+  return { requireCompanyAccess: access, requireCompanyWriteAccess: access };
+});
 
 const mockFindMany = vi.fn();
 const mockCreate = vi.fn();

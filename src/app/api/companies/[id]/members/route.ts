@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireAdmin, requireCompanyAccess } from "@/lib/auth-guard";
+import { requireAdmin, requireCompanyAccess, requireCompanyWriteAccess } from "@/lib/auth-guard";
 import { logAdminAction } from "@/lib/audit";
 
 export async function GET(
@@ -102,7 +102,7 @@ export async function PATCH(
 ) {
   try {
     const { id } = await params;
-    const { user, error } = await requireCompanyAccess(id);
+    const { user, error } = await requireCompanyWriteAccess(id);
     if (error) return error;
 
     // Check caller is admin or OWNER of this company
@@ -166,7 +166,7 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
-    const { user, error } = await requireCompanyAccess(id);
+    const { user, error } = await requireCompanyWriteAccess(id);
     if (error) return error;
 
     // Admins can remove anyone; founders must be OWNER of this company

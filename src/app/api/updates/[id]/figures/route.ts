@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireCompanyAccess } from "@/lib/auth-guard";
+import { requireCompanyWriteAccess } from "@/lib/auth-guard";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logAdminAction } from "@/lib/audit";
 import { margeMetricFilterEnabled } from "@/lib/marge-tools/tiers";
@@ -21,7 +21,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     });
     if (!update) return NextResponse.json({ error: "Update not found" }, { status: 404 });
 
-    const { user, error } = await requireCompanyAccess(update.companyId);
+    const { user, error } = await requireCompanyWriteAccess(update.companyId);
     if (error) return error;
 
     if (!textFiguresAllowed(user!, update)) {

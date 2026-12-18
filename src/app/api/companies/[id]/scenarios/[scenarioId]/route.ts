@@ -2,11 +2,12 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { requireCompanyAccess } from "@/lib/auth-guard";
+import { requireCompanyAccess, requireCompanyWriteAccess } from "@/lib/auth-guard";
 import { validateScenarioInputShape } from "@/lib/cap-table-validation";
 
 // Part 29, WS66 — single CapTableScenario GET/PATCH/DELETE. Every handler
-// re-checks requireCompanyAccess(id) AND that the fetched scenario's
+// re-checks requireCompanyAccess(id) (requireCompanyWriteAccess for PATCH and
+// DELETE: the VIEWER team role is read only) AND that the fetched scenario's
 // companyId === id — defense-in-depth against an IDOR of the WS55/F48
 // shape, since [scenarioId] alone is never trusted as sufficient scoping.
 
@@ -37,7 +38,7 @@ export async function PATCH(
 ) {
   try {
     const { id, scenarioId } = await params;
-    const { error } = await requireCompanyAccess(id);
+    const { error } = await requireCompanyWriteAccess(id);
     if (error) return error;
 
     const existing = await db.capTableScenario.findUnique({ where: { id: scenarioId } });
@@ -81,7 +82,7 @@ export async function DELETE(
 ) {
   try {
     const { id, scenarioId } = await params;
-    const { error } = await requireCompanyAccess(id);
+    const { error } = await requireCompanyWriteAccess(id);
     if (error) return error;
 
     const existing = await db.capTableScenario.findUnique({ where: { id: scenarioId } });

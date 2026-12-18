@@ -5,7 +5,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // every figure. Both composers now build the payload with one helper; the API
 // refuses malformed entries. Mocked db/auth/email, synthetic data only.
 
-vi.mock("@/lib/auth-guard", () => ({ requireCompanyAccess: vi.fn() }));
+vi.mock("@/lib/auth-guard", () => {
+  const access = vi.fn();
+  return { requireCompanyAccess: access, requireCompanyWriteAccess: access };
+});
 vi.mock("@/lib/email", () => ({ sendUpdatePublishedEmail: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ logAdminAction: vi.fn() }));
 

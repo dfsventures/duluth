@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("@/lib/auth-guard", () => ({ requireCompanyAccess: vi.fn() }));
+vi.mock("@/lib/auth-guard", () => {
+  const access = vi.fn();
+  return { requireCompanyAccess: access, requireCompanyWriteAccess: access };
+});
 vi.mock("@/lib/audit", () => ({ logAdminAction: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/lib/s3", () => ({ getObjectBuffer: vi.fn() }));
 vi.mock("@/lib/logo-store", () => ({ saveCompanyLogo: vi.fn(), removeCompanyLogo: vi.fn() }));

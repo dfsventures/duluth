@@ -5,7 +5,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // Part 18, WS44 (F36, JC-DD-H/I) — completion-transition emails, mocked
 // via @/lib/email.
 
-vi.mock("@/lib/auth-guard", () => ({ requireCompanyAccess: vi.fn() }));
+vi.mock("@/lib/auth-guard", () => {
+  const access = vi.fn();
+  return { requireCompanyAccess: access, requireCompanyWriteAccess: access };
+});
 vi.mock("@/lib/email", () => ({
   sendDiligenceCompletedFounderEmail: vi.fn(() => Promise.resolve()),
   sendDiligenceCompletedAdminNotification: vi.fn(() => Promise.resolve()),

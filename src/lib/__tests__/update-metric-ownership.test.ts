@@ -3,7 +3,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // Part 45, WS148 (F152) — update create/edit must refuse a metricDefinitionId
 // that belongs to another company. Mocked db/auth/email, synthetic data only.
 
-vi.mock("@/lib/auth-guard", () => ({ requireCompanyAccess: vi.fn() }));
+vi.mock("@/lib/auth-guard", () => {
+  const access = vi.fn();
+  return { requireCompanyAccess: access, requireCompanyWriteAccess: access };
+});
 vi.mock("@/lib/email", () => ({ sendUpdatePublishedEmail: vi.fn() }));
 vi.mock("@/lib/publish-update", () => ({ publishUpdate: vi.fn() }));
 

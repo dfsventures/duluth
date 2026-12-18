@@ -3,7 +3,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // Editing Marge-filed updates any time (admin) and keeping figure provenance.
 // Mocked db/auth/publish, synthetic data only.
 
-vi.mock("@/lib/auth-guard", () => ({ requireCompanyAccess: vi.fn() }));
+vi.mock("@/lib/auth-guard", () => {
+  const access = vi.fn();
+  return { requireCompanyAccess: access, requireCompanyWriteAccess: access };
+});
 vi.mock("@/lib/email", () => ({ sendUpdatePublishedEmail: vi.fn() }));
 vi.mock("@/lib/publish-update", () => ({ publishUpdate: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ logAdminAction: vi.fn() }));

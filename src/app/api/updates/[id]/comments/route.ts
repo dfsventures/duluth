@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireCompanyAccess } from "@/lib/auth-guard";
+import { requireCompanyAccess, requireCompanyWriteAccess } from "@/lib/auth-guard";
 import { sendCommentNotificationEmail } from "@/lib/email";
 import { checkRateLimit } from "@/lib/rate-limit";
 
@@ -74,7 +74,7 @@ export async function POST(
       return NextResponse.json({ error: "Update not found" }, { status: 404 });
     }
 
-    const { user, error } = await requireCompanyAccess(update.companyId);
+    const { user, error } = await requireCompanyWriteAccess(update.companyId);
     if (error) return error;
 
     const body = await request.json();

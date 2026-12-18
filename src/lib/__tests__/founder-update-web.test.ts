@@ -6,10 +6,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // update, founders cannot, and non-admins never see sourceRef. Mocked db/auth,
 // synthetic data only.
 
-vi.mock("@/lib/auth-guard", () => ({
-  requireAdmin: vi.fn(),
-  requireCompanyAccess: vi.fn(),
-}));
+vi.mock("@/lib/auth-guard", () => {
+  const access = vi.fn();
+  return { requireAdmin: vi.fn(), requireCompanyAccess: access, requireCompanyWriteAccess: access };
+});
 vi.mock("@/lib/audit", () => ({ logAdminAction: vi.fn() }));
 const sendReminder = vi.fn();
 vi.mock("@/lib/email", () => ({

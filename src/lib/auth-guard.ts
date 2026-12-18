@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import type { UserRole } from "@prisma/client";
+import { canWriteCompany } from "@/lib/company-roles";
 
 /**
  * Get the current session user, or return a 401 response.
@@ -32,9 +33,24 @@ export async function requireAdmin() {
 }
 
 /**
- * Check if the current user has access to a specific company.
+ * Check if the current user has access to a specific company. Any membership
+ * role passes, so use this for reads. Routes that change company data use
+ * requireCompanyWriteAccess instead.
  */
 export async function requireCompanyAccess(companyId: string) {
+  return companyGuard(companyId, false);
+}
+
+/**
+ * Same as requireCompanyAccess, but a member with the read-only VIEWER role
+ * gets a 403. Admins, OWNERs and MEMBERs pass. Use this on every handler that
+ * changes company-scoped data on behalf of a company member.
+ */
+export async function requireCompanyWriteAccess(companyId: string) {
+  return companyGuard(companyId, true);
+}
+
+async function companyGuard(companyId: string, write: boolean) {
   const { user, error } = await requireAuth();
   if (error) return { user: null, error };
 
@@ -51,6 +67,16 @@ export async function requireCompanyAccess(companyId: string) {
 
   if (!membership) {
     return { user: null, error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+  }
+
+  if (write && !canWriteCompany(membership.role)) {
+    return {
+      user: null,
+      error: NextResponse.json(
+        { error: "Your team role is view only. Ask a company owner to change it." },
+        { status: 403 }
+      ),
+    };
   }
 
   return { user: user!, error: null };

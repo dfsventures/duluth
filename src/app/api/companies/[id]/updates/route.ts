@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireCompanyAccess } from "@/lib/auth-guard";
+import { requireCompanyAccess, requireCompanyWriteAccess } from "@/lib/auth-guard";
 import { sendUpdatePublishedEmail } from "@/lib/email";
 import { textFiguresAvailable } from "@/lib/text-figure-actions";
 import { metricEntriesError } from "@/lib/update-metric-entries";
@@ -71,7 +71,7 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
-    const { user, error } = await requireCompanyAccess(id);
+    const { user, error } = await requireCompanyWriteAccess(id);
     if (error) return error;
 
     const body = await request.json();

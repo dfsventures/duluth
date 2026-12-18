@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireAuth } from "@/lib/auth-guard";
+import { COMPANY_WRITE_ROLES } from "@/lib/company-roles";
 import crypto from "crypto";
 
 export async function GET() {
@@ -62,11 +63,12 @@ export async function POST(request: Request) {
       );
     }
 
-    // Founders can only share updates for their own companies
+    // Founders can only share updates for their own companies, and only with
+    // a team role that may change company data (the VIEWER role is read only).
     const companyIds = [...new Set(selectedUpdates.map((u) => u.company.id))];
     if (!user!.roles.includes("ADMIN")) {
       const memberships = await db.userCompanyMembership.findMany({
-        where: { userId: user!.id, companyId: { in: companyIds } },
+        where: { userId: user!.id, companyId: { in: companyIds }, role: { in: [...COMPANY_WRITE_ROLES] } },
       });
       if (memberships.length !== companyIds.length) {
         return NextResponse.json(

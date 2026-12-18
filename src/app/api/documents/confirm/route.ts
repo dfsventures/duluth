@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireCompanyAccess } from "@/lib/auth-guard";
+import { requireCompanyWriteAccess } from "@/lib/auth-guard";
 import { headObject } from "@/lib/s3";
 import { validateUploadFields } from "../upload/validate";
 
@@ -18,7 +18,7 @@ export async function POST(request: Request) {
     const v = validateUploadFields(body); // same checks as presign — the client re-sends them
     if (!v.ok) return v.error;
 
-    const { user, error } = await requireCompanyAccess(v.fields.companyId);
+    const { user, error } = await requireCompanyWriteAccess(v.fields.companyId);
     if (error) return error;
 
     const { s3Key } = body as { s3Key?: unknown };

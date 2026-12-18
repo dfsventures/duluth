@@ -1,6 +1,6 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
-import { requireCompanyAccess } from "@/lib/auth-guard";
+import { requireCompanyWriteAccess } from "@/lib/auth-guard";
 import { logAdminAction } from "@/lib/audit";
 import { MAX_LOGO_BYTES, LogoError } from "@/lib/logo-process";
 import { removeCompanyLogo, saveCompanyLogo } from "@/lib/logo-store";
@@ -19,7 +19,7 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
-    const { user, error } = await requireCompanyAccess(id);
+    const { user, error } = await requireCompanyWriteAccess(id);
     if (error) return error;
 
     const declared = Number(request.headers.get("content-length") ?? 0);
@@ -72,7 +72,7 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
-    const { user, error } = await requireCompanyAccess(id);
+    const { user, error } = await requireCompanyWriteAccess(id);
     if (error) return error;
 
     await removeCompanyLogo(id);

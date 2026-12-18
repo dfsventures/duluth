@@ -4,7 +4,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // Mocked db/auth-guard, synthetic data only. Covers the defense-in-depth
 // companyId-mismatch check (WS55/F48-shaped IDOR guard).
 
-vi.mock("@/lib/auth-guard", () => ({ requireCompanyAccess: vi.fn() }));
+vi.mock("@/lib/auth-guard", () => {
+  const access = vi.fn();
+  return { requireCompanyAccess: access, requireCompanyWriteAccess: access };
+});
 
 const mockFindUnique = vi.fn();
 const mockUpdate = vi.fn();

@@ -7,7 +7,10 @@ import { NextResponse } from "next/server";
 // production incidents where a Document row was created unconditionally at
 // presign time, before a single byte had left the browser.
 
-vi.mock("@/lib/auth-guard", () => ({ requireCompanyAccess: vi.fn() }));
+vi.mock("@/lib/auth-guard", () => {
+  const access = vi.fn();
+  return { requireCompanyAccess: access, requireCompanyWriteAccess: access };
+});
 vi.mock("@/lib/s3", () => ({ headObject: vi.fn() }));
 
 const mockCreate = vi.fn();

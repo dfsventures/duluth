@@ -4,7 +4,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // "same as" for the company, and is always audited. Adding a metric by hand
 // forgets a "not tracked" entry and is audited too.
 
-vi.mock("@/lib/auth-guard", () => ({ requireCompanyAccess: vi.fn() }));
+vi.mock("@/lib/auth-guard", () => {
+  const access = vi.fn();
+  return { requireCompanyAccess: access, requireCompanyWriteAccess: access };
+});
 vi.mock("@/lib/audit", () => ({ logAdminAction: vi.fn() }));
 
 const m = vi.hoisted(() => ({

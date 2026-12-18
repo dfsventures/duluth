@@ -1,6 +1,6 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
-import { requireCompanyAccess } from "@/lib/auth-guard";
+import { requireCompanyWriteAccess } from "@/lib/auth-guard";
 import { logAdminAction } from "@/lib/audit";
 
 // Part 35, WS95.1 (D2 = A) — a fire-and-forget failure beacon called from
@@ -12,7 +12,7 @@ import { logAdminAction } from "@/lib/audit";
 export async function POST(request: Request) {
   try {
     const { companyId, name, stage, detail } = await request.json();
-    const { user, error } = await requireCompanyAccess(companyId);
+    const { user, error } = await requireCompanyWriteAccess(companyId);
     if (error) return error;
     await logAdminAction(user!, "DOCUMENT_UPLOAD_FAILED", {
       targetType: "Company",
