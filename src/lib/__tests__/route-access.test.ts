@@ -1,5 +1,24 @@
 import { describe, it, expect } from "vitest";
-import { decideRoute, type SessionInfo } from "@/lib/route-access";
+import { decideRoute, sessionInfoFromAuth, type SessionInfo } from "@/lib/route-access";
+
+describe("sessionInfoFromAuth", () => {
+  it("treats no auth, or an auth object without a user, as logged out", () => {
+    for (const auth of [null, undefined, {}, { user: null }, { user: undefined }]) {
+      expect(sessionInfoFromAuth(auth)).toEqual({ isLoggedIn: false, roles: [] });
+    }
+    expect(decideRoute("/dashboard", "", sessionInfoFromAuth({}))).toMatchObject({ type: "redirect", to: "/login" });
+    expect(decideRoute("/admin", "", sessionInfoFromAuth({ user: null }))).toMatchObject({ type: "redirect", to: "/login" });
+  });
+
+  it("keeps roles and status for a real session", () => {
+    expect(sessionInfoFromAuth({ user: { roles: ["ADMIN"], status: "APPROVED" } })).toEqual({
+      isLoggedIn: true,
+      roles: ["ADMIN"],
+      status: "APPROVED",
+    });
+    expect(sessionInfoFromAuth({ user: {} })).toEqual({ isLoggedIn: true, roles: [], status: undefined });
+  });
+});
 
 const loggedOut: SessionInfo = { isLoggedIn: false, roles: [] };
 const pendingFounder: SessionInfo = { isLoggedIn: true, roles: ["FOUNDER"], status: "PENDING" };

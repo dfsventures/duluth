@@ -3,14 +3,9 @@ const nextConfig = {
   experimental: {
     serverComponentsExternalPackages: ["@anthropic-ai/sdk", "openai", "bcryptjs", "sharp"],
   },
-  images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "lh3.googleusercontent.com",
-      },
-    ],
-  },
+  // Molly does not use next/image (logos are PNGs served by /api/logo), so the image
+  // optimiser stays off and no remote image hosts are configured.
+  images: { unoptimized: true },
   // Part 40 (WS128.5): share pages and their APIs are never indexed and never leak a referrer. This
   // covers Investor Links too (invisible to recipients). Memo pages are also never cached.
   async headers() {

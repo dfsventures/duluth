@@ -7,6 +7,7 @@ import {
   contentHash,
   looksLikeSvg,
   processLogo,
+  rasterFormatFromBytes,
 } from "../logo-process";
 
 // Synthetic images only. A coloured block on a transparent canvas, so trimming
@@ -141,6 +142,27 @@ describe("SVG screening", () => {
   it("looksLikeSvg sniffs content, not mime", async () => {
     expect(looksLikeSvg(Buffer.from('<?xml version="1.0"?><svg/>'))).toBe(true);
     expect(looksLikeSvg(await block({ canvas: [300, 300], box: [100, 100] }))).toBe(false);
+  });
+});
+
+describe("rasterFormatFromBytes", () => {
+  it("recognises real PNG, JPEG and WebP bytes", async () => {
+    const base = { canvas: [300, 300] as [number, number], box: [100, 100] as [number, number] };
+    expect(rasterFormatFromBytes(await block({ ...base, format: "png" }))).toBe("png");
+    expect(rasterFormatFromBytes(await block({ ...base, format: "jpeg" }))).toBe("jpeg");
+    expect(rasterFormatFromBytes(await block({ ...base, format: "webp" }))).toBe("webp");
+  });
+
+  it("returns null for GIF, AVIF, SVG text and other bytes", async () => {
+    const gif = await sharp({ create: { width: 10, height: 10, channels: 3, background: "#f00" } }).gif().toBuffer();
+    expect(rasterFormatFromBytes(gif)).toBeNull();
+    // AVIF starts with an ISO box header: size, "ftyp", brand "avif"
+    const avifHead = Buffer.concat([Buffer.from([0, 0, 0, 0x1c]), Buffer.from("ftypavif"), Buffer.alloc(16)]);
+    expect(rasterFormatFromBytes(avifHead)).toBeNull();
+    expect(rasterFormatFromBytes(Buffer.from("<svg></svg>"))).toBeNull();
+    expect(rasterFormatFromBytes(Buffer.from("RIFF....WAVE"))).toBeNull();
+    expect(rasterFormatFromBytes(Buffer.from([0x89, 0x50]))).toBeNull();
+    expect(rasterFormatFromBytes(Buffer.alloc(0))).toBeNull();
   });
 });
 

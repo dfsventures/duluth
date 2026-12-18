@@ -43,6 +43,21 @@ export function looksLikeSvg(buf: Buffer): boolean {
   return head.startsWith("<svg") || head.startsWith("<?xml") || head.startsWith("<!doctype svg") || head.startsWith("<!--");
 }
 
+/**
+ * Which raster format the leading bytes say this is: PNG, JPEG or WebP. Anything else is null,
+ * so only the formats we accept are ever handed to the image decoder.
+ */
+export function rasterFormatFromBytes(buf: Buffer): "png" | "jpeg" | "webp" | null {
+  if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+    return "png";
+  }
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "jpeg";
+  if (buf.length >= 12 && buf.toString("latin1", 0, 4) === "RIFF" && buf.toString("latin1", 8, 12) === "WEBP") {
+    return "webp";
+  }
+  return null;
+}
+
 const SVG_REJECT: RegExp[] = [
   /<\s*script/i,
   /<\s*foreignObject/i,
@@ -87,6 +102,10 @@ async function toRasterPng(input: Buffer): Promise<Buffer> {
     } catch {
       throw new LogoError("We couldn't read that SVG. Try exporting it again or upload a PNG.");
     }
+  }
+
+  if (!rasterFormatFromBytes(input)) {
+    throw new LogoError("Please upload a PNG, JPG, WebP or SVG.");
   }
 
   let meta;

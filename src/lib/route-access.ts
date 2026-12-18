@@ -4,6 +4,18 @@ export interface SessionInfo {
   status?: string; // "PENDING" | "APPROVED" | "REJECTED"
 }
 
+/**
+ * Builds SessionInfo from the auth object middleware receives. Only a session that carries a
+ * user counts as logged in; an auth object without a user is treated as logged out.
+ */
+export function sessionInfoFromAuth(
+  auth: { user?: { roles?: string[] | null; status?: string | null } | null } | null | undefined
+): SessionInfo {
+  const user = auth?.user;
+  if (!user) return { isLoggedIn: false, roles: [] };
+  return { isLoggedIn: true, roles: user.roles ?? [], status: user.status ?? undefined };
+}
+
 export type RouteDecision =
   | { type: "next" }
   | { type: "redirect"; to: string; callbackUrl?: string };
