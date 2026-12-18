@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { formatDate, formatFigureDate, formatPeriod } from "@/lib/utils";
+import { sanitizeUpdateHtml } from "@/lib/update-html";
 
 /**
  * DFS brand colours as literal hex (F76). This document is standalone
@@ -64,8 +65,8 @@ export async function generateUpdateHTML(updateId: string): Promise<string | nul
     </table>`
     : "";
 
-  // Body is rich HTML from the Tiptap editor — use it directly
-  const bodyHtml = update.body ?? "";
+  // Body is rich HTML from the Tiptap editor, cleaned like every other screen that shows it.
+  const bodyHtml = sanitizeUpdateHtml(update.body ?? "");
 
   return `<!DOCTYPE html>
 <html lang="en">

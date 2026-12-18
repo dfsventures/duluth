@@ -71,6 +71,26 @@ describe("generateUpdateHTML colours (F76)", () => {
     expect(html).not.toContain("<i>");
   });
 
+  it("cleans the update body like the other update screens", async () => {
+    mockFindUnique.mockResolvedValue({
+      id: "update-1",
+      title: "Q3 update",
+      period: "2026-09",
+      body: '<p onclick="x()">Hello</p><script>x()</script><img src="/api/documents/doc1/view" alt="Chart"><a href="https://example.com">link</a>',
+      company: { name: "Acme", website: null },
+      metricValues: [],
+      documents: [],
+    });
+    const html = (await generateUpdateHTML("update-1"))!;
+    expect(html).not.toContain("<script>x()");
+    expect(html).not.toContain("onclick");
+    expect(html).toContain("<p>Hello</p>");
+    expect(html).toContain('<img src="/api/documents/doc1/view" alt="Chart">');
+    expect(html).toContain('<a href="https://example.com" target="_blank" rel="noopener noreferrer">link</a>');
+    // the page's own style block stays
+    expect(html).toContain("<style>");
+  });
+
   it("brand values match the :root design tokens in globals.css", () => {
     const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
     // First occurrence of each token is the :root (default) block.

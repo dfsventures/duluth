@@ -74,6 +74,20 @@ describe("GET /api/updates/[id]/pdf", () => {
     expect(await res.text()).toBe("<html>update</html>");
   });
 
+  it("serves the page with nosniff and a policy that allows no script but keeps inline styles and images", async () => {
+    mockFindUnique.mockResolvedValue({ companyId: "company-A" });
+    mockGenerateUpdateHTML.mockResolvedValue("<html>update</html>");
+
+    const res = await GET(req(), params());
+    expect(res.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    const csp = res.headers.get("Content-Security-Policy") ?? "";
+    expect(csp).toContain("script-src 'none'");
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).toContain("style-src 'unsafe-inline'");
+    expect(csp).toContain("img-src 'self' https: data:");
+  });
+
   it("still 500s cleanly when HTML generation fails", async () => {
     mockFindUnique.mockResolvedValue({ companyId: "company-A" });
     mockGenerateUpdateHTML.mockResolvedValue(null);
