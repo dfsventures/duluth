@@ -77,6 +77,12 @@ const PAGES: Record<string, string> = {
   "memo-entry": "/admin/memos",
   "memo-handover": "/admin/memos",
   "update-new": "/admin/companies", // the first company's new-update composer
+  // B-481: the composer's link box: empty (a new link), over an existing link (Remove link shown;
+  // also runs the keyboard checks), and with the error line. The f- one is the founder composer.
+  "editor-link": "/admin/companies",
+  "editor-link-edit": "/admin/companies",
+  "editor-link-error": "/admin/companies",
+  "f-editor-link-edit": "/updates/new",
   // B-370: end to end through the real composer and route (WRITES a draft to molly_local): period 2026-Q3,
   // 123 in the first metric box, Save as draft; logs the POST body and the stored figure's date, then shoots
   // the company's Metrics tab.
@@ -117,6 +123,8 @@ const PAGES: Record<string, string> = {
   "share-files": "/share/visual-token-files",
   investors: "/investors",
 };
+
+const LINK_BOX = new Set(["editor-link", "editor-link-edit", "editor-link-error", "f-editor-link-edit"]);
 
 // WS166: pages shot with no admin or founder session, and the LP pages (the LP's own cookie).
 const SIGNED_OUT = new Set(["home", "login", "signup", "set-password", "lp-signin", "share", "share-files", "investors"]);
@@ -451,6 +459,9 @@ const FOLLOW: Record<string, { list: string; suffix?: string; last?: boolean }> 
   "report-preview": { list: "/admin/reports/", suffix: "/preview" },
   "update-new": { list: "/admin/companies/", suffix: "/updates/new" },
   "update-period": { list: "/admin/companies/", suffix: "/updates/new" },
+  "editor-link": { list: "/admin/companies/", suffix: "/updates/new" },
+  "editor-link-edit": { list: "/admin/companies/", suffix: "/updates/new" },
+  "editor-link-error": { list: "/admin/companies/", suffix: "/updates/new" },
   "f-update": { list: "/updates/" },
   "f-from-dfs-detail": { list: "/from-dfs/" },
   "f-planner-detail": { list: "/planner/" },
@@ -836,6 +847,88 @@ async function main() {
               await page.getByText("Back to history").first().waitFor({ timeout: 5000 }).catch(() => console.warn(`  ${key}: changes view did not appear`));
             }
             await page.waitForTimeout(300);
+          }
+        }
+        // B-481: the editor's link box, driven with the real keyboard (nothing is saved: the composer
+        // only writes on Save as draft / Publish). Logs a line per check; the picture is the box open.
+        if (ok && LINK_BOX.has(key)) {
+          const selectAll = process.platform === "darwin" ? "Meta+a" : "Control+a";
+          const pm = page.locator(".ProseMirror").first();
+          const linkBtn = page.locator('button[title="Add link"]:visible').first();
+          const field = page.getByLabel("Web address");
+          const check = (name: string, pass: boolean, detail = "") =>
+            console.log(`  ${pass ? "ok  " : "FAIL"} ${key} ${tag}: ${name}${detail ? ` (${detail})` : ""}`);
+          const boxOpen = async () => (await field.count()) > 0 && (await field.isVisible());
+          const fieldState = () =>
+            field.evaluate((el: HTMLInputElement) => ({
+              focused: document.activeElement === el,
+              value: el.value,
+              selected: el.selectionStart === 0 && el.selectionEnd === el.value.length,
+            }));
+          const editorState = () =>
+            page.evaluate(() => {
+              const root = document.querySelector(".ProseMirror");
+              return {
+                focused: !!root && root.contains(document.activeElement),
+                selection: window.getSelection()?.toString() ?? "",
+                hrefs: Array.from(root?.querySelectorAll("a") ?? []).map((a) => a.getAttribute("href")),
+              };
+            });
+          const openBox = async () => {
+            await linkBtn.click();
+            await field.waitFor({ timeout: 5000 }).catch(() => {});
+            await page.waitForTimeout(250); // open animation + focus step
+          };
+          await pm.click();
+          await page.keyboard.type("Our website");
+          await page.keyboard.press(selectAll);
+          await openBox();
+          let f = await fieldState();
+          check("new link: field focused and empty, no Remove link", f.focused && f.value === "" && (await page.getByRole("button", { name: "Remove link" }).count()) === 0, JSON.stringify(f));
+          if (key === "editor-link-error") {
+            await page.keyboard.type("not a link");
+            await page.keyboard.press("Enter");
+            await page.waitForTimeout(200);
+            check("invalid: error shows and box stays open", (await boxOpen()) && (await page.getByText("That doesn't look like a web address.").count()) > 0);
+          } else if (key !== "editor-link") {
+            await page.keyboard.type("dfs.vc");
+            await page.keyboard.press("Enter");
+            await page.waitForTimeout(400);
+            let e = await editorState();
+            check("Enter saves with https://, focus and selection back in the editor", !(await boxOpen()) && e.hrefs.includes("https://dfs.vc") && e.focused && e.selection === "Our website", JSON.stringify(e));
+            await openBox();
+            f = await fieldState();
+            check("existing link: address pre-filled, focused, all selected, Remove link shown", f.focused && f.selected && f.value === "https://dfs.vc" && (await page.getByRole("button", { name: "Remove link" }).count()) === 1, JSON.stringify(f));
+            await page.keyboard.press("Escape");
+            await page.waitForTimeout(400);
+            e = await editorState();
+            check("Esc closes, link kept, focus back in the editor", !(await boxOpen()) && e.hrefs.includes("https://dfs.vc") && e.focused, JSON.stringify(e));
+            await openBox();
+            await page.getByRole("button", { name: "Remove link" }).click();
+            await page.waitForTimeout(400);
+            e = await editorState();
+            check("Remove link unlinks, focus back in the editor", !(await boxOpen()) && e.hrefs.length === 0 && e.focused, JSON.stringify(e));
+            await openBox();
+            await page.keyboard.type("example.com/team");
+            await page.getByRole("button", { name: "Save" }).click();
+            await page.waitForTimeout(400);
+            e = await editorState();
+            check("Save button applies", e.hrefs.includes("https://example.com/team"), JSON.stringify(e));
+            await openBox();
+            await field.press("Backspace"); // the whole address is selected, so one key clears it
+            f = await fieldState();
+            check("one Backspace clears the selected address", f.value === "", JSON.stringify(f));
+            await page.keyboard.press("Enter");
+            await page.waitForTimeout(400);
+            e = await editorState();
+            check("Save with an empty field removes the link", !(await boxOpen()) && e.hrefs.length === 0, JSON.stringify(e));
+            // Back to the state for the picture: a link, box open over it.
+            await page.keyboard.press(selectAll);
+            await openBox();
+            await page.keyboard.type("dfs.vc");
+            await page.keyboard.press("Enter");
+            await page.waitForTimeout(400);
+            await openBox();
           }
         }
         // WS181.7: steps that happen before the picture.

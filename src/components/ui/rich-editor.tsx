@@ -36,7 +36,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { toast } from "@/lib/toast";
-import { normaliseLinkInput, LINK_ERROR_MESSAGE } from "@/lib/editor-link";
+import { LinkDialog } from "@/components/ui/link-dialog";
 
 interface RichEditorProps {
   value: string;
@@ -128,22 +128,28 @@ export function RichEditor({
     }
   }, [value, editor]);
 
+  // B-481: the link box (LinkDialog) replaces window.prompt. Its state is
+  // captured when the box opens; ProseMirror keeps the selection while the
+  // field has focus, and focus() puts the cursor back where it was.
+  const [linkDialog, setLinkDialog] = useState<{ href: string; hasLink: boolean } | null>(null);
+
   const setLink = useCallback(() => {
     if (!editor) return;
     const prev = editor.getAttributes("link").href as string | undefined;
-    const input = normaliseLinkInput(window.prompt("URL", prev ?? "https://"));
-    if (input.kind === "cancel") return;
-    if (input.kind === "unlink") {
-      editor.chain().focus().extendMarkRange("link").unsetLink().run();
-      return;
-    }
-    // B-412: a schemeless address gets https://; anything else unusable
-    // shows a message instead of silently adding no link.
-    if (input.kind === "invalid") {
-      toast.error(LINK_ERROR_MESSAGE);
-      return;
-    }
-    editor.chain().focus().extendMarkRange("link").setLink({ href: input.href }).run();
+    setLinkDialog({ href: prev ?? "", hasLink: editor.isActive("link") });
+  }, [editor]);
+
+  const saveLink = useCallback(
+    (href: string) => {
+      setLinkDialog(null);
+      editor?.chain().focus().extendMarkRange("link").setLink({ href }).run();
+    },
+    [editor]
+  );
+
+  const removeLink = useCallback(() => {
+    setLinkDialog(null);
+    editor?.chain().focus().extendMarkRange("link").unsetLink().run();
   }, [editor]);
 
   const handleImageUpload = useCallback(
@@ -465,6 +471,20 @@ export function RichEditor({
 
       {/* Editor content */}
       <EditorContent editor={editor} />
+
+      {linkDialog && (
+        <LinkDialog
+          initialHref={linkDialog.href}
+          hasLink={linkDialog.hasLink}
+          onSave={saveLink}
+          onRemove={removeLink}
+          onCancel={() => {
+            setLinkDialog(null);
+            editor.commands.focus();
+          }}
+          onClosed={() => editor.commands.focus()}
+        />
+      )}
 
       {/* Prose styles */}
       <style>{`
