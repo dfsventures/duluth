@@ -5,6 +5,9 @@ import { requireCompanyAccess } from "@/lib/auth-guard";
 import { sendTeamInviteEmail, sendMemberAddedEmail } from "@/lib/email";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { generateSetupToken, isSetupTokenExpired } from "@/lib/setup-token";
+import { ORG_NAME } from "@/lib/org";
+
+const INVITE_REFUSED = `We couldn't invite this person. Please ask the ${ORG_NAME} team to add them.`;
 
 export async function POST(
   request: Request,
@@ -57,8 +60,12 @@ export async function POST(
     const existingUser = await db.user.findUnique({ where: { email } });
 
     if (existingUser) {
-      // PENDING or REJECTED: admin is vouching for them — approve and invite
+      // PENDING or REJECTED: only an admin can vouch for them (approve and invite). A company
+      // owner gets the same neutral refusal whichever state the account is in.
       if (existingUser.status === "PENDING" || existingUser.status === "REJECTED") {
+        if (!callerIsAdmin) {
+          return NextResponse.json({ error: INVITE_REFUSED }, { status: 403 });
+        }
         const { token, tokenExpiresAt } = generateSetupToken();
         await db.user.update({
           where: { id: existingUser.id },
