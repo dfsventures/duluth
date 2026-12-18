@@ -223,6 +223,13 @@ export async function PATCH(
       if (!["DRAFT", "SENT"].includes(body.status)) {
         return NextResponse.json({ error: "Invalid status" }, { status: 400 });
       }
+      // Only admins can move a published update back to draft.
+      if (body.status === "DRAFT" && existing.status === "SENT" && !user!.roles.includes("ADMIN")) {
+        return NextResponse.json(
+          { error: "Published updates can't be moved back to draft." },
+          { status: 403 }
+        );
+      }
       // When justPublished, publishUpdate() below sets status/sentAt (and
       // clears scheduledFor) as part of the shared publish path — don't
       // duplicate that write here.

@@ -370,6 +370,34 @@ describe("PATCH keeps a copy of each change to a published update (Part 49, WS19
   });
 });
 
+describe("PATCH status back to draft on a published update", () => {
+  const recent = () => ({ companyId: "co-A", status: "SENT", sentAt: new Date(Date.now() - 60_000), source: "FOUNDER", scheduledFor: null, title: "T", period: "2026-Q3", body: "<p>x</p>" });
+
+  it("refuses a non-admin with a 403 and writes nothing", async () => {
+    access.mockResolvedValue({ user: FOUNDER, error: null } as any);
+    updateFindUnique.mockResolvedValue(recent());
+    const res = await call({ status: "DRAFT" });
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("Published updates can't be moved back to draft.");
+    expect(updateUpdate).not.toHaveBeenCalled();
+  });
+
+  it("still lets an admin do it", async () => {
+    updateFindUnique.mockResolvedValue(recent());
+    const res = await call({ status: "DRAFT" });
+    expect(res.status).toBe(200);
+    expect(updateUpdate.mock.calls[0][0].data).toMatchObject({ status: "DRAFT" });
+  });
+
+  it("a non-admin can still edit a recent published update, and save a draft as a draft", async () => {
+    access.mockResolvedValue({ user: FOUNDER, error: null } as any);
+    updateFindUnique.mockResolvedValue(recent());
+    expect((await call({ title: "New" })).status).toBe(200);
+    updateFindUnique.mockResolvedValue({ ...recent(), status: "DRAFT", sentAt: null });
+    expect((await call({ status: "DRAFT", title: "New" })).status).toBe(200);
+  });
+});
+
 describe("update-edit-rules helpers", () => {
   it("canEditUpdate", () => {
     const now = Date.now();
