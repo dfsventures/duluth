@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // Part 25, WS56 / F49 — plain-text user values interpolated into email HTML
 // bodies are escaped in every send* function (WS54 only covered
 // sendLpReportPublishedEmail). Mocks only the Resend SDK. Subjects stay raw;
-// sendUpdatePublishedEmail's opts.body is trusted TipTap and stays raw.
+// sendUpdatePublishedEmail's opts.body is TipTap HTML, passed through sanitizeUpdateHtml.
 
 const mockSend = vi.fn();
 vi.mock("resend", () => ({
@@ -134,7 +134,7 @@ describe("WS56 email body escaping", () => {
     expect(subject).toBe(`New comment on ${NAME}: T & <U>`);
   });
 
-  it("sendUpdatePublishedEmail escapes plain-text fields but leaves trusted opts.body raw", async () => {
+  it("sendUpdatePublishedEmail escapes plain-text fields and keeps the body's markup", async () => {
     await sendUpdatePublishedEmail({
       companyName: NAME,
       companyId: "c1",
@@ -152,6 +152,22 @@ describe("WS56 email body escaping", () => {
     expect(html).toContain("ARR &lt;$&gt;");
     expect(html).toContain("&amp;k");
     expect(subject).toBe(`[${NAME}] T & <U> — Q1 <2>`);
+  });
+  it("sendUpdatePublishedEmail cleans the body with the update cleaner before styling it", async () => {
+    await sendUpdatePublishedEmail({
+      companyName: "Acme",
+      companyId: "c1",
+      updateId: "u1",
+      title: "T",
+      period: "Q1",
+      body: '<p onclick="x()">Kept</p><script>x()</script><iframe src="https://example.com"></iframe><a href="https://example.com/a?b=1&amp;c=2">link</a>',
+    });
+    const { html } = sent();
+    expect(html).toContain('<p style="margin:0 0 16px;">Kept</p>');
+    expect(html).not.toContain("<script");
+    expect(html).not.toContain("<iframe");
+    expect(html).not.toContain("onclick");
+    expect(html).toContain('href="https://example.com/a?b=1&amp;c=2"');
   });
   it("Part 37 WS104: sendWeeklyDigestEmail escapes todos, assignee and title; section HTML is allowlisted, subject raw", async () => {
     await sendWeeklyDigestEmail({

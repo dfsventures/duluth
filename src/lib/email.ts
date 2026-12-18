@@ -1,6 +1,7 @@
 import { Resend } from "resend";
 import { ORG_NAME, ORG_FULL_NAME } from "@/lib/org";
 import { sanitizeDigestHtml } from "@/lib/digest-html";
+import { sanitizeUpdateHtml } from "@/lib/update-html";
 import { SETUP_TOKEN_TTL_DAYS } from "@/lib/setup-token";
 import { EMAIL_LIGHT, EMAIL_DARK, EMAIL_FONT, EMAIL_FONT_MONO, emailDarkRules } from "@/lib/email-theme";
 import { inlineEmailBody } from "@/lib/email-body";
@@ -312,7 +313,7 @@ export async function sendUpdatePublishedEmail(opts: {
       ${metricsSection}
 
       <div>
-        ${inlineEmailBody(opts.body)}
+        ${inlineEmailBody(sanitizeUpdateHtml(opts.body))}
       </div>
 
       <div style="margin-top: 32px;">
