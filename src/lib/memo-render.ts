@@ -3,7 +3,7 @@
 // http(s)/mailto links; then sanitizeMemoHtml, a table-aware allowlist, as defence in depth.
 // The app page, the share page and print all use renderMemoMarkdown, so they cannot drift.
 import MarkdownIt from "markdown-it";
-import { safeUrl } from "@/lib/broadcast-html";
+import { escAttr, safeUrl } from "@/lib/broadcast-html";
 import type { MemoCitation } from "@/lib/memos";
 import { SITE_URL } from "@/lib/org";
 
@@ -113,9 +113,6 @@ const VOID = new Set(["br", "hr"]);
 function attr(raw: string, name: string): string | null {
   const m = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, "i").exec(raw);
   return m ? (m[1] ?? m[2] ?? m[3] ?? "") : null;
-}
-function escAttr(v: string): string {
-  return v.replace(/&(?!(?:amp|lt|gt|quot|#\d+|#x[0-9a-f]+);)/gi, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 function alignStyle(raw: string | null): string {
   if (!raw) return "";

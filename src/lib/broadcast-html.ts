@@ -18,19 +18,51 @@ function attr(raw: string, name: string): string | null {
   return m ? (m[1] ?? m[2] ?? m[3] ?? "") : null;
 }
 
-function escAttr(v: string): string {
-  return v.replace(/&(?!(?:amp|lt|gt|quot|#\d+|#x[0-9a-f]+);)/gi, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/**
+ * Escape a plain (already decoded) string for a double-quoted attribute. Every `&` is escaped,
+ * so the browser decodes the output back to exactly this string.
+ */
+export function escAttr(v: string): string {
+  return v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-function decodeBasic(v: string): string {
-  return v.replace(/&amp;/gi, "&").replace(/&#x?[0-9a-f]+;/gi, "").replace(/&colon;/gi, ":").replace(/&tab;|&newline;/gi, "");
+// Named references that matter for URLs and attribute text. Any other named reference is left
+// as literal text, and because output is always re-escaped it reaches the browser unchanged.
+const NAMED: Record<string, string> = {
+  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ",
+  colon: ":", tab: "\t", newline: "\n", sol: "/", bsol: "\\", lpar: "(", rpar: ")",
+  period: ".", comma: ",", semi: ";", excl: "!", quest: "?", num: "#", percnt: "%",
+  equals: "=", plus: "+", commat: "@", lowbar: "_", hyphen: "-", dash: "-",
+};
+
+function codePoint(n: number): string {
+  if (!Number.isFinite(n) || n <= 0 || n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff)) return "�";
+  return String.fromCodePoint(n);
 }
 
-/** Only http(s), mailto and (for images) https — anything else is dropped. */
+/** Decode character references (decimal, hex, and the named ones above) to the real string. */
+export function decodeEntities(v: string): string {
+  return v.replace(/&(?:#(\d+);?|#x([0-9a-f]+);?|([a-z]+);)/gi, (whole, dec?: string, hex?: string, name?: string) => {
+    if (dec !== undefined) return codePoint(parseInt(dec, 10));
+    if (hex !== undefined) return codePoint(parseInt(hex, 16));
+    // Matched without regard to case (HTML spells some of these Tab, NewLine): decoding a little
+    // more than a browser would only makes the scheme check stricter.
+    return NAMED[(name ?? "").toLowerCase()] ?? whole;
+  });
+}
+
+/**
+ * Only http(s), mailto and (for images) https; anything else is dropped. The attribute text is
+ * decoded and cleaned the way URL parsers clean it (tab and newline removed anywhere, leading and
+ * trailing control characters and spaces trimmed), the scheme is checked on that cleaned value, and
+ * the cleaned value itself is returned, so what is checked is what gets written out. Callers must
+ * pass the result through escAttr. Values that still contain a control character are refused.
+ */
 export function safeUrl(raw: string, allowMailto: boolean): string | null {
-  const v = decodeBasic(raw).replace(/[\u0000- ]/g, "");
-  if (/^https?:\/\//i.test(v)) return raw.trim();
-  if (allowMailto && /^mailto:/i.test(v)) return raw.trim();
+  const v = decodeEntities(raw).replace(/[\t\n\r]/g, "").replace(/^[\u0000- ]+|[\u0000- ]+$/g, "");
+  if (/[\u0000-\u001f\u007f]/.test(v)) return null;
+  if (/^https?:\/\//i.test(v)) return v;
+  if (allowMailto && /^mailto:/i.test(v)) return v;
   return null;
 }
 
@@ -70,7 +102,7 @@ export function sanitizeBroadcastHtml(html: string): string {
       const src = attr(rest, "src");
       const safe = src !== null ? safeUrl(src, false) : null;
       if (!safe) continue;
-      out += `<img src="${escAttr(safe)}" alt="${escAttr(attr(rest, "alt") ?? "")}">`;
+      out += `<img src="${escAttr(safe)}" alt="${escAttr(decodeEntities(attr(rest, "alt") ?? ""))}">`;
     } else if (VOID.has(name)) {
       out += `<${name}>`;
     } else if (name === "p" || name === "h2" || name === "h3" || name === "h4" || name === "span") {

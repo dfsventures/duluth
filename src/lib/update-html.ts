@@ -9,7 +9,7 @@
 // the in-app image URLs (/api/documents/<id>/view, and the share-scoped /api/share/<token>/doc/<id>
 // they are rewritten to). A few harmless structural tags (div, span, table rows) stay so older
 // bodies keep their layout. Idempotent: sanitizing its own output changes nothing.
-import { safeUrl } from "@/lib/broadcast-html";
+import { decodeEntities, escAttr, safeUrl } from "@/lib/broadcast-html";
 
 const DROP_WITH_CONTENT = /<(script|style|iframe|object|embed|noscript|template|svg|math)\b[\s\S]*?<\/\1\s*>/gi;
 const TAG = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
@@ -28,9 +28,6 @@ const CLASS_ALLOW = new Set(["max-w-full", "rounded-md", "my-4", "text-primary",
 function attr(raw: string, name: string): string | null {
   const m = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, "i").exec(raw);
   return m ? (m[1] ?? m[2] ?? m[3] ?? "") : null;
-}
-function escAttr(v: string): string {
-  return v.replace(/&(?!(?:amp|lt|gt|quot|#\d+|#x[0-9a-f]+);)/gi, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 function styleAttr(raw: string | null): string {
   if (!raw) return "";
@@ -89,7 +86,7 @@ export function sanitizeUpdateHtml(html: string): string {
       const safe = src !== null ? safeUpdateImageSrc(src) : null;
       if (!safe) continue;
       const title = attr(rest, "title");
-      out += `<img src="${escAttr(safe)}" alt="${escAttr(attr(rest, "alt") ?? "")}"${title !== null ? ` title="${escAttr(title)}"` : ""}${classAttr(attr(rest, "class"))}>`;
+      out += `<img src="${escAttr(safe)}" alt="${escAttr(decodeEntities(attr(rest, "alt") ?? ""))}"${title !== null ? ` title="${escAttr(decodeEntities(title))}"` : ""}${classAttr(attr(rest, "class"))}>`;
     } else if (name === "ol") {
       const start = attr(rest, "start");
       out += start !== null && /^\d{1,4}$/.test(start) ? `<ol start="${start}">` : "<ol>";
