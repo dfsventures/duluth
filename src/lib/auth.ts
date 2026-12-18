@@ -6,6 +6,7 @@ import { authConfig } from "@/lib/auth.config";
 import { isAdminEmailDomain } from "@/lib/org";
 import { currentRequestInfo, logSignInFailed, logSignInSucceeded } from "@/lib/signin-audit";
 import { resolveGoogleSignIn } from "@/lib/google-signin";
+import { recheckSessionToken } from "@/lib/session-check";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
@@ -61,18 +62,19 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           token.id = dbUser.id;
           token.roles = dbUser.roles;
           token.status = dbUser.status;
+          token.checkedAt = Date.now();
         }
-      } else if (!token.roles || !token.status) {
-        // Hydrate missing fields for sessions created before roles/status were added to the token
-        const dbUser = await db.user.findUnique({
-          where: { id: token.id as string },
-        });
-        if (dbUser) {
-          token.roles = dbUser.roles;
-          token.status = dbUser.status;
-        }
+        return token;
       }
-      return token;
+      // Later requests: re-read roles and status every few minutes (also fills in tokens
+      // issued before these fields existed); a removed or no-longer-approved account
+      // gets null, which ends the session.
+      return recheckSessionToken(
+        token,
+        Date.now(),
+        (id) => db.user.findUnique({ where: { id }, select: { roles: true, status: true } }),
+        (err) => console.error("auth jwt: account re-check failed", err)
+      );
     },
     async session({ session, token }) {
       if (token) {

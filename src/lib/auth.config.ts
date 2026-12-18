@@ -1,13 +1,14 @@
 import type { NextAuthConfig } from "next-auth";
 import Google from "next-auth/providers/google";
 import Credentials from "next-auth/providers/credentials";
+import { SESSION_MAX_AGE_SECONDS } from "@/lib/session-check";
 
 /**
  * Edge-compatible auth config — no Prisma or bcryptjs.
  * Used by middleware. The full auth.ts extends this with DB callbacks.
  */
 export const authConfig: NextAuthConfig = {
-  session: { strategy: "jwt" },
+  session: { strategy: "jwt", maxAge: SESSION_MAX_AGE_SECONDS },
   pages: {
     signIn: "/login",
     error: "/login",
