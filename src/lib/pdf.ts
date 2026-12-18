@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { formatDate, formatFigureDate, formatPeriod } from "@/lib/utils";
 import { sanitizeUpdateHtml } from "@/lib/update-html";
+import { webLinkHref } from "@/lib/web-link";
 
 /**
  * DFS brand colours as literal hex (F76). This document is standalone
@@ -67,6 +68,7 @@ export async function generateUpdateHTML(updateId: string): Promise<string | nul
 
   // Body is rich HTML from the Tiptap editor, cleaned like every other screen that shows it.
   const bodyHtml = sanitizeUpdateHtml(update.body ?? "");
+  const websiteHref = webLinkHref(update.company.website);
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -148,7 +150,7 @@ export async function generateUpdateHTML(updateId: string): Promise<string | nul
   <div style="margin-top: 40px; padding-top: 20px; border-top: 1px solid ${PDF.bone}; color: ${PDF.tide}; font-size: 12px;">
     <p>
       ${escapeHtml(update.company.name)}
-      ${update.company.website ? ` &mdash; <a href="${escapeHtml(update.company.website)}" style="color: ${PDF.accent};">${escapeHtml(update.company.website)}</a>` : ""}
+      ${websiteHref ? ` &mdash; <a href="${escapeHtml(websiteHref)}" style="color: ${PDF.accent};">${escapeHtml(websiteHref)}</a>` : ""}
     </p>
     <p>Generated on ${formatDate(new Date())}</p>
   </div>

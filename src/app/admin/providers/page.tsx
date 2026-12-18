@@ -24,6 +24,7 @@ import { ModalDialog as Modal } from "@/components/ui/dialog";
 import { ModalSheet } from "@/components/ui/sheet";
 import { DataTable, type DataTableColumn, type DataTableGroupBy } from "@/components/ui/data-table";
 import type { FilterChipDef } from "@/lib/data-table";
+import { webLinkHref } from "@/lib/web-link";
 
 interface Category {
   id: string;
@@ -205,15 +206,15 @@ export default function AdminProvidersPage() {
       header: "Links",
       dropBelow: 600,
       cell: (p) =>
-        p.website || p.linkedin ? (
+        webLinkHref(p.website) || webLinkHref(p.linkedin) ? (
           <span className="flex items-center gap-3">
-            {p.website && (
-              <a href={p.website} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+            {webLinkHref(p.website) && (
+              <a href={webLinkHref(p.website)!} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
                 <ExternalLink className="h-3 w-3" /> Website
               </a>
             )}
-            {p.linkedin && (
-              <a href={p.linkedin} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+            {webLinkHref(p.linkedin) && (
+              <a href={webLinkHref(p.linkedin)!} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
                 <Linkedin className="h-3 w-3" /> LinkedIn
               </a>
             )}

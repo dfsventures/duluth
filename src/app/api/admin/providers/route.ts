@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth-guard";
 import { logAdminAction } from "@/lib/audit";
+import { checkWebUrlField } from "@/lib/web-url-field";
 
 export async function POST(request: Request) {
   try {
@@ -15,6 +16,11 @@ export async function POST(request: Request) {
 
     const category = await db.serviceCategory.findUnique({ where: { id: body.categoryId } });
     if (!category) return NextResponse.json({ error: "Invalid category" }, { status: 400 });
+
+    const websiteField = checkWebUrlField(body.website);
+    if (!websiteField.ok) return NextResponse.json({ error: websiteField.error }, { status: 400 });
+    const linkedinField = checkWebUrlField(body.linkedin);
+    if (!linkedinField.ok) return NextResponse.json({ error: linkedinField.error }, { status: 400 });
 
     // schema has @@unique([name, categoryId]) — check first so the user gets a 409, not a 500
     const existing = await db.serviceProvider.findUnique({
@@ -29,8 +35,8 @@ export async function POST(request: Request) {
       data: {
         type: body.type === "INDIVIDUAL" ? "INDIVIDUAL" : "FIRM",
         name: body.name.trim(),
-        website: body.website?.trim() || null,
-        linkedin: body.linkedin?.trim() || null,
+        website: websiteField.value ?? null,
+        linkedin: linkedinField.value ?? null,
         categoryId: body.categoryId,
         description: body.description?.trim() || null,
         contactEmail: body.contactEmail?.trim() || null,

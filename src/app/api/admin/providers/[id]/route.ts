@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth-guard";
 import { logAdminAction } from "@/lib/audit";
+import { checkWebUrlField } from "@/lib/web-url-field";
 
 export async function GET(
   _request: Request,
@@ -41,14 +42,19 @@ export async function PATCH(
   const provider = await db.serviceProvider.findUnique({ where: { id } });
   if (!provider) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
+  const websiteField = checkWebUrlField(body.website);
+  if (!websiteField.ok) return NextResponse.json({ error: websiteField.error }, { status: 400 });
+  const linkedinField = checkWebUrlField(body.linkedin);
+  if (!linkedinField.ok) return NextResponse.json({ error: linkedinField.error }, { status: 400 });
+
   const updated = await db.serviceProvider.update({
     where: { id },
     data: {
       ...(body.status !== undefined ? { status: body.status } : {}),
       ...(body.name !== undefined ? { name: body.name } : {}),
       ...(body.type !== undefined ? { type: body.type } : {}),
-      ...(body.website !== undefined ? { website: body.website || null } : {}),
-      ...(body.linkedin !== undefined ? { linkedin: body.linkedin || null } : {}),
+      ...(websiteField.value !== undefined ? { website: websiteField.value } : {}),
+      ...(linkedinField.value !== undefined ? { linkedin: linkedinField.value } : {}),
       ...(body.categoryId !== undefined ? { categoryId: body.categoryId } : {}),
       ...(body.description !== undefined ? { description: body.description || null } : {}),
       ...(body.contactEmail !== undefined ? { contactEmail: body.contactEmail || null } : {}),

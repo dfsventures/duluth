@@ -24,6 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { normalizeUrl } from "@/lib/utils";
+import { webLinkHref } from "@/lib/web-link";
 import { SectorCombobox } from "@/components/ui/sector-combobox";
 import { useCompany } from "@/context/company-context";
 import { ORG_NAME } from "@/lib/org";
@@ -324,9 +325,9 @@ export default function CompanyProfilePage() {
                   {form.fundingStage && (
                     <Badge variant="info">{form.fundingStage}</Badge>
                   )}
-                  {form.website && (
+                  {webLinkHref(form.website) && (
                     <a
-                      href={form.website}
+                      href={webLinkHref(form.website)!}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center gap-1.5 text-primary hover:underline max-md:v2:-my-3 max-md:v2:min-h-11"

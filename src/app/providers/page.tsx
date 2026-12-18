@@ -26,6 +26,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ORG_NAME } from "@/lib/org";
+import { webLinkHref } from "@/lib/web-link";
 import { ModalDialog as Modal } from "@/components/ui/dialog";
 import { V2_EYEBROW } from "@/lib/founder-look";
 
@@ -444,13 +445,13 @@ function ProviderCard({
 
         {/* Links */}
         <div className="mb-3 flex flex-wrap gap-2 max-md:v2:my-0 max-md:v2:gap-x-4 max-md:v2:gap-y-0">
-          {p.website && (
-            <a href={p.website} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-1 text-xs text-primary hover:underline ${PHONE_TAP}`}>
+          {webLinkHref(p.website) && (
+            <a href={webLinkHref(p.website)!} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-1 text-xs text-primary hover:underline ${PHONE_TAP}`}>
               <ExternalLink className="h-3 w-3" /> Website
             </a>
           )}
-          {p.linkedin && (
-            <a href={p.linkedin} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-1 text-xs text-primary hover:underline ${PHONE_TAP}`}>
+          {webLinkHref(p.linkedin) && (
+            <a href={webLinkHref(p.linkedin)!} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-1 text-xs text-primary hover:underline ${PHONE_TAP}`}>
               <Linkedin className="h-3 w-3" /> LinkedIn
             </a>
           )}

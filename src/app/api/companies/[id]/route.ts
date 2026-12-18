@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { requireCompanyAccess, requireAdmin } from "@/lib/auth-guard";
 import { auth } from "@/lib/auth";
 import { logAdminAction } from "@/lib/audit";
+import { checkWebUrlField } from "@/lib/web-url-field";
 
 export async function GET(
   _request: Request,
@@ -102,6 +103,14 @@ export async function PATCH(
       if (body[field] !== undefined) {
         data[field] = body[field];
       }
+    }
+
+    if (body.website !== undefined) {
+      const website = checkWebUrlField(body.website);
+      if (!website.ok) {
+        return NextResponse.json({ error: website.error }, { status: 400 });
+      }
+      data.website = website.value;
     }
 
     // Only admins can configure reminder settings and aliases

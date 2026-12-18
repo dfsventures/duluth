@@ -5,6 +5,7 @@ import { requireAuth } from "@/lib/auth-guard";
 import { logAdminAction } from "@/lib/audit";
 import { generateSetupToken, isSetupTokenExpired } from "@/lib/setup-token";
 import { sendDiligenceInviteEmail } from "@/lib/email";
+import { checkWebUrlField } from "@/lib/web-url-field";
 
 type TransactionClient = Parameters<Parameters<typeof db.$transaction>[0]>[0];
 
@@ -90,7 +91,7 @@ export async function POST(request: Request) {
     if (error) return error;
 
     const body = await request.json();
-    const { name, description, website, sector, geography, fundingStage } =
+    const { name, description, sector, geography, fundingStage } =
       body;
 
     if (!name || typeof name !== "string" || name.trim().length === 0) {
@@ -99,6 +100,12 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+
+    const websiteField = checkWebUrlField(body.website);
+    if (!websiteField.ok) {
+      return NextResponse.json({ error: websiteField.error }, { status: 400 });
+    }
+    const website = websiteField.value;
 
     if (user!.roles.includes("ADMIN")) {
       const { userEmail: rawUserEmail, userName, dueDiligence } = body as {

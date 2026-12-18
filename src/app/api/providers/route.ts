@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireAuth } from "@/lib/auth-guard";
+import { checkWebUrlField } from "@/lib/web-url-field";
 
 export async function GET(request: Request) {
   const { user, error } = await requireAuth();
@@ -66,6 +67,10 @@ export async function POST(request: Request) {
   if (!name?.trim()) return NextResponse.json({ error: "Name is required" }, { status: 400 });
   if (!categoryId) return NextResponse.json({ error: "Category is required" }, { status: 400 });
   if (!endorsementNote?.trim()) return NextResponse.json({ error: "Your experience note is required" }, { status: 400 });
+  const websiteField = checkWebUrlField(website);
+  if (!websiteField.ok) return NextResponse.json({ error: websiteField.error }, { status: 400 });
+  const linkedinField = checkWebUrlField(linkedin);
+  if (!linkedinField.ok) return NextResponse.json({ error: linkedinField.error }, { status: 400 });
 
   const category = await db.serviceCategory.findUnique({ where: { id: categoryId } });
   if (!category) return NextResponse.json({ error: "Invalid category" }, { status: 400 });
@@ -74,8 +79,8 @@ export async function POST(request: Request) {
     data: {
       type: type === "INDIVIDUAL" ? "INDIVIDUAL" : "FIRM",
       name: name.trim(),
-      website: website?.trim() || null,
-      linkedin: linkedin?.trim() || null,
+      website: websiteField.value ?? null,
+      linkedin: linkedinField.value ?? null,
       categoryId,
       description: description?.trim() || null,
       contactEmail: contactEmail?.trim() || null,

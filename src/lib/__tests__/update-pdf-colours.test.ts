@@ -91,6 +91,14 @@ describe("generateUpdateHTML colours (F76)", () => {
     expect(html).toContain("<style>");
   });
 
+  it("links the company website only when it is an http(s) address", async () => {
+    const base = { id: "update-1", title: "T", period: "2026-09", body: "", metricValues: [], documents: [] };
+    mockFindUnique.mockResolvedValue({ ...base, company: { name: "Acme", website: "ftp://example.com" } });
+    expect((await generateUpdateHTML("update-1"))!).not.toContain("ftp://example.com");
+    mockFindUnique.mockResolvedValue({ ...base, company: { name: "Acme", website: "https://example.com" } });
+    expect((await generateUpdateHTML("update-1"))!).toContain('<a href="https://example.com"');
+  });
+
   it("brand values match the :root design tokens in globals.css", () => {
     const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
     // First occurrence of each token is the :root (default) block.

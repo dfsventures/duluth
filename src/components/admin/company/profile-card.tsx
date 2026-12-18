@@ -12,6 +12,7 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { SectorCombobox } from "@/components/ui/sector-combobox";
 import { cn, normalizeUrl } from "@/lib/utils";
+import { webLinkHref } from "@/lib/web-link";
 import type { FlashMessage } from "@/lib/use-flash-message";
 import { FUNDING_STAGES, REMINDER_OPTIONS, type Company } from "./types";
 
@@ -207,6 +208,8 @@ export function ProfileCard({
     </div>
   );
 
+  const websiteHref = webLinkHref(company.website);
+
   if (panel) {
     const rows: { label: string; value: React.ReactNode }[] = [];
     if (company.fundingStage) rows.push({ label: "Stage", value: company.fundingStage });
@@ -215,9 +218,11 @@ export function ProfileCard({
     if (company.website)
       rows.push({
         label: "Website",
-        value: (
+        value: !websiteHref ? (
+          <span className="truncate">{company.website}</span>
+        ) : (
           <a
-            href={company.website}
+            href={websiteHref}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex max-w-full items-center gap-1 text-primary underline-offset-4 hover:underline"
@@ -329,9 +334,9 @@ export function ProfileCard({
                 <Badge variant="info">{company.fundingStage}</Badge>
               </div>
             )}
-            {company.website && (
+            {websiteHref && (
               <a
-                href={company.website}
+                href={websiteHref}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-1.5 text-primary hover:underline"
