@@ -32,6 +32,9 @@ export const localEnv: Record<string, string> = {
 
   // Every external integration is switched off with an empty value.
   RESEND_API_KEY: "",
+  // email.ts falls back to a placeholder key when the key is empty, so a send would still reach
+  // Resend's servers (and be refused). Point the client at a closed local port so it never leaves.
+  RESEND_BASE_URL: "http://127.0.0.1:9",
   EMAIL_FROM: "",
   BROADCAST_EMAIL_FROM: "",
   BROADCAST_COPY_EMAIL: "",

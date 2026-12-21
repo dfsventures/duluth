@@ -28,7 +28,11 @@ else sees it. Nothing here touches production, the network, or any real data.
    with the same local-only settings, then opens a browser window already signed in as Sam Admin
    (`-- --as founder` signs in as the seeded founder instead; `-- --no-build` reuses the last build).
    For hands-on checks of the real build. Close the window or press Ctrl-C to stop it. Nothing can be
-   sent or uploaded (inserting an image fails on purpose: storage is off).
+   sent or uploaded (inserting an image fails on purpose: storage is off). `-- --smoke` opens no window:
+   it runs scripted checks headless (pages load; update editor type, bold, link box, paste, save as
+   draft; memo section type, paste, save; post a comment), prints the results with any browser
+   console and server warnings, then stops. It writes a draft update, a memo edit and a comment to
+   `molly_local`. Placeholder accounts have no passwords; the window is signed in by a minted cookie.
 7. `npm run shoot -- --prod ...` takes the screenshots from a production build (`next build` + `next start`)
    instead of `next dev`.
 

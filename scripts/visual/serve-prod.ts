@@ -149,7 +149,7 @@ async function main() {
     const flagged = serverLog.filter((l) => warn.test(l));
     console.log(`\nServer log lines mentioning warn/error/hydration/ref/failed (${flagged.length} of ${serverLog.length}):`);
     for (const l of flagged) console.log(`  ${l}`);
-    server.removeAllListeners("exit");
+    server?.removeAllListeners("exit");
     stop(results.every((r) => r.ok) ? 0 : 1);
   }
 
