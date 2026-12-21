@@ -22,14 +22,15 @@ const VIA_MARGE = { metadata: { path: ["via"], equals: "marge" } };
 export default async function AuditLogPage({
   searchParams,
 }: {
-  searchParams?: { filter?: string };
+  searchParams: Promise<{ filter?: string }>;
 }) {
   const session = await auth();
   if (!session?.user?.roles.includes("ADMIN")) {
     redirect("/login");
   }
 
-  const filter = FILTERS.some((f) => f.key === searchParams?.filter) ? searchParams!.filter! : "all";
+  const { filter: requested } = await searchParams;
+  const filter = FILTERS.some((f) => f.key === requested) ? requested! : "all";
   const where =
     filter === "admin"
       ? { NOT: { action: { startsWith: "SIGN_IN_" } } }

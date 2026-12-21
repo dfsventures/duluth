@@ -75,7 +75,7 @@ export interface LpContext {
 
 /** Server-component/route helper: the logged-in LP (with fund memberships) or null. */
 export async function getLp(): Promise<LpContext | null> {
-  const token = cookies().get(LP_COOKIE)?.value;
+  const token = (await cookies()).get(LP_COOKIE)?.value;
   if (!token) return null;
 
   const session = await db.lpSession.findUnique({

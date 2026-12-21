@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockCookieGet = vi.fn();
 vi.mock("next/headers", () => ({
-  cookies: () => ({ get: mockCookieGet }),
+  cookies: async () => ({ get: mockCookieGet }),
 }));
 
 const mockFindUnique = vi.fn();

@@ -85,8 +85,9 @@ describe("LinkDialog contents", () => {
     expect(form).toMatch(/<button [^>]*type="submit"[^>]*>Save<\/button>/);
     expect(form).toMatch(/<button [^>]*type="button"[^>]*>Cancel<\/button>/);
     expect(form).toMatch(/<button [^>]*type="button"[^>]*>Remove link<\/button>/);
-    // No browser URL check gets in the way of our own message.
-    expect(html).toContain("novalidate");
+    // No browser URL check gets in the way of our own message. Attribute names are case-insensitive in
+    // HTML: React 18 printed "novalidate", React 19 prints "noValidate"; the browser reads both the same.
+    expect(html).toMatch(/<form [^>]*novalidate=""/i);
     expect(html).toContain('type="text"');
   });
 

@@ -1,8 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  experimental: {
-    serverComponentsExternalPackages: ["@anthropic-ai/sdk", "openai", "bcryptjs", "sharp"],
-  },
+  serverExternalPackages: ["@anthropic-ai/sdk", "openai", "bcryptjs", "sharp"],
+  // Part 51 (Q195): keep Next 14's 30-second reuse of visited pages on back/forward.
+  experimental: { staleTimes: { dynamic: 30 } },
   // Molly does not use next/image (logos are PNGs served by /api/logo), so the image
   // optimiser stays off and no remote image hosts are configured.
   images: { unoptimized: true },

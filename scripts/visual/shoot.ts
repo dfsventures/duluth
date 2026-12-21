@@ -667,7 +667,10 @@ async function main() {
     }
     const status = res?.status() ?? 0;
     const bodyText: string = await page.evaluate(() => document.body?.innerText ?? "").catch(() => "");
-    const overlay = (await page.locator("nextjs-portal").count().catch(() => 0)) > 0;
+    // Next 15 always mounts <nextjs-portal> for its dev badge, so look for an error inside it: the
+    // error dialog, or the badge's issue count (shown only when there is an error).
+    const overlay =
+      (await page.locator("nextjs-portal [data-nextjs-dialog-overlay], nextjs-portal [data-issues]").count().catch(() => 0)) > 0;
     if (status >= 400 || overlay || /Application error|Internal Server Error|This page could not be found|Unhandled Runtime Error/.test(bodyText)) {
       failures.push(`${label}: error page (HTTP ${status}${overlay ? ", dev error overlay" : ""})`);
       return false;

@@ -9,8 +9,9 @@ import { processGranolaIntake } from "@/lib/granola-intake";
 
 // Re-runs an intake. Safe on any finished row: cards are keyed (sourceKey) and the draft by
 // granolaNoteId, and cards a human has touched are never overwritten.
-export async function POST(_req: Request, { params }: { params: { id: string } }) {
+export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const { id } = await params;
     const { user, error } = await requireAdmin();
     if (error) return error;
     if (!granolaIntakeEnabled()) {
@@ -20,7 +21,7 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
     const stale = new Date(Date.now() - 15 * 60_000);
     const { count } = await db.granolaIntake.updateMany({
       where: {
-        id: params.id,
+        id,
         OR: [{ status: { not: "PROCESSING" } }, { lockedAt: { lt: stale } }],
       },
       data: { status: "PENDING", attempts: 0, error: null, skipReason: null, lockedAt: null },
@@ -29,10 +30,10 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
       return NextResponse.json({ error: "Intake not found or still processing" }, { status: 409 });
     }
 
-    const result = await processGranolaIntake(params.id, { manual: true });
+    const result = await processGranolaIntake(id, { manual: true });
     await logAdminAction(user!, "GRANOLA_INTAKE_RETRIED", {
       targetType: "GranolaIntake",
-      targetId: params.id,
+      targetId: id,
       metadata: { outcome: result.outcome },
     });
     return NextResponse.json(result);

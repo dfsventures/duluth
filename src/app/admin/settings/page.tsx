@@ -38,13 +38,13 @@ function SectionHeading({ title, description }: { title: string; description?: s
 
 const SECTION = "border-t border-border pt-6 mt-8 first:mt-0 first:border-t-0 first:pt-0 v2:mt-0 v2:border-t-0 v2:pt-0 v2:[&:not(:first-of-type)]:mt-12";
 
-export default async function SettingsPage({ searchParams }: { searchParams: { tab?: string } }) {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const session = await auth();
   if (!session?.user?.roles.includes("ADMIN")) {
     redirect("/login");
   }
 
-  const tab = normalizeSettingsTab(searchParams?.tab);
+  const tab = normalizeSettingsTab((await searchParams).tab);
   const hasApiKey = !!process.env.RESEND_API_KEY;
 
   // Part 35, WS95.2 (D2=A) — under D1=B a failed upload leaves no Document
