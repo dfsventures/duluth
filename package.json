@@ -16,6 +16,7 @@
     "db:studio": "prisma studio",
     "shoot": "tsx scripts/visual/shoot.ts",
     "shoot:mock": "node scripts/visual/shoot-mock.cjs",
+    "serve:local-prod": "tsx scripts/visual/serve-prod.ts",
     "db:seed": "tsx prisma/seed.ts",
     "postinstall": "prisma generate"
   },

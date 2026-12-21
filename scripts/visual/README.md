@@ -24,6 +24,14 @@ else sees it. Nothing here touches production, the network, or any real data.
 5. `npm run shoot:mock -- email-wordmark` re-exports the transparent email wordmark pair
    (`public/brand/molly-email-wordmark-light.png` and `-dark.png`, 176 x 56) from the v3 brand SVG.
 
+6. `npm run serve:local-prod` builds the production version and runs it on port 3780 against `molly_local`
+   with the same local-only settings, then opens a browser window already signed in as Sam Admin
+   (`-- --as founder` signs in as the seeded founder instead; `-- --no-build` reuses the last build).
+   For hands-on checks of the real build. Close the window or press Ctrl-C to stop it. Nothing can be
+   sent or uploaded (inserting an image fails on purpose: storage is off).
+7. `npm run shoot -- --prod ...` takes the screenshots from a production build (`next build` + `next start`)
+   instead of `next dev`.
+
 Narrow a run with `--pages companies,approvals` (see PAGES in shoot.ts; `company`, `update`, `memo`, `fund`, `deal` open a single record),
 `--looks new` (new, old), `--viewports desktop,phone` (desktop 1440x900, wide 1920x1080, phone 390x844),
 `--out <dir>`, and `--no-states` (skips the open-pane, hover and command-palette pictures).

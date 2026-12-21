@@ -1,13 +1,14 @@
 // Local visual-check toolkit, step 2: screenshot the admin pages in every look, theme and size.
 // Run: npx tsx scripts/visual/shoot.ts [--pages companies,approvals] [--looks new,old]
-//        [--viewports desktop,wide,phone] [--out /some/dir] [--no-states] [--focus]
+//        [--viewports desktop,wide,phone] [--out /some/dir] [--no-states] [--focus] [--prod]
+// --prod: run `next build`, then serve the production version with `next start` instead of `next dev`.
 // --focus: Tab through each page in the new look (first size only) and report invisible or low-contrast
 // focus in focus.json (WS167).
 //
 // Starts its own `next dev -p 3100` against molly_local (unless something already answers there),
 // signs in as the seeded admin by minting a session cookie, takes the pictures, then stops the
 // server it started. Playwright lives outside the repo (see README.md).
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -504,6 +505,7 @@ if (!outDir.startsWith(REPO + path.sep)) {
 }
 
 const failures: string[] = [];
+const consoleErrors: string[] = [];
 const written: string[] = [];
 
 async function answers(): Promise<boolean> {
@@ -524,10 +526,21 @@ async function startServer(): Promise<void> {
     );
     return;
   }
-  console.log(`Starting next dev on port ${LOCAL_PORT} (first page compiles slowly) ...`);
-  server = spawn("npx", ["next", "dev", "-p", String(LOCAL_PORT)], {
+  // --prod (Part 51): build and serve the production version (same local-only settings) instead of next dev.
+  const prod = process.argv.includes("--prod");
+  const env = { ...process.env, ...localEnv, ...(prod ? { NODE_ENV: "production" } : {}) } as NodeJS.ProcessEnv;
+  if (prod) {
+    console.log("Building the production version (next build) ...");
+    const build = spawnSync("npx", ["next", "build"], { cwd: REPO, env, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
+    if (build.status !== 0) {
+      console.error("next build failed. Last output:\n" + `${build.stdout}\n${build.stderr}`.split("\n").slice(-40).join("\n"));
+      process.exit(1);
+    }
+  }
+  console.log(prod ? `Starting next start on port ${LOCAL_PORT} ...` : `Starting next dev on port ${LOCAL_PORT} (first page compiles slowly) ...`);
+  server = spawn("npx", ["next", prod ? "start" : "dev", "-p", String(LOCAL_PORT)], {
     cwd: REPO,
-    env: { ...process.env, ...localEnv },
+    env,
     stdio: ["ignore", "pipe", "pipe"],
     detached: true, // own process group so the whole tree can be stopped
   });
@@ -772,9 +785,13 @@ async function main() {
             // React's hooks-order warning names the component in its arguments and lists the hooks after
             // the first 300 characters: print it whole.
             console.warn(`  [console error] ${label}: ${/order of Hooks/.test(text) ? text.slice(0, 3000) : text.slice(0, 300)}`);
+            consoleErrors.push(`[console error] ${label}: ${text.slice(0, 300)}`);
           }
         });
-        page.on("pageerror", (e: Error) => console.warn(`  [page error] ${label}: ${e.message.slice(0, 300)}`));
+        page.on("pageerror", (e: Error) => {
+          console.warn(`  [page error] ${label}: ${e.message.slice(0, 300)}`);
+          consoleErrors.push(`[page error] ${label}: ${e.message.slice(0, 300)}`);
+        });
       };
 
       console.log(`\n${tag}`);
@@ -1319,6 +1336,9 @@ async function run() {
     for (const r of bad) console.log(`  ${r.verdict.toUpperCase()} ${r.key} ${r.tag} #${r.n}: ${r.desc} (${r.detail})`);
     for (const r of changed) console.log(`  changed ${r.key} ${r.tag} #${r.n}: ${r.desc} (${r.detail})`);
   }
+  // Repeated at the end so a run whose output is cut to its last lines still shows them.
+  console.log(`\nBrowser console errors: ${consoleErrors.length}`);
+  for (const e of consoleErrors.slice(0, 20)) console.log(`  ${e}`);
   if (failures.length) {
     console.error(`\nFAILED (${failures.length}):`);
     for (const f of failures) console.error(`  - ${f}`);
